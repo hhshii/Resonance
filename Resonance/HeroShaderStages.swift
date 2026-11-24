@@ -1,53 +1,60 @@
 import SwiftUI
 
-// MARK: - Reimagined "All Headphones" Hero Card Philosophies
-// Clean Apple architectural hierarchy: zero 4-corner clutter, zero cryptic labels ("轻声细语" removed),
-// zero overlapping shape collisions, and authentic Apple Fitness / iOS 26 Liquid Glass proportions.
+// MARK: - Plain-Language "All Headphones" Hero Cards (Zero Jargon, Instant Comprehension)
+// Every label is direct everyday Chinese (no cryptic nicknames like "轻声细语" / "陪伴" / "温和" / "主力").
+// Default: Clean Liquid Glass Island + 2 Apple Health 3-Ring variants with concrete units.
 
 enum LiquidHeroStyle: String, CaseIterable, Identifiable {
-    case glassIslandStage
-    case appleFitnessRings
-    case ringsAndGlassDeck
+    case cleanGlassIsland
+    case plainHealthRings
+    case ringsWithGlassDock
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
-        case .glassIslandStage: "浮岛声场"
-        case .appleFitnessRings: "健康三环"
-        case .ringsAndGlassDeck: "流光三环岛"
+        case .cleanGlassIsland: "极简玻璃岛"
+        case .plainHealthRings: "健康三环"
+        case .ringsWithGlassDock: "三环玻璃岛"
         }
     }
 
     var subtitle: String {
         switch self {
-        case .glassIslandStage: "柔和声波背景 + 居中液态玻璃岛（直白数据，无玄学词）"
-        case .appleFitnessRings: "纯正 Apple 健康圆环左右构图 · 陪伴 / 温和 / 主力"
-        case .ringsAndGlassDeck: "上方粗体健康三环 + 下方通栏液态玻璃浮岛"
+        case .cleanGlassIsland: "居中液态玻璃岛展示总时长 + 底部音量直白读数"
+        case .plainHealthRings: "Apple 健康圆环 · 收听天数 / 低于 80 dB / 最常用耳机"
+        case .ringsWithGlassDock: "上方健康三环 + 下方液态玻璃总时长条"
         }
     }
 }
 
-struct AcousticRingMetrics {
-    let companion: Double   // 陪伴：所选区间有记录天数占比
-    let gentle: Double      // 温和：<80 dB(A) 实际时长占比（统计比例，非医疗判断）
-    let primary: Double     // 主力：主力耳机时长占比
+struct PlainRingSummary {
+    let activeDays: Int
+    let totalDays: Int
+    let activeRatio: Double
+    let under80Ratio: Double
     let hasVolume: Bool
-    let decibelsText: String?
+    let averageDecibels: String?
+    let topDeviceShare: Double
+    let topDeviceName: String?
 
     init(report: ListeningReport, devices: [DeviceListeningTotal], totalDevicesSeconds: Double) {
-        self.companion = min(max(report.insights.activeDayRatio, 0), 1)
+        self.activeDays = report.insights.activeDays
+        self.totalDays = report.insights.totalDays
+        self.activeRatio = min(max(report.insights.activeDayRatio, 0), 1)
         self.hasVolume = report.decibels != nil
-        self.gentle = report.decibels != nil ? min(max(1.0 - report.loudShare, 0), 1) : 0
+        self.under80Ratio = report.decibels != nil ? min(max(1.0 - report.loudShare, 0), 1) : 0
         if let db = report.decibels {
-            self.decibelsText = "\(db.formatted(.number.precision(.fractionLength(1)))) dB"
+            self.averageDecibels = "\(Int(db.rounded())) dB"
         } else {
-            self.decibelsText = nil
+            self.averageDecibels = nil
         }
         if let top = devices.first, totalDevicesSeconds > 0 {
-            self.primary = min(max(top.seconds / totalDevicesSeconds, 0), 1)
+            self.topDeviceShare = min(max(top.seconds / totalDevicesSeconds, 0), 1)
+            self.topDeviceName = top.headphone.name
         } else {
-            self.primary = 0
+            self.topDeviceShare = 0
+            self.topDeviceName = nil
         }
     }
 }
@@ -70,151 +77,154 @@ struct AllHeadphonesLiquidHeroCard: View {
 
     private var isDark: Bool { scheme == .dark }
 
-    private var normalized24h: [Double] {
-        let ceiling = max(signature.hours.max() ?? 0, 1)
-        if signature.total <= 0 {
-            return (0..<24).map { i in 0.28 + 0.20 * sin(Double(i) * .pi / 6.0) }
-        }
-        return signature.hours.map { max(0.08, $0 / ceiling) }
+    private var summary: PlainRingSummary {
+        PlainRingSummary(report: report, devices: devices, totalDevicesSeconds: totalDevicesSeconds)
     }
 
-    private var rings: AcousticRingMetrics {
-        AcousticRingMetrics(report: report, devices: devices, totalDevicesSeconds: totalDevicesSeconds)
+    private var continuousDaysHint: String? {
+        let days = report.seconds / 86_400.0
+        if days >= 1.0 {
+            let formatted = days >= 10
+                ? Int(days.rounded()).formatted()
+                : days.formatted(.number.precision(.fractionLength(1)))
+            return "相当于连续收听 \(formatted) 天"
+        }
+        if report.sessions > 0 {
+            return "共 \(report.sessions.formatted()) 次收听"
+        }
+        return nil
     }
 
     var body: some View {
         switch style {
-        case .glassIslandStage:
-            glassIslandStageCard
-        case .appleFitnessRings:
-            appleFitnessRingsCard
-        case .ringsAndGlassDeck:
-            ringsAndGlassDeckCard
+        case .cleanGlassIsland:
+            cleanGlassIslandCard
+        case .plainHealthRings:
+            plainHealthRingsCard
+        case .ringsWithGlassDock:
+            ringsWithGlassDockCard
         }
     }
 
-    // MARK: - Philosophy 1: 浮岛声场 (Atmospheric Fluid Backdrop + Sculpted Center Liquid Glass Island)
+    // MARK: - Option 1: 极简玻璃岛 (100% Plain Chinese · Calm Liquid Glass Floating Island)
 
-    private var glassIslandStageCard: some View {
-        let m = rings
-        let hours = normalized24h
-        let shape = RoundedRectangle(cornerRadius: 30, style: .continuous)
+    private var cleanGlassIslandCard: some View {
+        let s = summary
 
-        return ZStack {
-            // Full-bleed calm acoustic fluid wave backdrop (no harsh ticks, pure atmosphere)
-            Canvas { ctx, size in
-                let baseY = size.height * 0.72
-                let amp = size.height * 0.24
+        return VStack(spacing: 0) {
+            // Top bar: All Headphones left, device count / 24h sheet button right
+            HStack(alignment: .center, spacing: 8) {
+                Text(L10n.tr("common.all_headphones"))
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
 
-                // Back mist wave
-                let backWave = smoothFluidArea(size: size, baseline: baseY + 12, amp: amp * 0.85, hours: hours.reversed(), phaseShift: 0.22)
-                ctx.fill(
-                    backWave,
-                    with: .linearGradient(
-                        Gradient(colors: [
-                            Palette.teal.opacity(isDark ? 0.16 : 0.10),
-                            Palette.accent.opacity(0.02),
-                            .clear
-                        ]),
-                        startPoint: CGPoint(x: 0, y: baseY - amp),
-                        endPoint: CGPoint(x: 0, y: size.height)
-                    )
-                )
+                Spacer(minLength: 4)
 
-                // Front primary 24h fluid wave
-                let frontWave = smoothFluidArea(size: size, baseline: baseY, amp: amp, hours: hours, phaseShift: 0)
-                ctx.fill(
-                    frontWave,
-                    with: .linearGradient(
-                        Gradient(colors: [
-                            Palette.accentBright.opacity(isDark ? 0.28 : 0.18),
-                            Palette.accent.opacity(isDark ? 0.10 : 0.05),
-                            .clear
-                        ]),
-                        startPoint: CGPoint(x: 0, y: baseY - amp),
-                        endPoint: CGPoint(x: 0, y: size.height)
-                    )
-                )
-
-                // Crisp luminous surface line on top of front wave
-                let crest = smoothFluidCrest(size: size, baseline: baseY, amp: amp, hours: hours, phaseShift: 0)
-                ctx.stroke(
-                    crest,
-                    with: .linearGradient(
-                        Gradient(colors: [
-                            Color.white.opacity(0.04),
-                            isDark ? Color.white.opacity(0.55) : Palette.accent.opacity(0.55),
-                            Color.white.opacity(0.04)
-                        ]),
-                        startPoint: CGPoint(x: 0, y: baseY),
-                        endPoint: CGPoint(x: size.width, y: baseY)
-                    ),
-                    style: StrokeStyle(lineWidth: 1.5, lineCap: .round)
-                )
-            }
-            .clipShape(shape)
-            .allowsHitTesting(false)
-
-            VStack(spacing: 0) {
-                topHeader(rightPillTitle: persona.title, rightPillSymbol: persona.symbol)
-
-                Spacer(minLength: 10)
-
-                // Sculpted centered iOS 26 Liquid Glass Island (clean direct label + bold total duration)
-                VStack(spacing: 6) {
-                    Text("累计聆听")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                    heroDurationText(size: 42)
-                }
-                .padding(.horizontal, 36)
-                .padding(.vertical, 24)
-                .glassEffect(.regular, in: .capsule)
-                .contentShape(Capsule())
-                .onTapGesture {
+                Button {
                     TactileEngine.shared.faderDetent()
                     onOpenHourly()
+                } label: {
+                    HStack(spacing: 4) {
+                        Text(devices.isEmpty ? "24 小时" : "共 \(devices.count) 副")
+                            .font(.caption.weight(.semibold))
+                            .monospacedDigit()
+                            .foregroundStyle(.primary)
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 9, weight: .bold))
+                            .foregroundStyle(.tertiary)
+                    }
+                    .padding(.horizontal, 11)
+                    .padding(.vertical, 5.5)
+                    .glassEffect(.regular.interactive(), in: .capsule)
                 }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(L10n.fmt("hero.a11y_total_fmt", duration(report.seconds)))
-                .accessibilityIdentifier(isActiveSlide ? "overview-total-duration" : "overview-total-duration-all")
-
-                Spacer(minLength: 10)
-
-                // Direct factual single-line footer (zero cryptic poetry)
-                HStack(spacing: 8) {
-                    if devices.count > 0 {
-                        Text("\(devices.count) 副耳机")
-                    }
-                    if let dbText = m.decibelsText {
-                        if devices.count > 0 { Text("·").foregroundStyle(.tertiary) }
-                        Text("等效 \(dbText)")
-                    }
-                    if m.hasVolume {
-                        Text("·").foregroundStyle(.tertiary)
-                        Text("<80 dB 占 \(L10n.sharePercent(m.gentle, maxFractionDigits: 0))")
-                    }
-                }
-                .font(.caption.weight(.medium))
-                .monospacedDigit()
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.85)
+                .buttonStyle(.plain)
+                .accessibilityIdentifier(isActiveSlide ? "overview-persona-button" : "overview-persona-button-all")
             }
-            .padding(20)
-            .frame(minHeight: 378)
+
+            Spacer(minLength: 14)
+
+            // Centered sculpted Liquid Glass Island (NO mystery graphics, pure clarity)
+            VStack(spacing: 6) {
+                Text("累计收听")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+
+                heroDurationText(size: 40, showMinutes: true)
+
+                if let hint = continuousDaysHint {
+                    Text(hint)
+                        .font(.caption2.weight(.medium))
+                        .monospacedDigit()
+                        .foregroundStyle(Palette.muted)
+                        .padding(.top, 2)
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, 22)
+            .padding(.vertical, 26)
+            .glassEffect(.regular, in: .rect(cornerRadius: 26))
+            .contentShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+            .onTapGesture {
+                TactileEngine.shared.faderDetent()
+                onOpenHourly()
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(L10n.fmt("hero.a11y_total_fmt", duration(report.seconds)))
+            .accessibilityIdentifier(isActiveSlide ? "overview-total-duration" : "overview-total-duration-all")
+
+            Spacer(minLength: 14)
+
+            // Bottom: 2 crystal-clear plain-Chinese volume facts (zero duplication with Bento below)
+            HStack(spacing: 10) {
+                plainStatChip(
+                    icon: "speaker.wave.2.fill",
+                    tint: Palette.accent,
+                    label: "平均音量",
+                    value: s.averageDecibels ?? "—"
+                )
+                plainStatChip(
+                    icon: "ear.badge.checkmark",
+                    tint: Palette.teal,
+                    label: "低于 80 dB",
+                    value: s.hasVolume ? L10n.sharePercent(s.under80Ratio, maxFractionDigits: 0) : "—"
+                )
+            }
         }
+        .padding(20)
+        .frame(minHeight: 378)
         .modifier(HeroCardChrome(isDark: isDark))
     }
 
-    // MARK: - Philosophy 2: 健康三环 (Authentic Apple Fitness / Health Editorial Split)
+    private func plainStatChip(icon: String, tint: Color, label: String, value: String) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: icon)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(tint)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(label)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                Text(value)
+                    .font(.subheadline.weight(.bold))
+                    .monospacedDigit()
+                    .foregroundStyle(.primary)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .background(Palette.innerWell, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
 
-    private var appleFitnessRingsCard: some View {
-        let m = rings
+    // MARK: - Option 2: 健康三环 (Apple Health 3-Ring with Concrete Everyday Chinese Labels)
+
+    private var plainHealthRingsCard: some View {
+        let s = summary
 
         return VStack(spacing: 0) {
-            // Top bar: All Headphones left, clean total duration right
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
+            // Top bar: All Headphones left, total duration pill right
+            HStack(alignment: .center, spacing: 8) {
                 Text(L10n.tr("common.all_headphones"))
                     .font(.subheadline.weight(.bold))
                     .foregroundStyle(.primary)
@@ -227,7 +237,7 @@ struct AllHeadphonesLiquidHeroCard: View {
                     onOpenHourly()
                 } label: {
                     HStack(spacing: 5) {
-                        Text(duration(report.seconds))
+                        Text("累计 \(duration(report.seconds))")
                             .font(.caption.weight(.bold))
                             .monospacedDigit()
                             .foregroundStyle(.primary)
@@ -245,34 +255,67 @@ struct AllHeadphonesLiquidHeroCard: View {
 
             Spacer(minLength: 14)
 
-            // Main Apple Fitness 55% / 45% architectural composition
-            HStack(alignment: .center, spacing: 22) {
+            // Main Apple Fitness left/right layout — every ring has an unmistakable concrete meaning
+            HStack(alignment: .center, spacing: 20) {
                 AppleFitnessRingsCanvas(
-                    outer: m.companion,
-                    middle: m.gentle,
-                    inner: m.primary,
+                    outer: s.activeRatio,
+                    middle: s.under80Ratio,
+                    inner: s.topDeviceShare,
                     thickness: 16.5,
                     gap: 4.5,
                     isDark: isDark
                 )
-                .frame(width: 186, height: 186)
+                .frame(width: 184, height: 184)
 
                 VStack(alignment: .leading, spacing: 14) {
-                    fitnessRingStatRow(
-                        label: "陪伴",
-                        value: L10n.sharePercent(m.companion, maxFractionDigits: 0),
-                        color: Palette.accent
-                    )
-                    fitnessRingStatRow(
-                        label: "温和",
-                        value: m.hasVolume ? L10n.sharePercent(m.gentle, maxFractionDigits: 0) : "—",
-                        color: Palette.teal
-                    )
-                    fitnessRingStatRow(
-                        label: "主力",
-                        value: devices.isEmpty ? "—" : L10n.sharePercent(m.primary, maxFractionDigits: 0),
-                        color: Palette.amber
-                    )
+                    // Ring 1 (Blue): Concrete Days X / Y 天
+                    VStack(alignment: .leading, spacing: 1.5) {
+                        Text("收听天数")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(Palette.accent)
+                        HStack(alignment: .firstTextBaseline, spacing: 2) {
+                            Text(s.activeDays.formatted())
+                                .font(.system(size: 21, weight: .bold, design: .rounded))
+                                .monospacedDigit()
+                                .foregroundStyle(.primary)
+                            Text("/ \(s.totalDays.formatted()) 天")
+                                .font(.caption.weight(.medium))
+                                .monospacedDigit()
+                                .foregroundStyle(.secondary)
+                        }
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                    }
+
+                    // Ring 2 (Teal): Concrete <80 dB share
+                    VStack(alignment: .leading, spacing: 1.5) {
+                        Text("低于 80 dB")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(Palette.teal)
+                        Text(s.hasVolume ? L10n.sharePercent(s.under80Ratio, maxFractionDigits: 0) : "—")
+                            .font(.system(size: 21, weight: .bold, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(.primary)
+                    }
+
+                    // Ring 3 (Amber): Concrete Top Headphone + real device name
+                    VStack(alignment: .leading, spacing: 1.5) {
+                        Text("最常用耳机")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(Palette.amber)
+                        HStack(alignment: .firstTextBaseline, spacing: 5) {
+                            Text(s.topDeviceName != nil ? L10n.sharePercent(s.topDeviceShare, maxFractionDigits: 0) : "—")
+                                .font(.system(size: 21, weight: .bold, design: .rounded))
+                                .monospacedDigit()
+                                .foregroundStyle(.primary)
+                            if let name = s.topDeviceName {
+                                Text(name)
+                                    .font(.caption2.weight(.medium))
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+                        }
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -287,59 +330,77 @@ struct AllHeadphonesLiquidHeroCard: View {
 
             Spacer(minLength: 14)
 
-            // Direct self-explanatory caption
-            Text("活跃天数占比 · <80 dB 占比 · 主力耳机占比")
-                .font(.caption2.weight(.medium))
-                .foregroundStyle(Palette.subtleInk)
-                .lineLimit(1)
-                .minimumScaleFactor(0.84)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            // Clean factual bottom line
+            HStack(spacing: 8) {
+                if let db = s.averageDecibels {
+                    Text("平均音量 \(db)")
+                }
+                if !devices.isEmpty {
+                    if s.averageDecibels != nil { Text("·").foregroundStyle(.tertiary) }
+                    Text("共 \(devices.count) 副耳机")
+                }
+            }
+            .font(.caption.weight(.medium))
+            .monospacedDigit()
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(20)
         .frame(minHeight: 378)
         .modifier(HeroCardChrome(isDark: isDark))
     }
 
-    private func fitnessRingStatRow(label: String, value: String, color: Color) -> some View {
-        VStack(alignment: .leading, spacing: 1) {
-            Text(label)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(color)
-            Text(value)
-                .font(.system(size: 23, weight: .bold, design: .rounded))
-                .tracking(-0.5)
-                .monospacedDigit()
-                .foregroundStyle(.primary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-        }
-    }
+    // MARK: - Option 3: 三环玻璃岛 (3 Rings Above + Plain-Chinese Liquid Glass Dock Below)
 
-    // MARK: - Philosophy 3: 流光三环岛 (Bold 3 Rings Above + Full-Width Floating Liquid Glass Dock Below)
-
-    private var ringsAndGlassDeckCard: some View {
-        let m = rings
+    private var ringsWithGlassDockCard: some View {
+        let s = summary
 
         return VStack(spacing: 0) {
-            topHeader(rightPillTitle: persona.title, rightPillSymbol: persona.symbol)
+            HStack(alignment: .center, spacing: 8) {
+                Text(L10n.tr("common.all_headphones"))
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+
+                Spacer(minLength: 4)
+
+                Button {
+                    TactileEngine.shared.faderDetent()
+                    onOpenHourly()
+                } label: {
+                    HStack(spacing: 4.5) {
+                        Image(systemName: "speaker.wave.2")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(Palette.accent)
+                        Text(s.averageDecibels.map { "平均 \($0)" } ?? "24 小时")
+                            .font(.caption.weight(.semibold))
+                            .monospacedDigit()
+                            .foregroundStyle(.primary)
+                    }
+                    .padding(.horizontal, 11)
+                    .padding(.vertical, 5.5)
+                    .glassEffect(.regular.interactive(), in: .capsule)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier(isActiveSlide ? "overview-persona-button" : "overview-persona-button-all")
+            }
 
             Spacer(minLength: 10)
 
-            // Clean centered Apple 3 rings with pure unobstructed center void
             ZStack {
                 AppleFitnessRingsCanvas(
-                    outer: m.companion,
-                    middle: m.gentle,
-                    inner: m.primary,
+                    outer: s.activeRatio,
+                    middle: s.under80Ratio,
+                    inner: s.topDeviceShare,
                     thickness: 15,
                     gap: 4.5,
                     isDark: isDark
                 )
-                .frame(width: 174, height: 174)
+                .frame(width: 172, height: 172)
 
-                Image(systemName: "waveform")
+                Image(systemName: "headphones")
                     .font(.system(size: 20, weight: .medium))
-                    .foregroundStyle(Palette.subtleInk.opacity(0.65))
+                    .foregroundStyle(Palette.subtleInk.opacity(0.70))
             }
             .contentShape(Circle())
             .onTapGesture {
@@ -349,23 +410,28 @@ struct AllHeadphonesLiquidHeroCard: View {
 
             Spacer(minLength: 14)
 
-            // Sleek full-width iOS 26 Liquid Glass floating dock anchored cleanly below the rings
-            HStack(alignment: .center, spacing: 12) {
-                heroDurationText(size: 24)
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(L10n.fmt("hero.a11y_total_fmt", duration(report.seconds)))
-                    .accessibilityIdentifier(isActiveSlide ? "overview-total-duration" : "overview-total-duration-all")
+            // Full-width iOS 26 Liquid Glass dock with plain direct labels
+            HStack(alignment: .center, spacing: 10) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("累计收听")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                    heroDurationText(size: 22, showMinutes: false)
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(L10n.fmt("hero.a11y_total_fmt", duration(report.seconds)))
+                .accessibilityIdentifier(isActiveSlide ? "overview-total-duration" : "overview-total-duration-all")
 
-                Spacer(minLength: 6)
+                Spacer(minLength: 4)
 
-                HStack(spacing: 12) {
-                    dockRingPill(color: Palette.accent, label: "陪伴", value: L10n.sharePercent(m.companion, maxFractionDigits: 0))
-                    dockRingPill(color: Palette.teal, label: "温和", value: m.hasVolume ? L10n.sharePercent(m.gentle, maxFractionDigits: 0) : "—")
-                    dockRingPill(color: Palette.amber, label: "主力", value: devices.isEmpty ? "—" : L10n.sharePercent(m.primary, maxFractionDigits: 0))
+                HStack(spacing: 11) {
+                    dockMetric(color: Palette.accent, label: "天数", value: L10n.sharePercent(s.activeRatio, maxFractionDigits: 0))
+                    dockMetric(color: Palette.teal, label: "<80dB", value: s.hasVolume ? L10n.sharePercent(s.under80Ratio, maxFractionDigits: 0) : "—")
+                    dockMetric(color: Palette.amber, label: "最常用", value: s.topDeviceName != nil ? L10n.sharePercent(s.topDeviceShare, maxFractionDigits: 0) : "—")
                 }
             }
             .padding(.horizontal, 18)
-            .padding(.vertical, 13)
+            .padding(.vertical, 12)
             .glassEffect(.regular, in: .capsule)
         }
         .padding(20)
@@ -373,9 +439,9 @@ struct AllHeadphonesLiquidHeroCard: View {
         .modifier(HeroCardChrome(isDark: isDark))
     }
 
-    private func dockRingPill(color: Color, label: String, value: String) -> some View {
+    private func dockMetric(color: Color, label: String, value: String) -> some View {
         VStack(alignment: .center, spacing: 2) {
-            HStack(spacing: 3.5) {
+            HStack(spacing: 3) {
                 Circle().fill(color).frame(width: 5.5, height: 5.5)
                 Text(label)
                     .font(.system(size: 10, weight: .semibold))
@@ -388,45 +454,13 @@ struct AllHeadphonesLiquidHeroCard: View {
         }
     }
 
-    // MARK: - Shared Header, Typography & Smooth Wave Helpers
-
-    private func topHeader(rightPillTitle: String, rightPillSymbol: String) -> some View {
-        HStack(alignment: .center, spacing: 8) {
-            Text(L10n.tr("common.all_headphones"))
-                .font(.subheadline.weight(.bold))
-                .foregroundStyle(.primary)
-                .lineLimit(1)
-
-            Spacer(minLength: 4)
-
-            Button {
-                TactileEngine.shared.faderDetent()
-                onOpenHourly()
-            } label: {
-                HStack(spacing: 4.5) {
-                    Image(systemName: rightPillSymbol)
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(Palette.accent)
-                    Text(rightPillTitle)
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                }
-                .padding(.horizontal, 11)
-                .padding(.vertical, 5.5)
-                .glassEffect(.regular.interactive(), in: .capsule)
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier(isActiveSlide ? "overview-persona-button" : "overview-persona-button-all")
-        }
-    }
-
     @ViewBuilder
-    private func heroDurationText(size: CGFloat) -> some View {
+    private func heroDurationText(size: CGFloat, showMinutes: Bool) -> some View {
         let seconds = report.seconds
         let totalMinutes = Int(seconds / 60)
         if seconds >= 3600 && !typeSize.isAccessibilitySize {
             let h = totalMinutes / 60
+            let m = totalMinutes % 60
             HStack(alignment: .firstTextBaseline, spacing: 3) {
                 Text(h.formatted())
                     .font(.system(size: size, weight: .bold, design: .rounded))
@@ -436,6 +470,17 @@ struct AllHeadphonesLiquidHeroCard: View {
                 Text(L10n.tr("unit.hour"))
                     .font(.system(size: max(12, size * 0.42), weight: .semibold, design: .rounded))
                     .foregroundStyle(Palette.muted)
+                if showMinutes && m > 0 {
+                    Text(String(format: "%02d", m))
+                        .font(.system(size: size * 0.72, weight: .bold, design: .rounded))
+                        .tracking(-0.6)
+                        .monospacedDigit()
+                        .foregroundStyle(.primary)
+                        .padding(.leading, 2)
+                    Text(L10n.tr("unit.minute_short"))
+                        .font(.system(size: max(12, size * 0.42), weight: .semibold, design: .rounded))
+                        .foregroundStyle(Palette.muted)
+                }
             }
             .lineLimit(1)
             .minimumScaleFactor(0.72)
@@ -447,46 +492,6 @@ struct AllHeadphonesLiquidHeroCard: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.72)
         }
-    }
-
-    private func smoothFluidPoints(size: CGSize, baseline: CGFloat, amp: CGFloat, hours: [Double], phaseShift: Double) -> [CGPoint] {
-        let steps = 48
-        var pts: [CGPoint] = []
-        pts.reserveCapacity(steps + 1)
-        for i in 0...steps {
-            let u = Double(i) / Double(steps)
-            let x = CGFloat(u) * size.width
-            let edge = 0.28 + 0.72 * sin(u * .pi)
-            let hPos = ((u + phaseShift).truncatingRemainder(dividingBy: 1.0)) * 23.0
-            let h0 = Int(floor(hPos)) % 24
-            let h1 = (h0 + 1) % 24
-            let blend = hPos - floor(hPos)
-            let v = hours[h0] * (1.0 - blend) + hours[h1] * blend
-            let y = baseline - CGFloat(v * edge) * amp
-            pts.append(CGPoint(x: x, y: y))
-        }
-        return pts
-    }
-
-    private func smoothFluidCrest(size: CGSize, baseline: CGFloat, amp: CGFloat, hours: [Double], phaseShift: Double) -> Path {
-        let pts = smoothFluidPoints(size: size, baseline: baseline, amp: amp, hours: hours, phaseShift: phaseShift)
-        var path = Path()
-        guard let first = pts.first else { return path }
-        path.move(to: first)
-        for i in 1..<pts.count {
-            let prev = pts[i - 1], cur = pts[i]
-            path.addQuadCurve(to: CGPoint(x: (prev.x + cur.x) / 2, y: (prev.y + cur.y) / 2), control: prev)
-        }
-        if let last = pts.last { path.addLine(to: last) }
-        return path
-    }
-
-    private func smoothFluidArea(size: CGSize, baseline: CGFloat, amp: CGFloat, hours: [Double], phaseShift: Double) -> Path {
-        var path = smoothFluidCrest(size: size, baseline: baseline, amp: amp, hours: hours, phaseShift: phaseShift)
-        path.addLine(to: CGPoint(x: size.width, y: size.height))
-        path.addLine(to: CGPoint(x: 0, y: size.height))
-        path.closeSubpath()
-        return path
     }
 }
 
@@ -500,7 +505,7 @@ private struct HeroCardChrome: ViewModifier {
         ZStack(alignment: .top) {
             RadialGradient(
                 colors: spotlight.map { $0.opacity(0.45) },
-                center: UnitPoint(x: 0.5, y: 0.20),
+                center: UnitPoint(x: 0.5, y: 0.22),
                 startRadius: 12,
                 endRadius: 230
             )
@@ -558,7 +563,6 @@ private struct AppleFitnessRingsCanvas: View {
                 let r = spec.radius
                 let rect = CGRect(x: center.x - r, y: center.y - r, width: r * 2, height: r * 2)
 
-                // Recessed translucent ring track
                 ctx.stroke(
                     Path(ellipseIn: rect),
                     with: .color(spec.endColor.opacity(isDark ? 0.17 : 0.14)),
@@ -600,7 +604,6 @@ private struct AppleFitnessRingsCanvas: View {
                     style: StrokeStyle(lineWidth: thickness, lineCap: .round)
                 )
 
-                // Apple Fitness leading-cap overlap depth shadow
                 if clamped > 0.85 {
                     let tip = CGPoint(x: center.x + cos(endRad) * r, y: center.y + sin(endRad) * r)
                     let capR = thickness / 2
@@ -627,7 +630,7 @@ struct HeroStyleGalleryView: View {
     let duration: (Double) -> String
 
     private var selected: LiquidHeroStyle {
-        LiquidHeroStyle(rawValue: selectedRaw) ?? .glassIslandStage
+        LiquidHeroStyle(rawValue: selectedRaw) ?? .cleanGlassIsland
     }
 
     private var totalDevicesSeconds: Double {
