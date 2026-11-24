@@ -319,6 +319,10 @@ struct ListeningView: View {
                 SettingsSheet(
                     store: store,
                     hasActiveFilter: hasActiveFilter,
+                    previewReport: displayedAllSnapshot?.report ?? ListeningReport(),
+                    previewSignature: displayedAllSnapshot?.signature ?? ListeningSignature(report: ListeningReport()),
+                    previewPersona: displayedAllSnapshot?.persona ?? AcousticPersona(report: ListeningReport()),
+                    previewDevices: displayedAllSnapshot?.devices ?? [],
                     onResetFilters: {
                         withAnimation(reduceMotion ? nil : Motion.fluid) {
                             store.range = .all

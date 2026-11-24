@@ -129,6 +129,10 @@ enum AppIconOption: String, CaseIterable, Identifiable {
 struct SettingsSheet: View {
     @ObservedObject var store: ListeningStore
     let hasActiveFilter: Bool
+    var previewReport: ListeningReport = ListeningReport()
+    var previewSignature: ListeningSignature = ListeningSignature(report: ListeningReport())
+    var previewPersona: AcousticPersona = AcousticPersona(report: ListeningReport())
+    var previewDevices: [DeviceListeningTotal] = []
     let onResetFilters: () -> Void
     let onApplyDefaultRange: (ListeningRange) -> Void
 
@@ -137,7 +141,12 @@ struct SettingsSheet: View {
     @AppStorage("appColorScheme") private var appearanceRaw: Int = AppAppearancePreference.system.rawValue
     @AppStorage("defaultListeningRange") private var defaultRangeRaw: Int = ListeningRange.all.rawValue
     @AppStorage("appLanguage") private var appLanguageRaw: String = AppLanguagePreference.system.rawValue
+    @AppStorage("allHeadphonesHeroStyle") private var heroStyleRaw: String = LiquidHeroStyle.liquidDroplet.rawValue
     @State private var activeAppIcon: AppIconOption = .from(alternateIconName: UIApplication.shared.alternateIconName)
+
+    private var activeHeroStyle: LiquidHeroStyle {
+        LiquidHeroStyle(rawValue: heroStyleRaw) ?? .liquidDroplet
+    }
 
     private let selectableDefaultRanges: [ListeningRange] = [.all, .year, .quarter, .month, .week]
 
@@ -317,6 +326,26 @@ struct SettingsSheet: View {
                         TactileEngine.shared.faderDetent()
                     }
                     .accessibilityIdentifier("settings-appearance-picker")
+
+                    NavigationLink {
+                        HeroStyleGalleryView(
+                            selectedRaw: $heroStyleRaw,
+                            previewReport: previewReport,
+                            previewSignature: previewSignature,
+                            previewPersona: previewPersona,
+                            previewDevices: previewDevices,
+                            duration: L10n.duration
+                        )
+                    } label: {
+                        LabeledContent {
+                            Text(activeHeroStyle.numberedTitle)
+                                .lineLimit(1)
+                                .padding(.trailing, -6)
+                        } label: {
+                            Label("总览主卡样式", systemImage: "sparkles.rectangle.stack")
+                        }
+                    }
+                    .accessibilityIdentifier("settings-hero-style-link")
 
                     NavigationLink {
                         AppIconGalleryView(activeIcon: $activeAppIcon)

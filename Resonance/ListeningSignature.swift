@@ -55,7 +55,12 @@ struct OverviewStage: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage("allHeadphonesHeroStyle") private var heroStyleRaw: String = LiquidHeroStyle.liquidDroplet.rawValue
     @State private var stageScrollID: String?
+
+    private var heroStyle: LiquidHeroStyle {
+        LiquidHeroStyle(rawValue: heroStyleRaw) ?? .liquidDroplet
+    }
 
     private var stageOrder: [String] {
         ["all"] + devices.map(\.id)
@@ -185,7 +190,8 @@ struct OverviewStage: View {
     }
 
     private func allHeadphonesHeroCard(isActiveSlide: Bool) -> some View {
-        AllHeadphonesVinylHeroCard(
+        AllHeadphonesLiquidHeroCard(
+            style: heroStyle,
             report: allReport,
             signature: allSignature,
             persona: persona,
