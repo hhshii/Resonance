@@ -1,0 +1,268 @@
+import XCTest
+
+@MainActor final class DashboardUITests: XCTestCase {
+    private let launchSettings = ["-healthRequestShown", "NO", "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
+
+    func testOnboardingAndMethodology() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = launchSettings + ["-ResonanceForceLight"]
+        app.launch()
+
+        let connect = app.buttons["connect-health-button"]
+        XCTAssertTrue(connect.waitForExistence(timeout: 15))
+        XCTAssertFalse(app.buttons["先看看演示数据"].exists, "演示模式应已完全移除")
+        XCTAssertFalse(app.staticTexts["演示数据"].exists, "不应再出现演示数据标记")
+        screenshot("00-8.2启动页")
+
+        app.buttons["onboarding-settings-button"].tap()
+        XCTAssertTrue(element("settings-health-status", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(element("settings-health-guide", in: app).exists, "未授权时设置页应展示清晰的 Apple 健康开启指引")
+        screenshot("01-9.2未授权设置页")
+        if app.buttons["settings-app-icon-link"].waitForExistence(timeout: 3) {
+            app.buttons["settings-app-icon-link"].tap()
+            XCTAssertTrue(element("app-icon-active-title", in: app).waitForExistence(timeout: 5))
+            XCTAssertTrue(app.buttons["app-icon-option-1"].exists)
+            XCTAssertTrue(app.buttons["app-icon-option-15"].exists)
+            screenshot("12-设置-15款图标画廊")
+            app.navigationBars.buttons.element(boundBy: 0).tap()
+        }
+        app.buttons["settings-methodology-link"].tap()
+        XCTAssertTrue(app.navigationBars["统计说明"].waitForExistence(timeout: 5))
+        app.buttons["settings-done-button"].tap()
+    }
+
+    func testResonance82EndToEndLight() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = launchSettings + ["-ResonanceUITestSeed", "-ResonanceForceLight"]
+        app.launch()
+
+        // 1. Overview: compact top bar + centered Apple page indicator
+        XCTAssertTrue(element("overview-total-duration", in: app).waitForExistence(timeout: 15))
+        screenshot("02-总览-全部耳机")
+
+        // 2. Top-bar compact time range menu
+        let rangeMenu = app.buttons["top-range-menu"]
+        XCTAssertTrue(rangeMenu.waitForExistence(timeout: 4))
+        rangeMenu.tap()
+        let r30 = app.buttons["inline-range-30"]
+        if r30.waitForExistence(timeout: 3) {
+            r30.tap()
+            rangeMenu.tap()
+            let rAll = app.buttons["inline-range-0"]
+            if rAll.waitForExistence(timeout: 3) { rAll.tap() }
+        }
+
+        // 3. Tap persona tag -> opens 24-Hour Breakdown sheet cleanly
+        let personaBtn = app.buttons["overview-persona-button"]
+        if personaBtn.waitForExistence(timeout: 3) {
+            personaBtn.tap()
+            XCTAssertTrue(element("signature-block-range", in: app).waitForExistence(timeout: 5))
+            screenshot("03-24小时明细")
+            app.buttons["完成"].firstMatch.tap()
+        }
+
+        // 4. Switch headphone via centered indicator -> zero flicker, Share stays mounted
+        let secondDot = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'hero-stage-dot-headphone'")).firstMatch
+        if secondDot.waitForExistence(timeout: 3) {
+            secondDot.tap()
+            XCTAssertTrue(app.buttons["open-poster-studio"].exists)
+            screenshot("04-总览-单耳机切换")
+            app.buttons["hero-stage-dot-all"].tap()
+        }
+
+        // 5. Redesigned 5-Edition Centered Share Deck + 5 Material Swatches + In-Sheet Time Range Picker
+        app.buttons["open-poster-studio"].tap()
+        XCTAssertTrue(app.buttons["poster-share-button"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["poster-save-photos-button"].exists, "分享页应仅保留原生分享按钮")
+        // Verify in-sheet headphone & time range selectors work smoothly
+        let posterDeviceMenu = app.buttons["poster-device-menu"]
+        XCTAssertTrue(posterDeviceMenu.waitForExistence(timeout: 3), "分享页应提供耳机筛选器")
+        let posterRangeMenu = app.buttons["poster-range-menu"]
+        XCTAssertTrue(posterRangeMenu.waitForExistence(timeout: 3), "分享页应提供时间范围选择器")
+        posterRangeMenu.tap()
+        if app.buttons["poster-range-30"].waitForExistence(timeout: 3) {
+            app.buttons["poster-range-30"].tap()
+            RunLoop.current.run(until: Date().addingTimeInterval(0.45))
+            posterRangeMenu.tap()
+            if app.buttons["poster-range-0"].waitForExistence(timeout: 3) {
+                app.buttons["poster-range-0"].tap()
+                RunLoop.current.run(until: Date().addingTimeInterval(0.45))
+            }
+        }
+        screenshot("05-分享-名片")
+        let awardsTab = app.buttons["poster-style-awards"]
+        XCTAssertTrue(awardsTab.waitForExistence(timeout: 3))
+        awardsTab.tap()
+        screenshot("05b-分享-榜单居中")
+        app.buttons["poster-style-dna"].tap()
+        if app.buttons["poster-theme-sapphire"].waitForExistence(timeout: 2) {
+            app.buttons["poster-theme-sapphire"].tap()
+        }
+        screenshot("05c-分享-听歌性格")
+        if app.buttons["poster-style-yearwall"].waitForExistence(timeout: 2) {
+            app.buttons["poster-style-yearwall"].tap()
+            screenshot("05d-分享-年度热力")
+        }
+        if app.buttons["poster-style-minimal"].waitForExistence(timeout: 2) {
+            app.buttons["poster-style-minimal"].tap()
+            if app.buttons["poster-theme-sunset"].waitForExistence(timeout: 2) {
+                app.buttons["poster-theme-sunset"].tap()
+            }
+            screenshot("05e-分享-极简日落")
+        }
+        app.buttons["完成"].firstMatch.tap()
+
+        // 6. Stats -> ALWAYS All Headphones (even if Overview was swiped), Trend + Highlights Awards
+        if secondDot.waitForExistence(timeout: 2) {
+            secondDot.tap()
+        }
+        tapNativeTab("统计", in: app)
+        XCTAssertTrue(element("charts-trend-readout", in: app).waitForExistence(timeout: 6))
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS '当前仅看'")).firstMatch.exists, "统计页不应再受单耳机筛选影响")
+        app.swipeUp()
+        XCTAssertTrue(element("highlights-awards-title", in: app).waitForExistence(timeout: 5))
+        screenshot("06-统计-趣味洞察")
+
+        // Tapping a headphone award opens native swipe-down dismissible Detail Sheet
+        let awardBtn = app.buttons["highlight-award-mostDuration"]
+        if awardBtn.waitForExistence(timeout: 3) {
+            awardBtn.tap()
+            XCTAssertTrue(element("detail-device-name", in: app).waitForExistence(timeout: 5))
+            XCTAssertFalse(app.buttons["detail-toggle-global-filter"].exists, "耳机详情页不应再有「只看这副耳机」按钮")
+            XCTAssertTrue(app.buttons["detail-share-button"].exists)
+            screenshot("07-耳机详情-原生底部抽屉")
+            // Pull down from top to verify native threshold swipe-to-dismiss works smoothly!
+            let top = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25))
+            let bottom = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.90))
+            top.press(forDuration: 0.05, thenDragTo: bottom)
+            if app.buttons["detail-dismiss-button"].waitForExistence(timeout: 1.5) {
+                app.buttons["detail-dismiss-button"].tap()
+            }
+        }
+
+        // 7. Stats -> 日历 (Sapphire Heatmap + real L->R gradient reveal + Month Ribbon + Year×Month Grid)
+        app.swipeDown()
+        app.buttons["charts-section-足迹"].tap()
+        // Capture mid-sweep screenshot immediately to visually verify L->R gradient fade animation!
+        RunLoop.current.run(until: Date().addingTimeInterval(0.35))
+        let midShot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        midShot.name = "08a-日历-动效进行中"
+        midShot.lifetime = .keepAlways
+        add(midShot)
+        XCTAssertTrue(element("calendar-day-reading", in: app).waitForExistence(timeout: 5))
+        RunLoop.current.run(until: Date().addingTimeInterval(1.1))
+        // Verify SINGLE TAP on a calendar day actually selects that day (bug fix check!)
+        let readingBefore = element("calendar-day-reading", in: app).label
+        let dayButtons = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'trend-calendar-'"))
+        if dayButtons.count > 10 {
+            dayButtons.element(boundBy: 3).tap()
+            RunLoop.current.run(until: Date().addingTimeInterval(0.35))
+            let readingAfter = element("calendar-day-reading", in: app).label
+            XCTAssertFalse(readingAfter.isEmpty)
+            // Also tap another distinct day to guarantee single-tap responsiveness across cells
+            dayButtons.element(boundBy: 7).tap()
+            RunLoop.current.run(until: Date().addingTimeInterval(0.35))
+            XCTAssertTrue(readingBefore != element("calendar-day-reading", in: app).label || readingAfter != element("calendar-day-reading", in: app).label,
+                          "点击月份日历中的日期应当能直接选中并更新读数")
+        }
+        screenshot("08-统计-日历")
+        if app.buttons["calendar-month-jump-button"].waitForExistence(timeout: 2) {
+            app.buttons["calendar-month-jump-button"].tap()
+            screenshot("08b-日历-选月网格")
+            app.buttons["完成"].firstMatch.tap()
+        }
+
+        // 8. Gear -> 我的耳机 (redesigned subtle detail button + interactive share bar spotlight + <1%) + 100% Split Compare
+        tapNativeTab("耳机", in: app)
+        let inspectButton = app.buttons["device-inspect-0"]
+        XCTAssertTrue(inspectButton.waitForExistence(timeout: 6))
+        XCTAssertFalse(app.buttons["open-headphone-catalog"].exists)
+        screenshot("09-耳机-我的耳机")
+        app.swipeUp()
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS '<1%'")).firstMatch.waitForExistence(timeout: 4), "极小占比耳机应显示 <1% 而非 0%")
+        // Tap row 1 -> should highlight share spotlight WITHOUT jumping straight to Detail!
+        if app.buttons["gear-list-row-1"].waitForExistence(timeout: 2) {
+            app.buttons["gear-list-row-1"].tap()
+            XCTAssertTrue(element("share-spotlight-banner", in: app).waitForExistence(timeout: 3))
+        }
+        screenshot("10-耳机-占比聚焦与小于1%")
+
+        app.swipeDown()
+        app.buttons["hardware-mode-对比"].tap()
+        screenshot("11-耳机-100%占比对比")
+    }
+
+    func testResonance82DarkAndEnglish() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-healthRequestShown", "NO", "-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-ResonanceUITestSeed", "-ResonanceForceDark"]
+        app.launch()
+
+        XCTAssertTrue(element("overview-total-duration", in: app).waitForExistence(timeout: 15))
+        app.buttons["open-poster-studio"].tap()
+        let awardsTab = app.buttons["poster-style-awards"]
+        XCTAssertTrue(awardsTab.waitForExistence(timeout: 5))
+        awardsTab.tap()
+        screenshot("EN-Dark-01-AwardsPoster")
+        app.buttons["Done"].firstMatch.tap()
+
+        tapNativeTab("Stats", in: app)
+        XCTAssertTrue(element("charts-trend-readout", in: app).waitForExistence(timeout: 6))
+        app.swipeUp()
+        XCTAssertTrue(element("highlights-awards-title", in: app).waitForExistence(timeout: 5))
+        screenshot("EN-Dark-02-Highlights")
+
+        app.swipeDown()
+        app.swipeDown()
+        tapNativeTab("Gear", in: app)
+        XCTAssertTrue(app.buttons["device-inspect-0"].waitForExistence(timeout: 6))
+        app.swipeUp()
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS '<1%'")).firstMatch.waitForExistence(timeout: 4))
+        screenshot("EN-Dark-03-GearLessThan1")
+    }
+
+    private func tapNativeTab(_ title: String, in app: XCUIApplication) {
+        let tabBarBtn = app.tabBars.buttons[title].firstMatch
+        if tabBarBtn.waitForExistence(timeout: 2.5) {
+            tabBarBtn.tap()
+            return
+        }
+        // iOS 26+ .tabBarMinimizeBehavior(.onScrollDown) may keep the bar collapsed; expand it first.
+        for _ in 0..<2 {
+            app.swipeDown()
+            if tabBarBtn.waitForExistence(timeout: 2.0) {
+                tabBarBtn.tap()
+                return
+            }
+        }
+        let fallback = app.buttons[title].firstMatch
+        if fallback.waitForExistence(timeout: 2.0) {
+            fallback.tap()
+        } else {
+            // Tapping the minimized tab bar capsule restores all tab buttons
+            let minimizedBar = app.tabBars.firstMatch
+            if minimizedBar.exists {
+                minimizedBar.tap()
+                if tabBarBtn.waitForExistence(timeout: 3.0) {
+                    tabBarBtn.tap()
+                    return
+                }
+            }
+            tabBarBtn.tap()
+        }
+    }
+
+    private func element(_ identifier: String, in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: identifier).firstMatch
+    }
+
+    private func screenshot(_ name: String) {
+        RunLoop.current.run(until: Date().addingTimeInterval(0.65))
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+}

@@ -1,0 +1,53 @@
+# AGENTS.md · Resonance / 耳机回声
+
+## 产品方向
+
+- 原生 iPhone App，最低 iOS 26，使用 SwiftUI、Swift Charts、HealthKit。直接读取 Apple 健康已有的「耳机音频音量」，不要求导出 ZIP。
+- 优化优先级：数据正确、图表好读且可交互、界面简洁有辨识度。保留声波元素和原生 Liquid Glass 气质；优先将玻璃用于按钮、筛选等交互层，不必给每张数据卡片加玻璃。
+- 保留可离线浏览的明确标注的演示模式。底栏保持总览、趋势、时段、音量、耳机五页。所有页面共用日期与设备筛选；默认全部历史，也支持 7 / 30 / 90 / 365 天和自选起止。长历史使用聚合图；每日图和热力日历按月浏览，不渲染多年逐日的所有标记。
+- 中文界面文案要直接。检查小屏、动态字体、VoiceOver 标签与无数据状态；重要信息不只用颜色表达。
+
+## 从哪里开始
+
+| 路径 | 职责 |
+| --- | --- |
+| `Resonance/ResonanceApp.swift` | App 入口、原生标签、共享筛选及异步统计快照 |
+| `Resonance/ListeningCharts.swift` | 各统计图表、细项选择、统计说明 |
+| `Resonance/ListeningStore.swift` | HealthKit 只读授权、样本转换、设备分组和演示数据 |
+| `Resonance/ListeningReport.swift` | 无 UI / HealthKit 依赖的统计逻辑 |
+| `Tests/ListeningReportTests.swift` | 用合成样本运行的独立 Swift 回归测试 |
+| `UITests/DashboardUITests.swift` | 模拟器演示模式的交互回归测试 |
+| `Resonance/Resonance.entitlements` | HealthKit entitlement |
+| `Resonance/Assets.xcassets`、`Scripts/make_icon.py` | 声波主屏图标和可复现生成器 |
+| `Resonance.xcodeproj` | iPhone 应用工程，共享 scheme 为 `Resonance` |
+
+新增 Swift 文件时，确认已加入 Xcode target。本工程没有第三方依赖；没有明确需求时不要引入依赖、改签名设置或发布。
+
+## 统计与隐私约束
+
+- 保持 HealthKit 只读且最小授权：`.headphoneAudioExposure`。不要对查询重新加 90 天或其他固定下界；「全部历史」以最早有效样本为起点，不代表能恢复已删除的样本。不上传或记录真实样本、设备标识或导出包，不增加账户和云同步。测试只用合成数据。
+- 样本是「有记录的音频播放」，不是佩戴时长。按所选日期范围裁剪，用本地日历切日、切小时；同一时间的重叠样本只计一次。保留跨午夜和夏令时用例。
+- 两段记录间隔不超过 180 秒算同一次，间隔本身不计时长。若有累计播放至少 60 秒的会话，次数只数这些；否则保留短会话次数。
+- 音量用按秒加权的等效声级：`10 × log10(Σ(t × 10^(dB/10)) / Σt)`，不要直接平均 dB。≥80 dB(A) 占比按实际时长算，不是医疗判断。
+- 使用日均值只除以有记录的日期；近 7 日均线包含无记录日。所有日期范围、轴标签和日历网格以本地时区为准。
+- 区分「全部耳机」与设备占比：前者跨设备去重；后者的分母是各设备各自去重后的时长之和。耳机标识缺失时用「未知耳机」，不要把记录它的手机或手表当耳机；同名同款可能合并，未做真机验证前不要承诺能区分每副耳机。
+- 无样本不等于用户拒绝授权。HealthKit 不会直接告诉应用读取授权是否被拒绝；空态提示检查健康记录及授权，不下结论。
+
+## 验证
+
+从项目根目录运行，构建产物放 `.build/`：
+
+```sh
+mkdir -p .build/ModuleCache.noindex
+swiftc -module-cache-path "$PWD/.build/ModuleCache.noindex" \
+  Resonance/ListeningReport.swift Tests/ListeningReportTests.swift \
+  -o .build/report-tests
+.build/report-tests
+
+xcodebuild -project Resonance.xcodeproj -scheme Resonance -configuration Debug \
+  -destination 'generic/platform=iOS' -derivedDataPath "$PWD/.build/DerivedData" \
+  CODE_SIGNING_ALLOWED=NO SDK_STAT_CACHE_ENABLE=NO COMPILER_INDEX_STORE_ENABLE=NO \
+  ALWAYS_SEARCH_USER_PATHS=NO build
+```
+
+统计改动时添加边界用例，并重新构建。界面改动时用演示模式检查日期切换、按耳机筛选及点按图表。iPhone 18 Pro Max（iOS 27 模拟器）交互回归覆盖打开演示、切换全历史与自选日期、五个标签、筛选耳机、每日图表切换日期、热力图选择时段及音量区间。用 Xcode 的 Product → Test（⌘U）重跑；命令行用 `xcodebuild -project Resonance.xcodeproj -scheme Resonance -destination 'platform=iOS Simulator,name=iPhone 18 Pro Max' -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO test`。真机授权及健康样本读取不属于自动化测试范围。用用户的开发团队签名，保持相同 bundle ID 可覆盖更新；已配对的 iPhone 可通过同一局域网安装。不要把构建成功当成真机已验证。

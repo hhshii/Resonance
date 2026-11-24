@@ -1,0 +1,872 @@
+import Observation
+import SwiftUI
+
+enum ResonanceSpace: Hashable {
+    case overview, charts, headphones
+
+    var title: String {
+        switch self {
+        case .overview: L10n.tr("tab.overview")
+        case .charts: L10n.tr("tab.rhythm")
+        case .headphones: L10n.tr("tab.headphones")
+        }
+    }
+}
+
+@main struct ResonanceApp: App {
+    @AppStorage("appColorScheme") private var appearanceRaw: Int = AppAppearancePreference.system.rawValue
+    @AppStorage("appLanguage") private var appLanguageRaw: String = AppLanguagePreference.system.rawValue
+
+    private var resolvedAppearance: AppAppearancePreference {
+        AppAppearancePreference.resolved(rawValue: appearanceRaw)
+    }
+
+    private var resolvedLocale: Locale {
+        if let pref = AppLanguagePreference(rawValue: appLanguageRaw), pref != .system {
+            return pref.locale
+        }
+        return .autoupdatingCurrent
+    }
+
+    var body: some Scene {
+        WindowGroup {
+            ListeningView()
+                .environment(\.locale, resolvedLocale)
+                .onAppear {
+                    AppAppearancePreference.applyToWindows(resolvedAppearance)
+                }
+                .onChange(of: appearanceRaw) { _, _ in
+                    AppAppearancePreference.applyToWindows(resolvedAppearance)
+                }
+        }
+    }
+}
+
+private struct ReportKey: Hashable, Sendable {
+    let revision: Int
+    let range: ListeningRange
+    let device: String
+    let custom: ClosedRange<Date>?
+    let day: Date
+    let calendar: Calendar
+    let language: String
+}
+
+private struct ReportSnapshot: Sendable {
+    let key: ReportKey
+    let report: ListeningReport
+    let devices: [DeviceListeningTotal]
+    let signature: ListeningSignature
+    let persona: AcousticPersona
+    let highlights: ListeningHighlights
+}
+
+private enum AppModal: String, Identifiable {
+    case hourly, poster, methodology, customDate, settings
+    var id: Self { self }
+}
+
+struct ListeningView: View {
+    @StateObject private var store = ListeningStore()
+    @AppStorage("appLanguage") private var appLanguageRaw: String = AppLanguagePreference.system.rawValue
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.openURL) private var openURL
+    @Environment(\.calendar) private var calendar
+
+    @State private var today = Date.now
+    @State private var space: ResonanceSpace = .overview
+    @State private var modal: AppModal?
+    @State private var customStart = Calendar.current.date(byAdding: .day, value: -29, to: .now) ?? .now
+    @State private var customEnd = Date.now
+    @State private var snapshots: [ReportSnapshot] = []
+    @State private var lastOverviewSnapshot: ReportSnapshot?
+    @State private var lastAllSnapshot: ReportSnapshot?
+
+    @State private var inspectedDevice: DeviceListeningTotal?
+    @State private var inspectedDeviceReport: ListeningReport?
+
+    private var allKey: ReportKey {
+        .init(revision: store.revision, range: store.range, device: "all",
+              custom: store.range == .custom ? customStart...customEnd : nil,
+              day: calendar.startOfDay(for: today), calendar: calendar, language: appLanguageRaw)
+    }
+
+    private var overviewKey: ReportKey {
+        .init(revision: store.revision, range: store.range, device: store.selectedDevice,
+              custom: store.range == .custom ? customStart...customEnd : nil,
+              day: calendar.startOfDay(for: today), calendar: calendar, language: appLanguageRaw)
+    }
+
+    private var currentAll: ReportSnapshot? { snapshots.first { $0.key == allKey } }
+    private var currentOverview: ReportSnapshot? { snapshots.first { $0.key == overviewKey } }
+
+    private var coldLaunchSnapshot: ReportSnapshot? {
+        guard let cached = store.cachedLaunch else { return nil }
+        let totals = cached.headphones.compactMap { item -> DeviceListeningTotal? in
+            guard let seconds = cached.deviceTotals[item.id], seconds > 0 else { return nil }
+            let summary = cached.report.deviceSummaries[item.id]
+            return DeviceListeningTotal(
+                headphone: item,
+                seconds: seconds,
+                decibels: summary?.decibels,
+                loudShare: summary?.loudShare ?? 0,
+                activeDays: summary?.activeDays ?? 0,
+                sessions: summary?.sessions ?? 0,
+                longestSession: summary?.longestSession ?? 0,
+                hours: summary?.hours ?? Array(repeating: 0.0, count: 24),
+                byVolume: summary?.byVolume ?? VolumeBand.zeroDurations,
+                firstDate: summary?.firstDate,
+                lastDate: summary?.lastDate
+            )
+        }.sorted {
+            if $0.seconds == $1.seconds { return $0.headphone.name < $1.headphone.name }
+            return $0.seconds > $1.seconds
+        }
+        return ReportSnapshot(
+            key: allKey,
+            report: cached.report,
+            devices: totals,
+            signature: ListeningSignature(report: cached.report),
+            persona: AcousticPersona(report: cached.report),
+            highlights: ListeningHighlights(
+                report: cached.report,
+                devices: totals,
+                allHeadphones: cached.headphones,
+                calendar: calendar,
+                duration: L10n.duration
+            )
+        )
+    }
+
+    private var displayedAllSnapshot: ReportSnapshot? { currentAll ?? lastAllSnapshot ?? coldLaunchSnapshot }
+    private var displayedOverviewSnapshot: ReportSnapshot? {
+        store.selectedDevice == "all"
+            ? displayedAllSnapshot
+            : (currentOverview ?? lastOverviewSnapshot ?? displayedAllSnapshot)
+    }
+
+    private var activeHeadphone: Headphones? {
+        store.headphones.first { $0.id == store.selectedDevice }
+    }
+
+    private var overviewDeviceDisplayName: String {
+        guard store.selectedDevice != "all",
+              let found = activeHeadphone else { return L10n.tr("common.all_headphones") }
+        return found.disambiguatedName(among: store.headphones)
+    }
+
+    private var hasActiveFilter: Bool {
+        store.range != .all
+    }
+
+    var body: some View {
+        let _ = appLanguageRaw // trigger live re-evaluation of localized copy when user changes language in Settings
+        ZStack {
+            if !store.hasDisplayableData {
+                StudioAtmosphereBackdrop()
+                appleStudioOnboarding
+            } else {
+                TabView(selection: $space) {
+                    Tab(L10n.tr("tab.overview"), systemImage: "waveform", value: ResonanceSpace.overview) {
+                        tabCanvas(for: .overview, expectedKey: overviewKey, snapshot: displayedOverviewSnapshot, spotlight: activeHeadphone?.visualKind) { snapshot in
+                            OverviewStage(
+                                report: snapshot.report,
+                                allReport: displayedAllSnapshot?.report ?? snapshot.report,
+                                signature: snapshot.signature,
+                                allSignature: displayedAllSnapshot?.signature ?? snapshot.signature,
+                                persona: displayedAllSnapshot?.persona ?? snapshot.persona,
+                                devices: displayedAllSnapshot?.devices ?? snapshot.devices,
+                                allHeadphones: store.headphones,
+                                selectedDeviceID: store.selectedDevice,
+                                periodLabel: period(snapshot.report),
+                                duration: L10n.duration,
+                                onSelectDevice: { id in
+                                    store.selectedDevice = id
+                                },
+                                onInspectDevice: { openDeviceDetail($0) },
+                                onOpenHourly: { modal = .hourly },
+                                onOpenPoster: { modal = .poster },
+                                onJumpSpace: { target in
+                                    withAnimation(reduceMotion ? nil : Motion.fluid) { space = target }
+                                },
+                                onRefresh: { await store.refresh() }
+                            )
+                        }
+                    }
+
+                    Tab(L10n.tr("tab.rhythm"), systemImage: "clock.fill", value: ResonanceSpace.charts) {
+                        tabCanvas(for: .charts, expectedKey: allKey, snapshot: displayedAllSnapshot, spotlight: nil) { snapshot in
+                            ChartsStudioStage(
+                                report: snapshot.report,
+                                signature: snapshot.signature,
+                                highlights: snapshot.highlights,
+                                devices: snapshot.devices,
+                                allHeadphones: store.headphones,
+                                duration: L10n.duration,
+                                onInspectDevice: { openDeviceDetail($0) },
+                                onRefresh: { await store.refresh() }
+                            )
+                        }
+                    }
+
+                    Tab(L10n.tr("tab.headphones"), systemImage: "airpodspro", value: ResonanceSpace.headphones) {
+                        tabCanvas(for: .headphones, expectedKey: allKey, snapshot: displayedAllSnapshot, spotlight: nil, allowEmptyDeviceReport: true) { snapshot in
+                            HeadphonesStudioStage(
+                                devices: snapshot.devices,
+                                allHeadphones: store.headphones,
+                                duration: L10n.duration,
+                                onInspectDevice: { openDeviceDetail($0) },
+                                onRefresh: { await store.refresh() }
+                            )
+                        }
+                    }
+                }
+                .tabBarMinimizeBehavior(.onScrollDown)
+            }
+        }
+        .tint(Palette.accent)
+        .task(id: allKey) { await buildReport(allKey, isAll: true) }
+        .task(id: overviewKey) {
+            if overviewKey != allKey {
+                await buildReport(overviewKey, isAll: false)
+            }
+        }
+        .task(id: inspectedDevice?.id) { await buildInspectedDeviceReport() }
+        .task {
+            TactileEngine.shared.prepare()
+            await store.restoreSource()
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                today = .now
+                TactileEngine.shared.prepare()
+                Task { await store.refreshWhenActive() }
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
+            today = .now
+            Task { await store.refreshWhenActive() }
+        }
+        .sheet(item: $inspectedDevice, onDismiss: {
+            inspectedDeviceReport = nil
+        }) { inspected in
+            let allDevices = displayedAllSnapshot?.devices ?? [inspected]
+            let allSec = allDevices.reduce(0) { $0 + $1.seconds }
+            HeadphoneDetailOverlay(
+                device: inspected,
+                totalAllDevicesSeconds: allSec,
+                deviceReport: inspectedDeviceReport,
+                allDevices: allDevices,
+                allHeadphones: store.headphones,
+                samples: store.samples,
+                currentRange: store.range,
+                customStart: customStart,
+                customEnd: customEnd,
+                periodLabel: inspectedDeviceReport.map { period($0) } ?? store.range.label,
+                duration: L10n.duration,
+                onDismiss: {
+                    inspectedDevice = nil
+                }
+            )
+        }
+        .sheet(item: $modal) { route in
+            switch route {
+            case .hourly:
+                if let snap = displayedOverviewSnapshot {
+                    let scope = [period(snap.report), overviewDeviceDisplayName].filter { !$0.isEmpty }.joined(separator: " · ")
+                    HourlyBreakdownSheet(signature: snap.signature, context: scope, duration: L10n.duration)
+                } else {
+                    ProgressView()
+                }
+            case .poster:
+                let useOverviewDevice = (space == .overview && store.selectedDevice != "all")
+                if let snap = (useOverviewDevice ? displayedOverviewSnapshot : displayedAllSnapshot) {
+                    let allDevices = displayedAllSnapshot?.devices ?? snap.devices
+                    let posterDevice = useOverviewDevice
+                        ? allDevices.first(where: { $0.id == store.selectedDevice }) ?? allDevices.first
+                        : allDevices.first
+                    PosterStudioSheet(
+                        report: snap.report,
+                        signature: snap.signature,
+                        persona: snap.persona,
+                        topDevice: posterDevice,
+                        devices: allDevices,
+                        allHeadphones: store.headphones,
+                        samples: store.samples,
+                        initialRange: store.range,
+                        initialCustomStart: customStart,
+                        initialCustomEnd: customEnd,
+                        targetDeviceID: useOverviewDevice ? store.selectedDevice : "all",
+                        periodLabel: period(snap.report),
+                        deviceLabel: useOverviewDevice ? overviewDeviceDisplayName : L10n.tr("common.all_headphones"),
+                        duration: L10n.duration
+                    )
+                } else {
+                    ProgressView()
+                }
+            case .customDate:
+                CustomDateSheet(customStart: $customStart, customEnd: $customEnd) {
+                    withAnimation(reduceMotion ? nil : Motion.fluid) {
+                        store.range = .custom
+                    }
+                }
+            case .methodology:
+                MethodologySheet()
+            case .settings:
+                SettingsSheet(
+                    store: store,
+                    hasActiveFilter: hasActiveFilter,
+                    onResetFilters: {
+                        withAnimation(reduceMotion ? nil : Motion.fluid) {
+                            store.range = .all
+                            store.selectedDevice = "all"
+                        }
+                    },
+                    onApplyDefaultRange: { target in
+                        withAnimation(reduceMotion ? nil : Motion.fluid) {
+                            store.range = target
+                        }
+                    }
+                )
+            }
+        }
+    }
+
+    private func selectRange(_ target: ListeningRange) {
+        TactileEngine.shared.faderDetent()
+        if target == .custom {
+            modal = .customDate
+        } else {
+            withAnimation(reduceMotion ? nil : Motion.fluid) {
+                store.range = target
+            }
+        }
+    }
+
+    // MARK: - Studio Canvas with Scroll-Aware Frosted Native Liquid Glass Top Header
+
+    @ViewBuilder
+    private func tabCanvas<Content: View>(
+        for targetSpace: ResonanceSpace,
+        expectedKey: ReportKey,
+        snapshot: ReportSnapshot?,
+        spotlight: HeadphoneVisualKind?,
+        allowEmptyDeviceReport: Bool = false,
+        @ViewBuilder content: @escaping (ReportSnapshot) -> Content
+    ) -> some View {
+        StudioTabChrome(spotlight: spotlight) {
+            studioTopBar(for: targetSpace, snapshot: snapshot)
+        } content: {
+            VStack(spacing: 0) {
+                if let error = store.error {
+                    errorBanner(error)
+                        .padding(.horizontal, 18)
+                        .padding(.top, 4)
+                }
+
+                if let snapshot {
+                    if snapshot.key == expectedKey && snapshot.report.seconds == 0 && (!allowEmptyDeviceReport || snapshot.devices.isEmpty) {
+                        emptyFilterStage(for: targetSpace)
+                    } else {
+                        content(snapshot)
+                    }
+                } else {
+                    DashboardLoadingPlaceholder()
+                        .padding(.horizontal, 18)
+                        .padding(.top, 20)
+                    Spacer()
+                }
+            }
+        }
+    }
+
+    private func shortRangeLabel(_ item: ListeningRange) -> String {
+        switch item {
+        case .week: L10n.tr("range.short.7")
+        case .month: L10n.tr("range.short.30")
+        case .quarter: L10n.tr("range.short.90")
+        case .year: L10n.tr("range.short.365")
+        case .all: L10n.tr("range.short.all")
+        case .custom: L10n.tr("range.short.custom")
+        }
+    }
+
+    private func studioTopBar(for targetSpace: ResonanceSpace, snapshot: ReportSnapshot?) -> some View {
+        let subtitle: String = {
+            if let rep = snapshot?.report, rep.seconds > 0 {
+                return period(rep)
+            }
+            return store.range.label
+        }()
+        let quickRanges: [ListeningRange] = [.week, .month, .quarter, .year, .all, .custom]
+        let hasData = (snapshot?.report.seconds ?? 0) > 0
+
+        return HStack(alignment: .center, spacing: 8) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(targetSpace == .overview ? L10n.tr("app.title") : targetSpace.title)
+                    .font(.system(size: 24, weight: .bold, design: .rounded))
+                    .tracking(-0.5)
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .accessibilityAddTraits(.isHeader)
+                Text(subtitle)
+                    .font(.caption2.weight(.medium))
+                    .monospacedDigit()
+                    .foregroundStyle(Palette.muted)
+                    .lineLimit(1)
+            }
+            .layoutPriority(0)
+
+            Spacer(minLength: 4)
+
+            GlassEffectContainer(spacing: 6) {
+                HStack(spacing: 6) {
+                    // Compact integrated Liquid Glass time-range menu (reclaims ~60pt vertical height!)
+                    Menu {
+                        ForEach(quickRanges) { item in
+                            Button {
+                                selectRange(item)
+                            } label: {
+                                if store.range == item {
+                                    Label(item.label, systemImage: "checkmark")
+                                } else {
+                                    Text(item.label)
+                                }
+                            }
+                            .accessibilityIdentifier("inline-range-\(item.rawValue)")
+                        }
+                    } label: {
+                        HStack(spacing: 4) {
+                            Text(shortRangeLabel(store.range))
+                                .font(.caption.weight(.semibold))
+                                .lineLimit(1)
+                            Image(systemName: "chevron.down")
+                                .font(.system(size: 9, weight: .bold))
+                                .foregroundStyle(Palette.muted)
+                        }
+                        .foregroundStyle(.primary)
+                        .padding(.horizontal, 11)
+                        .frame(height: 36)
+                        .glassEffect(.regular.interactive(), in: .capsule)
+                    }
+                    .tint(.primary)
+                    .accessibilityLabel(L10n.tr("menu.range_title"))
+                    .accessibilityIdentifier("top-range-menu")
+
+                    if !typeSize.isAccessibilitySize {
+                        Button {
+                            guard hasData else { return }
+                            TactileEngine.shared.faderDetent()
+                            modal = .poster
+                        } label: {
+                            Image(systemName: "square.and.arrow.up")
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(hasData ? Color.primary : Palette.muted)
+                                .frame(width: 36, height: 36)
+                                .glassEffect(.regular.interactive(), in: .circle)
+                        }
+                        .buttonStyle(TactileCardPressStyle(reduceMotion: reduceMotion, scale: 0.93))
+                        .disabled(!hasData)
+                        .accessibilityLabel(L10n.tr("menu.poster"))
+                        .accessibilityIdentifier("open-poster-studio")
+                    }
+
+                    Button {
+                        TactileEngine.shared.faderDetent()
+                        modal = .settings
+                    } label: {
+                        Image(systemName: "gearshape")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(.primary)
+                            .frame(width: 36, height: 36)
+                            .glassEffect(.regular.interactive(), in: .circle)
+                    }
+                    .buttonStyle(TactileCardPressStyle(reduceMotion: reduceMotion, scale: 0.93))
+                    .accessibilityLabel(L10n.tr("settings.title"))
+                    .accessibilityIdentifier("open-settings-button")
+                }
+            }
+            .fixedSize(horizontal: true, vertical: false)
+        }
+    }
+
+    private func openDeviceDetail(_ device: DeviceListeningTotal) {
+        withAnimation(reduceMotion ? nil : Motion.fluid) {
+            inspectedDevice = device
+        }
+    }
+
+    // MARK: - Studio Onboarding (Pure Vector Living Acoustic Core, Zero Demo Mode)
+
+    private var appleStudioOnboarding: some View {
+        GeometryReader { proxy in
+            ZStack(alignment: .topTrailing) {
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: 26) {
+                        Spacer(minLength: 18)
+
+                    LivingAcousticCore(
+                        hours: [0.1, 0.05, 0, 0, 0, 0.1, 0.3, 0.65, 0.9, 0.7, 0.85, 1.0,
+                                0.75, 0.6, 0.55, 0.68, 0.72, 0.8, 0.6, 0.45, 0.55, 0.82, 0.45, 0.2],
+                        badgeText: L10n.tr("app.title"),
+                        size: 236
+                    )
+
+                    VStack(spacing: 10) {
+                        Text(store.isLoading
+                             ? L10n.tr("onboarding.loading")
+                             : (store.didRequest ? L10n.tr("onboarding.empty_title") : L10n.tr("onboarding.hero_title")))
+                            .font(.system(size: 30, weight: .bold, design: .rounded))
+                            .tracking(-0.6)
+                            .multilineTextAlignment(.center)
+                            .accessibilityAddTraits(.isHeader)
+
+                        Text(store.didRequest ? L10n.tr("onboarding.empty_desc") : L10n.tr("onboarding.hero_desc"))
+                            .font(.subheadline)
+                            .foregroundStyle(Palette.muted)
+                            .multilineTextAlignment(.center)
+                            .lineSpacing(3)
+                            .padding(.horizontal, 8)
+                    }
+
+                    if !store.isLoading && !store.didRequest {
+                        SculptedBentoCard(padding: 18, cornerRadius: 26, spacing: 14) {
+                            onboardingFeature("airpodspro", Palette.accent, L10n.tr("onboarding.feat1.title"), L10n.tr("onboarding.feat1.desc"))
+                            EditorialRule()
+                            onboardingFeature("clock", Palette.amber, L10n.tr("onboarding.feat2.title"), L10n.tr("onboarding.feat2.desc"))
+                            EditorialRule()
+                            onboardingFeature("lock.shield", Palette.teal, L10n.tr("onboarding.feat3.title"), L10n.tr("onboarding.feat3.desc"))
+                        }
+                    }
+
+                    if store.isLoading {
+                        HStack(spacing: 10) {
+                            ProgressView()
+                            Text(L10n.tr("onboarding.connecting"))
+                                .font(.subheadline.weight(.medium))
+                                .foregroundStyle(Palette.muted)
+                        }
+                        .padding(.horizontal, 18).padding(.vertical, 12)
+                        .glassEffect(.regular, in: .capsule)
+                    } else {
+                        VStack(spacing: 12) {
+                            Button {
+                                TactileEngine.shared.lockConfirm()
+                                Task { if store.didRequest { await store.refresh() } else { await store.request() } }
+                            } label: {
+                                Label(store.didRequest ? L10n.tr("onboarding.retry_read") : L10n.tr("menu.connect"),
+                                      systemImage: store.didRequest ? "arrow.clockwise" : "heart.text.square")
+                                    .font(.headline)
+                                    .frame(maxWidth: .infinity, minHeight: 44)
+                            }
+                            .buttonStyle(.glassProminent)
+                            .tint(Palette.accent)
+                            .buttonBorderShape(.capsule)
+                            .accessibilityIdentifier("connect-health-button")
+
+                            if store.didRequest {
+                                Button {
+                                    if let url = URL(string: "x-apple-health://") { openURL(url) }
+                                } label: {
+                                    Label(L10n.tr("onboarding.open_health"), systemImage: "arrow.up.right.square")
+                                        .font(.subheadline.weight(.semibold))
+                                        .frame(maxWidth: .infinity, minHeight: 40)
+                                }
+                                .buttonStyle(.glass)
+                                .buttonBorderShape(.capsule)
+                            }
+
+                            Button(L10n.tr("onboarding.methodology_link")) {
+                                modal = .methodology
+                            }
+                            .font(.footnote.weight(.medium))
+                            .foregroundStyle(Palette.muted)
+                            .accessibilityIdentifier("onboarding-methodology")
+                        }
+                    }
+
+                        Spacer(minLength: 20)
+                    }
+                    .padding(.horizontal, 22)
+                    .frame(minHeight: proxy.size.height)
+                }
+
+                Button {
+                    TactileEngine.shared.faderDetent()
+                    modal = .settings
+                } label: {
+                    Image(systemName: "gearshape")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(.primary)
+                        .frame(width: 38, height: 38)
+                        .glassEffect(.regular.interactive(), in: .circle)
+                }
+                .buttonStyle(TactileCardPressStyle(reduceMotion: reduceMotion, scale: 0.93))
+                .padding(.trailing, 18)
+                .padding(.top, 8)
+                .accessibilityLabel(L10n.tr("settings.title"))
+                .accessibilityIdentifier("onboarding-settings-button")
+            }
+        }
+    }
+
+    private func onboardingFeature(_ icon: String, _ color: Color, _ title: String, _ detail: String) -> some View {
+        HStack(alignment: .center, spacing: 13) {
+            Image(systemName: icon)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(color)
+                .frame(width: 34, height: 34)
+                .background(color.opacity(0.13), in: Circle())
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.subheadline.weight(.semibold))
+                Text(detail).font(.caption).foregroundStyle(Palette.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private func emptyFilterStage(for targetSpace: ResonanceSpace) -> some View {
+        VStack(spacing: 16) {
+            Spacer()
+            SculptedBentoCard(padding: 24, cornerRadius: 28) {
+                ContentUnavailableView {
+                    Label(L10n.tr("empty.title"), systemImage: "waveform")
+                } description: {
+                    Text(L10n.tr("empty.desc"))
+                } actions: {
+                    if targetSpace == .overview && store.selectedDevice != "all" {
+                        Button(L10n.tr("empty.show_all_devices")) {
+                            TactileEngine.shared.lockConfirm()
+                            withAnimation(reduceMotion ? nil : Motion.fluid) {
+                                store.selectedDevice = "all"
+                            }
+                        }
+                        .buttonStyle(.glassProminent)
+                        .tint(Palette.accent)
+                        .buttonBorderShape(.capsule)
+                    }
+                    Button(L10n.tr("empty.reset_history")) {
+                        TactileEngine.shared.lockConfirm()
+                        withAnimation(reduceMotion ? nil : Motion.fluid) {
+                            store.range = .all
+                            store.selectedDevice = "all"
+                        }
+                    }
+                    .buttonStyle(.glass)
+                    .buttonBorderShape(.capsule)
+                }
+            }
+            .padding(.horizontal, 20)
+            Spacer()
+        }
+    }
+
+    private func errorBanner(_ error: String) -> some View {
+        Label(error, systemImage: "exclamationmark.triangle")
+            .font(.footnote.weight(.medium))
+            .foregroundStyle(Palette.volume)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Palette.volume.opacity(0.10), in: RoundedRectangle(cornerRadius: 16))
+    }
+
+    // MARK: - Asynchronous Snapshot & Dedicated Headphone Report Builders
+
+    private func buildReport(_ expected: ReportKey, isAll: Bool) async {
+        snapshots.removeAll { $0.key.revision != expected.revision }
+        if let cached = snapshots.first(where: { $0.key == expected }) {
+            if isAll { lastAllSnapshot = cached }
+            if expected == overviewKey { lastOverviewSnapshot = cached }
+            return
+        }
+        let samples = store.samples
+        guard !samples.isEmpty else {
+            if isAll { lastAllSnapshot = nil }
+            lastOverviewSnapshot = nil
+            return
+        }
+        let headphones = store.headphones
+        let task = Task.detached(priority: .userInitiated) { () -> (ReportSnapshot, [String: Double]) in
+            let result = ListeningReport.analyze(samples, range: expected.range, device: expected.device,
+                today: expected.day, calendar: expected.calendar, custom: expected.custom)
+            let totals = headphones.compactMap { item -> DeviceListeningTotal? in
+                guard let seconds = result.devices[item.id], seconds > 0 else { return nil }
+                let summary = result.report.deviceSummaries[item.id]
+                return DeviceListeningTotal(
+                    headphone: item,
+                    seconds: seconds,
+                    decibels: summary?.decibels,
+                    loudShare: summary?.loudShare ?? 0,
+                    activeDays: summary?.activeDays ?? 0,
+                    sessions: summary?.sessions ?? 0,
+                    longestSession: summary?.longestSession ?? 0,
+                    hours: summary?.hours ?? Array(repeating: 0.0, count: 24),
+                    byVolume: summary?.byVolume ?? VolumeBand.zeroDurations,
+                    firstDate: summary?.firstDate,
+                    lastDate: summary?.lastDate
+                )
+            }.sorted {
+                if $0.seconds == $1.seconds { return $0.headphone.name < $1.headphone.name }
+                return $0.seconds > $1.seconds
+            }
+            let highlights = ListeningHighlights(
+                report: result.report,
+                devices: totals,
+                allHeadphones: headphones,
+                calendar: expected.calendar,
+                duration: L10n.duration
+            )
+            let snap = ReportSnapshot(key: expected, report: result.report, devices: totals,
+                                      signature: ListeningSignature(report: result.report),
+                                      persona: AcousticPersona(report: result.report),
+                                      highlights: highlights)
+            return (snap, result.devices)
+        }
+        let (result, rawDevices) = await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
+        guard !Task.isCancelled else { return }
+        let stillRelevant = (isAll && allKey == expected) || (!isAll && overviewKey == expected)
+        guard stillRelevant else { return }
+        snapshots = [result] + snapshots.filter { $0.key != expected }.prefix(23)
+        if isAll { lastAllSnapshot = result }
+        if overviewKey == expected { lastOverviewSnapshot = result }
+        if expected.range == .all && expected.device == "all" {
+            store.persistLaunchCache(report: result.report, deviceTotals: rawDevices, headphones: headphones)
+        }
+    }
+
+    private func buildInspectedDeviceReport() async {
+        guard let target = inspectedDevice else {
+            inspectedDeviceReport = nil
+            return
+        }
+        let targetKey = ReportKey(
+            revision: store.revision,
+            range: store.range,
+            device: target.id,
+            custom: store.range == .custom ? customStart...customEnd : nil,
+            day: calendar.startOfDay(for: today),
+            calendar: calendar,
+            language: appLanguageRaw
+        )
+        if let cached = snapshots.first(where: { $0.key == targetKey }) {
+            inspectedDeviceReport = cached.report
+            return
+        }
+        let samples = store.samples
+        guard !samples.isEmpty else { return }
+        let range = store.range
+        let custom = range == .custom ? customStart...customEnd : nil
+        let day = calendar.startOfDay(for: today)
+        let cal = calendar
+        let task = Task.detached(priority: .userInitiated) {
+            ListeningReport.make(samples, range: range, device: target.id, today: day, calendar: cal, custom: custom)
+        }
+        let report = await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
+        guard !Task.isCancelled, inspectedDevice?.id == target.id else { return }
+        inspectedDeviceReport = report
+    }
+
+    private func period(_ report: ListeningReport) -> String {
+        guard let start = report.days.first?.date, let end = report.days.last?.date else { return "" }
+        if start == end { return start.formatted(.dateTime.year().month().day()) }
+        return (start..<end).formatted(.interval.year().month(.abbreviated).day())
+    }
+}
+
+// MARK: - Zero-Invalidation Isolated Scroll-Aware Frosted Studio Header
+
+@Observable
+private final class StudioHeaderScrollState {
+    var isScrolled = false
+}
+
+private struct StudioTabChrome<Header: View, Content: View>: View {
+    let spotlight: HeadphoneVisualKind?
+    @ViewBuilder let header: () -> Header
+    @ViewBuilder let content: () -> Content
+
+    @State private var scrollState = StudioHeaderScrollState()
+
+    var body: some View {
+        ZStack {
+            StudioAtmosphereBackdrop(spotlightKind: spotlight)
+
+            content()
+                .environment(\.setStudioHeaderScrolled) { scrolled in
+                    if scrollState.isScrolled != scrolled {
+                        scrollState.isScrolled = scrolled
+                    }
+                }
+                .safeAreaInset(edge: .top, spacing: 0) {
+                    header()
+                        .padding(.horizontal, 18)
+                        .padding(.top, 4)
+                        .padding(.bottom, 8)
+                        .background {
+                            StudioScrolledHeaderFill(state: scrollState)
+                        }
+                }
+        }
+    }
+}
+
+private struct StudioScrolledHeaderFill: View {
+    let state: StudioHeaderScrollState
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Rectangle()
+            .fill(.ultraThinMaterial)
+            .overlay(Palette.canvas.opacity(scheme == .dark ? 0.56 : 0.72))
+            .overlay(alignment: .bottom) {
+                Rectangle().fill(Palette.hairline).frame(height: 0.5)
+            }
+            .ignoresSafeArea(edges: .top)
+            .opacity(state.isScrolled ? 1 : 0)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: state.isScrolled)
+    }
+}
+
+private struct StudioScrollHeaderKey: EnvironmentKey {
+    static let defaultValue: (Bool) -> Void = { _ in }
+}
+
+extension EnvironmentValues {
+    var setStudioHeaderScrolled: (Bool) -> Void {
+        get { self[StudioScrollHeaderKey.self] }
+        set { self[StudioScrollHeaderKey.self] = newValue }
+    }
+}
+
+extension View {
+    func trackStudioScrollHeader() -> some View {
+        modifier(StudioScrollHeaderTracker())
+    }
+}
+
+private struct StudioScrollHeaderTracker: ViewModifier {
+    @Environment(\.setStudioHeaderScrolled) private var setScrolled
+    @State private var elevated = false
+
+    func body(content: Content) -> some View {
+        content
+            .onScrollGeometryChange(for: Double.self) { geo in
+                let offset = geo.contentOffset.y + geo.contentInsets.top
+                return offset > 18 ? 1 : (offset < 4 ? 0 : -1)
+            } action: { _, bucket in
+                if bucket == 1 && !elevated {
+                    elevated = true
+                    setScrolled(true)
+                } else if bucket == 0 && elevated {
+                    elevated = false
+                    setScrolled(false)
+                }
+            }
+    }
+}
