@@ -141,11 +141,11 @@ struct SettingsSheet: View {
     @AppStorage("appColorScheme") private var appearanceRaw: Int = AppAppearancePreference.system.rawValue
     @AppStorage("defaultListeningRange") private var defaultRangeRaw: Int = ListeningRange.all.rawValue
     @AppStorage("appLanguage") private var appLanguageRaw: String = AppLanguagePreference.system.rawValue
-    @AppStorage("allHeadphonesHeroStyle") private var heroStyleRaw: String = LiquidHeroStyle.liquidDroplet.rawValue
+    @AppStorage("allHeadphonesHeroStyle") private var heroStyleRaw: String = LiquidHeroStyle.floatingGlassIsland.rawValue
     @State private var activeAppIcon: AppIconOption = .from(alternateIconName: UIApplication.shared.alternateIconName)
 
     private var activeHeroStyle: LiquidHeroStyle {
-        LiquidHeroStyle(rawValue: heroStyleRaw) ?? .liquidDroplet
+        LiquidHeroStyle(rawValue: heroStyleRaw) ?? .floatingGlassIsland
     }
 
     private let selectableDefaultRanges: [ListeningRange] = [.all, .year, .quarter, .month, .week]
@@ -338,7 +338,7 @@ struct SettingsSheet: View {
                         )
                     } label: {
                         LabeledContent {
-                            Text(activeHeroStyle.numberedTitle)
+                            Text(activeHeroStyle.title)
                                 .lineLimit(1)
                                 .padding(.trailing, -6)
                         } label: {

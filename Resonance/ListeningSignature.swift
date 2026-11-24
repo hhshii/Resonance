@@ -55,11 +55,11 @@ struct OverviewStage: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @AppStorage("allHeadphonesHeroStyle") private var heroStyleRaw: String = LiquidHeroStyle.liquidDroplet.rawValue
+    @AppStorage("allHeadphonesHeroStyle") private var heroStyleRaw: String = LiquidHeroStyle.floatingGlassIsland.rawValue
     @State private var stageScrollID: String?
 
     private var heroStyle: LiquidHeroStyle {
-        LiquidHeroStyle(rawValue: heroStyleRaw) ?? .liquidDroplet
+        LiquidHeroStyle(rawValue: heroStyleRaw) ?? .floatingGlassIsland
     }
 
     private var stageOrder: [String] {
