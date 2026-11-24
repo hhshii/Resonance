@@ -9354,64 +9354,64 @@
     "highlights.fact.fav_weekday": {
       "extractionState": "manual",
       "localizations": {
-        "zh-Hans": {
+        "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "最偏爱的一天"
+            "value": "Meistgehörter Wochentag"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Favorite Day"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "最偏愛的一天"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "一番聴く曜日"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "가장 즐겨 듣는 요일"
+            "value": "Most-Listened Weekday"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Día favorito"
+            "value": "Día de la semana más escuchado"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Jour favori"
+            "value": "Jour de la semaine le plus écouté"
           }
         },
-        "de": {
+        "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lieblingstag"
+            "value": "最もよく聴く曜日"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "가장 많이 듣는 요일"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dia favorito"
+            "value": "Dia da semana mais ouvido"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Любимый день"
+            "value": "Самый активный день недели"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每周听得最多"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每週聽得最多"
           }
         }
       }
@@ -21475,64 +21475,64 @@
     "highlights.fact.quietest_weekday": {
       "extractionState": "manual",
       "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "听得最少的一天"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Quietest Weekday"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "聽得最少的一天"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "一番聴かない曜日"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "가장 덜 듣는 요일"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Día más tranquilo"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Jour le plus calme"
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Ruhigster Wochentag"
           }
         },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Least-Listened Weekday"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Día de la semana menos escuchado"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jour de la semaine le moins écouté"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最も少ない曜日"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "가장 적게 듣는 요일"
+          }
+        },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dia mais tranquilo"
+            "value": "Dia da semana menos ouvido"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Самый тихий день"
+            "value": "Самый тихий день недели"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每周听得最少"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每週聽得最少"
           }
         }
       }
@@ -21540,64 +21540,64 @@
     "highlights.fact.quietest_weekday_detail_fmt": {
       "extractionState": "manual",
       "localizations": {
-        "zh-Hans": {
+        "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "仅 %@ · 占 %@"
+            "value": "%@ gesamt · %@"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Only %@ · %@ of total"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "僅 %@ · 佔 %@"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@のみ · 全体の %@"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@만 재생 · 전체의 %@"
+            "value": "%@ total · %@"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Solo %@ · %@ del total"
+            "value": "%@ en total · %@"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Seulement %@ · %@ du total"
+            "value": "%@ au total · %@"
           }
         },
-        "de": {
+        "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nur %@ · %@ Anteil"
+            "value": "累計 %@ · %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "누적 %@ · %@"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Apenas %@ · %@ do total"
+            "value": "%@ no total · %@"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Всего %@ · %@ от общего"
+            "value": "Всего %@ · %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "累计 %@ · 占 %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "累計 %@ · 佔 %@"
           }
         }
       }
