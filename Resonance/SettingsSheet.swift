@@ -137,7 +137,6 @@ struct SettingsSheet: View {
     @AppStorage("appColorScheme") private var appearanceRaw: Int = AppAppearancePreference.system.rawValue
     @AppStorage("defaultListeningRange") private var defaultRangeRaw: Int = ListeningRange.all.rawValue
     @AppStorage("appLanguage") private var appLanguageRaw: String = AppLanguagePreference.system.rawValue
-    @State private var cacheCleared = false
     @State private var activeAppIcon: AppIconOption = .from(alternateIconName: UIApplication.shared.alternateIconName)
 
     private let selectableDefaultRanges: [ListeningRange] = [.all, .year, .quarter, .month, .week]
@@ -240,21 +239,6 @@ struct SettingsSheet: View {
                             } label: {
                                 Label(L10n.tr("menu.reset_filters"), systemImage: "arrow.uturn.backward")
                             }
-                        }
-
-                        if store.cachedLaunch != nil {
-                            Button(role: .destructive) {
-                                TactileEngine.shared.faderDetent()
-                                store.clearCache()
-                                cacheCleared = true
-                                Task { await store.refresh() }
-                            } label: {
-                                Label(
-                                    cacheCleared ? L10n.tr("settings.cache_cleared") : L10n.tr("settings.clear_cache"),
-                                    systemImage: "trash"
-                                )
-                            }
-                            .disabled(cacheCleared)
                         }
                     } else {
                         // Not authorized or 0 readable samples -> Clear guided steps + 1-tap connect / open Apple Health

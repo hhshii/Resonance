@@ -97,13 +97,6 @@ private enum LocalLaunchCache {
         }
     }
 
-    func clearCache() {
-        cachedLaunch = nil
-        Task.detached(priority: .utility) {
-            LocalLaunchCache.clear()
-        }
-    }
-
     func persistLaunchCache(report: ListeningReport, deviceTotals: [String: Double], headphones: [Headphones]) {
         guard !usesUITestSeed, report.seconds > 0 else { return }
         let snapshot = CachedLaunchSnapshot(
