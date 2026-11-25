@@ -13,17 +13,17 @@ enum LiquidHeroStyle: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .cleanGlassIsland: "极简玻璃岛"
-        case .plainHealthRings: "健康三环"
-        case .ringsWithGlassDock: "三环玻璃岛"
+        case .cleanGlassIsland: L10n.tr("hero.card_style.glass_island")
+        case .plainHealthRings: L10n.tr("hero.card_style.health_rings")
+        case .ringsWithGlassDock: L10n.tr("hero.card_style.rings_dock")
         }
     }
 
     var subtitle: String {
         switch self {
-        case .cleanGlassIsland: "居中液态玻璃岛展示总时长 + 底部音量直白读数"
-        case .plainHealthRings: "Apple 健康圆环 · 收听天数 / 低于 80 dB / 最常用耳机"
-        case .ringsWithGlassDock: "上方健康三环 + 下方液态玻璃总时长条"
+        case .cleanGlassIsland: L10n.tr("hero.card_style.glass_island_sub")
+        case .plainHealthRings: L10n.tr("hero.card_style.health_rings_sub")
+        case .ringsWithGlassDock: L10n.tr("hero.card_style.rings_dock_sub")
         }
     }
 }
@@ -51,7 +51,7 @@ struct PlainRingSummary {
         }
         if let top = devices.first, totalDevicesSeconds > 0 {
             self.topDeviceShare = min(max(top.seconds / totalDevicesSeconds, 0), 1)
-            self.topDeviceName = top.headphone.name
+            self.topDeviceName = top.headphone.localizedName
         } else {
             self.topDeviceShare = 0
             self.topDeviceName = nil
@@ -74,6 +74,7 @@ struct AllHeadphonesLiquidHeroCard: View {
 
     @Environment(\.colorScheme) private var scheme
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.locale) private var locale
 
     private var isDark: Bool { scheme == .dark }
 
@@ -87,15 +88,16 @@ struct AllHeadphonesLiquidHeroCard: View {
             let formatted = days >= 10
                 ? Int(days.rounded()).formatted()
                 : days.formatted(.number.precision(.fractionLength(1)))
-            return "相当于连续收听 \(formatted) 天"
+            return L10n.fmt("hero.continuous_days_fmt", formatted)
         }
         if report.sessions > 0 {
-            return "共 \(report.sessions.formatted()) 次收听"
+            return L10n.fmt("hero.total_sessions_fmt", report.sessions.formatted())
         }
         return nil
     }
 
     var body: some View {
+        let _ = locale
         switch style {
         case .cleanGlassIsland:
             cleanGlassIslandCard
@@ -126,7 +128,7 @@ struct AllHeadphonesLiquidHeroCard: View {
                     onOpenHourly()
                 } label: {
                     HStack(spacing: 4) {
-                        Text(devices.isEmpty ? "24 小时" : "共 \(devices.count) 副")
+                        Text(devices.isEmpty ? L10n.tr("hero.hours_24") : L10n.fmt("hero.swipe_hint_fmt", devices.count))
                             .font(.caption.weight(.semibold))
                             .monospacedDigit()
                             .foregroundStyle(.primary)
@@ -146,7 +148,7 @@ struct AllHeadphonesLiquidHeroCard: View {
 
             // Centered sculpted Liquid Glass Island (NO mystery graphics, pure clarity)
             VStack(spacing: 6) {
-                Text("累计收听")
+                Text(L10n.tr("hero.total_listening"))
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
 
@@ -170,18 +172,18 @@ struct AllHeadphonesLiquidHeroCard: View {
 
             Spacer(minLength: 14)
 
-            // Bottom: 2 crystal-clear plain-Chinese volume facts (zero duplication with Bento below)
+            // Bottom: 2 crystal-clear volume facts (zero duplication with Bento below)
             HStack(spacing: 10) {
                 plainStatChip(
                     icon: "speaker.wave.2.fill",
                     tint: Palette.accent,
-                    label: "平均音量",
+                    label: L10n.tr("hero.avg_volume"),
                     value: s.averageDecibels ?? "—"
                 )
                 plainStatChip(
                     icon: "ear.badge.checkmark",
                     tint: Palette.teal,
-                    label: "低于 80 dB",
+                    label: L10n.tr("hero.under_80db"),
                     value: s.hasVolume ? L10n.sharePercent(s.under80Ratio, maxFractionDigits: 0) : "—"
                 )
             }
@@ -231,7 +233,7 @@ struct AllHeadphonesLiquidHeroCard: View {
                     onOpenHourly()
                 } label: {
                     HStack(spacing: 5) {
-                        Text("累计 \(duration(report.seconds))")
+                        Text(L10n.fmt("hero.total_compact_fmt", duration(report.seconds)))
                             .font(.caption.weight(.bold))
                             .monospacedDigit()
                             .foregroundStyle(.primary)
@@ -262,9 +264,9 @@ struct AllHeadphonesLiquidHeroCard: View {
                 .frame(width: 184, height: 184)
 
                 VStack(alignment: .leading, spacing: 14) {
-                    // Ring 1 (Blue): Concrete Days X / Y 天
+                    // Ring 1 (Blue): Concrete Days X / Y
                     VStack(alignment: .leading, spacing: 1.5) {
-                        Text("收听天数")
+                        Text(L10n.tr("hero.listening_days"))
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(Palette.accent)
                         HStack(alignment: .firstTextBaseline, spacing: 2) {
@@ -272,7 +274,7 @@ struct AllHeadphonesLiquidHeroCard: View {
                                 .font(.system(size: 21, weight: .bold, design: .rounded))
                                 .monospacedDigit()
                                 .foregroundStyle(.primary)
-                            Text("/ \(s.totalDays.formatted()) 天")
+                            Text(L10n.fmt("hero.of_total_days_fmt", s.totalDays.formatted()))
                                 .font(.caption.weight(.medium))
                                 .monospacedDigit()
                                 .foregroundStyle(.secondary)
@@ -283,7 +285,7 @@ struct AllHeadphonesLiquidHeroCard: View {
 
                     // Ring 2 (Teal): Concrete <80 dB share
                     VStack(alignment: .leading, spacing: 1.5) {
-                        Text("低于 80 dB")
+                        Text(L10n.tr("hero.under_80db"))
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(Palette.teal)
                         Text(s.hasVolume ? L10n.sharePercent(s.under80Ratio, maxFractionDigits: 0) : "—")
@@ -294,7 +296,7 @@ struct AllHeadphonesLiquidHeroCard: View {
 
                     // Ring 3 (Amber): Concrete Top Headphone + real device name
                     VStack(alignment: .leading, spacing: 1.5) {
-                        Text("最常用耳机")
+                        Text(L10n.tr("hero.top_headphone"))
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(Palette.amber)
                         HStack(alignment: .firstTextBaseline, spacing: 5) {
@@ -322,11 +324,11 @@ struct AllHeadphonesLiquidHeroCard: View {
             // Clean factual bottom line
             HStack(spacing: 8) {
                 if let db = s.averageDecibels {
-                    Text("平均音量 \(db)")
+                    Text(L10n.fmt("hero.avg_volume_fmt", db))
                 }
                 if !devices.isEmpty {
                     if s.averageDecibels != nil { Text("·").foregroundStyle(.tertiary) }
-                    Text("共 \(devices.count) 副耳机")
+                    Text(L10n.fmt("gear.count_hint_fmt", devices.count))
                 }
             }
             .font(.caption.weight(.medium))
@@ -360,7 +362,7 @@ struct AllHeadphonesLiquidHeroCard: View {
                         Image(systemName: "speaker.wave.2")
                             .font(.system(size: 10, weight: .semibold))
                             .foregroundStyle(Palette.accent)
-                        Text(s.averageDecibels.map { "平均 \($0)" } ?? "24 小时")
+                        Text(s.averageDecibels.map { L10n.fmt("hero.avg_short_fmt", $0) } ?? L10n.tr("hero.hours_24"))
                             .font(.caption.weight(.semibold))
                             .monospacedDigit()
                             .foregroundStyle(.primary)
@@ -396,7 +398,7 @@ struct AllHeadphonesLiquidHeroCard: View {
             // Full-width iOS 26 Liquid Glass dock with plain direct labels
             HStack(alignment: .center, spacing: 10) {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("累计收听")
+                    Text(L10n.tr("hero.total_listening"))
                         .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(.secondary)
                     heroDurationText(size: 22, showMinutes: false)
@@ -408,9 +410,9 @@ struct AllHeadphonesLiquidHeroCard: View {
                 Spacer(minLength: 4)
 
                 HStack(spacing: 11) {
-                    dockMetric(color: Palette.accent, label: "天数", value: L10n.sharePercent(s.activeRatio, maxFractionDigits: 0))
+                    dockMetric(color: Palette.accent, label: L10n.tr("hero.dock.days"), value: L10n.sharePercent(s.activeRatio, maxFractionDigits: 0))
                     dockMetric(color: Palette.teal, label: "<80dB", value: s.hasVolume ? L10n.sharePercent(s.under80Ratio, maxFractionDigits: 0) : "—")
-                    dockMetric(color: Palette.amber, label: "最常用", value: s.topDeviceName != nil ? L10n.sharePercent(s.topDeviceShare, maxFractionDigits: 0) : "—")
+                    dockMetric(color: Palette.amber, label: L10n.tr("hero.dock.top"), value: s.topDeviceName != nil ? L10n.sharePercent(s.topDeviceShare, maxFractionDigits: 0) : "—")
                 }
             }
             .padding(.horizontal, 18)
@@ -616,6 +618,7 @@ struct HeroStyleGalleryView: View {
     let previewPersona: AcousticPersona
     let previewDevices: [DeviceListeningTotal]
     let duration: (Double) -> String
+    @Environment(\.locale) private var locale
 
     private var selected: LiquidHeroStyle {
         LiquidHeroStyle(rawValue: selectedRaw) ?? .cleanGlassIsland
@@ -626,6 +629,7 @@ struct HeroStyleGalleryView: View {
     }
 
     var body: some View {
+        let _ = locale
         ScrollView(showsIndicators: false) {
             VStack(spacing: 18) {
                 AllHeadphonesLiquidHeroCard(
@@ -685,7 +689,7 @@ struct HeroStyleGalleryView: View {
             .padding(.bottom, 30)
         }
         .background(Palette.canvas)
-        .navigationTitle("总览主卡样式")
+        .navigationTitle(L10n.tr("settings.hero_style"))
         .navigationBarTitleDisplayMode(.inline)
     }
 }

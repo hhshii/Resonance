@@ -33,14 +33,24 @@ struct ChartsStudioStage: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.calendar) private var calendar
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.locale) private var locale
 
     private var activeCalendarDate: Date {
         chosenCalendarDate ?? report.days.last(where: { $0.seconds > 0 })?.date ?? report.days.last?.date ?? .now
     }
 
+    private var sectionLeadingWeight: CGFloat {
+        switch section {
+        case .trend: 0.56
+        case .clock: 0.50
+        case .calendar: 0.56
+        }
+    }
+
     var body: some View {
+        let _ = locale
         ScrollView(showsIndicators: false) {
-            AdaptiveDashboardColumns(columnSpacing: 18, rowSpacing: 16, leadingWeight: 0.50) {
+            AdaptiveDashboardColumns(columnSpacing: 18, rowSpacing: 16, leadingWeight: sectionLeadingWeight) { ctx in
                 TactileSegmentedBar(
                     title: L10n.tr("tab.rhythm"),
                     options: ChartStudioSection.allCases,
@@ -61,12 +71,13 @@ struct ChartsStudioStage: View {
                         duration: duration,
                         title: L10n.tr("chart.multiscale_title"),
                         compact: false,
+                        fillsHeight: ctx.isWideUnfolded && !highlights.facts.isEmpty,
                         accessibilityPrefix: "charts-trend"
                     )
-                    .dashboardColumn(.leading)
+                    .dashboardColumn(ctx.isWideUnfolded && !highlights.facts.isEmpty ? .rowLeading : .leading)
 
-                    listeningFactsSection
-                        .dashboardColumn(.trailing)
+                    listeningFactsSection(fillsHeight: ctx.isWideUnfolded)
+                        .dashboardColumn(ctx.isWideUnfolded ? .rowTrailing : .trailing)
 
                 case .clock:
                     CircadianChronometerSection(
@@ -84,15 +95,23 @@ struct ChartsStudioStage: View {
                             days: Array(report.days.suffix(365)),
                             calendar: calendar,
                             duration: duration,
+                            availableWidth: ctx.isWideUnfolded ? ctx.width : 0,
                             onOpenDay: { day in
                                 chosenCalendarDate = day.date
                                 if day.seconds > 0 { onInspectDay(day) }
                             }
                         )
-                        .dashboardColumn(.leading)
+                        .dashboardColumn(ctx.isWideUnfolded ? .fullWidth : .leading)
                     }
-                    monthlyCalendarCard
-                        .dashboardColumn(typeSize.isAccessibilitySize || report.days.count < 7 ? .fullWidth : .trailing)
+                    if ctx.isWideUnfolded {
+                        monthlyCalendarCard(fillsHeight: true)
+                            .dashboardColumn(.rowLeading)
+                        selectedDaySpotlightCard(fillsHeight: true)
+                            .dashboardColumn(.rowTrailing)
+                    } else {
+                        monthlyCalendarCard(fillsHeight: false)
+                            .dashboardColumn(typeSize.isAccessibilitySize || report.days.count < 7 ? .fullWidth : .trailing)
+                    }
                 }
             }
             .padding(.top, 2)
@@ -106,9 +125,9 @@ struct ChartsStudioStage: View {
     // MARK: - Listening Superlatives & Records ("聆听趣闻", Peak Single Day Tappable)
 
     @ViewBuilder
-    private var listeningFactsSection: some View {
+    private func listeningFactsSection(fillsHeight: Bool) -> some View {
         if !highlights.facts.isEmpty {
-            SculptedBentoCard(padding: 18, cornerRadius: 26, spacing: 0) {
+            SculptedBentoCard(padding: 18, cornerRadius: 26, spacing: 0, fillsHeight: fillsHeight) {
                 Text(L10n.tr("highlights.facts_title"))
                     .font(.headline.weight(.semibold))
                     .tracking(-0.2)
@@ -136,6 +155,10 @@ struct ChartsStudioStage: View {
                     if idx + 1 < highlights.facts.count {
                         EditorialRule()
                     }
+                }
+
+                if fillsHeight {
+                    Spacer(minLength: 0)
                 }
             }
         }
@@ -185,7 +208,19 @@ struct ChartsStudioStage: View {
 
     // MARK: - Redesigned Monthly Calendar Card (1-Tap Month Ribbon + Year×Month Grid Picker + Airy Day Circles)
 
-    private var monthlyCalendarCard: some View {
+    private struct ActiveMonthContext {
+        let months: [ListeningPeriod]
+        let monthIndex: Int
+        let month: Date
+        let days: [ListeningDay]
+        let selected: ListeningDay?
+        let monthTotal: Double
+        let monthActiveDays: Int
+        let monthPeak: ListeningDay?
+        let maxMonthSec: Double
+    }
+
+    private var activeMonthContext: ActiveMonthContext {
         let months = report.periods(.month)
         let monthIndex = max(0, insertionIndex(in: months, after: activeCalendarDate, key: \.date) - 1)
         let month = months.indices.contains(monthIndex) ? months[monthIndex].date : activeCalendarDate
@@ -196,9 +231,33 @@ struct ChartsStudioStage: View {
         let selected = days.indices.contains(selectedIdx) ? days[selectedIdx] : nil
         let monthTotal = days.reduce(0) { $0 + $1.seconds }
         let monthActiveDays = days.filter { $0.seconds > 0 }.count
+        let monthPeak = days.max(by: { $0.seconds < $1.seconds }).flatMap { $0.seconds > 0 ? $0 : nil }
         let maxMonthSec = max(months.map(\.seconds).max() ?? 1, 1)
+        return ActiveMonthContext(
+            months: months,
+            monthIndex: monthIndex,
+            month: month,
+            days: days,
+            selected: selected,
+            monthTotal: monthTotal,
+            monthActiveDays: monthActiveDays,
+            monthPeak: monthPeak,
+            maxMonthSec: maxMonthSec
+        )
+    }
 
-        return SculptedBentoCard(padding: 20, cornerRadius: 28, spacing: 14) {
+    private func monthlyCalendarCard(fillsHeight: Bool) -> some View {
+        let ctx = activeMonthContext
+        let months = ctx.months
+        let monthIndex = ctx.monthIndex
+        let month = ctx.month
+        let days = ctx.days
+        let selected = ctx.selected
+        let monthTotal = ctx.monthTotal
+        let monthActiveDays = ctx.monthActiveDays
+        let maxMonthSec = ctx.maxMonthSec
+
+        return SculptedBentoCard(padding: 20, cornerRadius: 28, spacing: 14, fillsHeight: fillsHeight) {
             // Top bar: Year-Month grid sheet trigger (left) + paired compact stepper arrows (right)
             HStack(alignment: .center, spacing: 10) {
                 Button {
@@ -353,6 +412,164 @@ struct ChartsStudioStage: View {
                     }
                 )
             }
+
+            if fillsHeight {
+                Spacer(minLength: 0)
+            }
+        }
+    }
+
+    // MARK: - Wide-Canvas Inline Selected Day Spotlight (Eliminates Calendar Column Void on iPad)
+
+    private func selectedDaySpotlightCard(fillsHeight: Bool) -> some View {
+        let ctx = activeMonthContext
+        let selected = ctx.selected
+        let avgDay = report.insights.activeDayAverage
+        let monthAvg = ctx.monthActiveDays > 0 ? ctx.monthTotal / Double(ctx.monthActiveDays) : 0
+
+        return SculptedBentoCard(padding: 20, cornerRadius: 28, spacing: 16, fillsHeight: fillsHeight) {
+            HStack(alignment: .center, spacing: 8) {
+                Text(L10n.tr("calendar.day_sheet_title"))
+                    .font(.headline.weight(.semibold))
+                    .tracking(-0.2)
+                Spacer(minLength: 4)
+                if let selected {
+                    Text(selected.date.formatted(Date.FormatStyle().year().month().day().weekday().locale(L10n.activeLocale)))
+                        .font(.caption.weight(.semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(Palette.accent)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
+            }
+
+            if let selected {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(selected.seconds > 0 ? duration(selected.seconds) : L10n.tr("calendar.no_record_day"))
+                        .font(.system(size: 36, weight: .bold, design: .rounded))
+                        .tracking(-0.8)
+                        .monospacedDigit()
+                        .foregroundStyle(selected.seconds > 0 ? Color.primary : Palette.muted)
+                        .contentTransition(.numericText())
+                        .animation(reduceMotion ? nil : Motion.snappy, value: selected.id)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+
+                    if selected.seconds > 0 && avgDay > 0 {
+                        let ratio = selected.seconds / avgDay
+                        Text(L10n.fmt("calendar.day_ratio_fmt", ratio.formatted(.number.precision(.fractionLength(1)))))
+                            .font(.subheadline.weight(.medium))
+                            .monospacedDigit()
+                            .foregroundStyle(Palette.muted)
+                    }
+                }
+
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        Text(L10n.tr("calendar.share_of_24h"))
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(Palette.muted)
+                        Spacer()
+                        Text(L10n.sharePercent(selected.seconds / 86400.0))
+                            .font(.caption.weight(.bold))
+                            .monospacedDigit()
+                            .foregroundStyle(.primary)
+                    }
+                    AcousticProgressBar(fraction: min(1, selected.seconds / 86400.0), color: Palette.accent, height: 6)
+
+                    if let db = selected.decibels {
+                        EditorialRule().padding(.top, 2)
+                        HStack {
+                            Text(L10n.tr("gear.meta.db_ref"))
+                                .font(.caption)
+                                .foregroundStyle(Palette.subtleInk)
+                            Spacer()
+                            Text("\(db.formatted(.number.precision(.fractionLength(1)))) dB(A)")
+                                .font(.caption.weight(.semibold))
+                                .monospacedDigit()
+                                .foregroundStyle(.primary)
+                        }
+                    }
+                }
+                .padding(14)
+                .background(Palette.innerWell, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            }
+
+            Spacer(minLength: 4)
+
+            EditorialRule()
+
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(ctx.month.formatted(Date.FormatStyle().year().month().locale(L10n.activeLocale)))
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.primary)
+                    Spacer()
+                    Text(L10n.fmt("calendar.month_active_fmt", ctx.monthActiveDays))
+                        .font(.caption.weight(.medium))
+                        .monospacedDigit()
+                        .foregroundStyle(Palette.muted)
+                }
+
+                HStack(spacing: 10) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(L10n.tr("gear.detail.total"))
+                            .font(.caption2)
+                            .foregroundStyle(Palette.muted)
+                        Text(duration(ctx.monthTotal))
+                            .font(.subheadline.weight(.bold))
+                            .monospacedDigit()
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(12)
+                    .background(Palette.innerWell, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(L10n.tr("bento.daily_avg"))
+                            .font(.caption2)
+                            .foregroundStyle(Palette.muted)
+                        Text(monthAvg > 0 ? duration(monthAvg) : "—")
+                            .font(.subheadline.weight(.bold))
+                            .monospacedDigit()
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(12)
+                    .background(Palette.innerWell, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                }
+
+                if let peak = ctx.monthPeak {
+                    Button {
+                        TactileEngine.shared.faderDetent(accent: true)
+                        withAnimation(reduceMotion ? nil : Motion.snappy) {
+                            chosenCalendarDate = peak.date
+                        }
+                    } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: "flame.fill")
+                                .font(.caption.weight(.bold))
+                                .foregroundStyle(Palette.amber)
+                            Text(peak.date.formatted(Date.FormatStyle().month().day().locale(L10n.activeLocale)))
+                                .font(.caption.weight(.semibold))
+                                .monospacedDigit()
+                                .foregroundStyle(.primary)
+                            Spacer()
+                            Text(duration(peak.seconds))
+                                .font(.caption.weight(.bold))
+                                .monospacedDigit()
+                                .foregroundStyle(Palette.amber)
+                        }
+                        .padding(.horizontal, 12).padding(.vertical, 9)
+                        .background(Palette.amber.opacity(scheme == .dark ? 0.14 : 0.09), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
         }
     }
 
@@ -440,15 +657,26 @@ private struct GitHubListeningHeatmap: View {
     let days: [ListeningDay]
     let calendar: Calendar
     let duration: (Double) -> String
+    var availableWidth: CGFloat = 0
     let onOpenDay: (ListeningDay) -> Void
 
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.locale) private var locale
     @State private var selectedDay: ListeningDay?
     @State private var revealProgress: CGFloat = 0
 
-    private let cellSize: CGFloat = 11.5
-    private let cellGap: CGFloat = 3.2
+    private func resolvedGridMetrics(weekCount: Int) -> (cellSize: CGFloat, cellGap: CGFloat) {
+        guard availableWidth >= 680, weekCount > 0 else { return (11.5, 3.2) }
+        let plotWidth = max(240, availableWidth - 74)
+        let step = plotWidth / CGFloat(weekCount)
+        if step >= 14.2 {
+            let gap: CGFloat = step >= 18.0 ? 4.0 : 3.4
+            let cell = min(15.5, max(11.5, floor((step - gap) * 2) / 2))
+            return (cell, gap)
+        }
+        return (11.5, 3.2)
+    }
 
     // Luminous 5-step Apple Sapphire Blue palette harmonized with the entire app & Monthly Calendar
     private func githubColor(level: Int) -> Color {
@@ -489,6 +717,7 @@ private struct GitHubListeningHeatmap: View {
     }
 
     var body: some View {
+        let _ = locale
         let nonZero = days.map(\.seconds).filter { $0 > 0 }.sorted()
         let q1 = nonZero.isEmpty ? 900 : nonZero[nonZero.count / 4]
         let q2 = nonZero.isEmpty ? 2700 : nonZero[nonZero.count / 2]
@@ -498,6 +727,9 @@ private struct GitHubListeningHeatmap: View {
         let leadingPad = days.first.map { (calendar.component(.weekday, from: $0.date) + 5) % 7 } ?? 0
         let padded: [ListeningDay?] = Array(repeating: nil, count: leadingPad) + days.map { Optional($0) }
         let weekCount = max(1, Int(ceil(Double(padded.count) / 7.0)))
+        let metrics = resolvedGridMetrics(weekCount: weekCount)
+        let cellSize = metrics.cellSize
+        let cellGap = metrics.cellGap
         let colStep = cellSize + cellGap
 
         // Compute non-overlapping month header labels matching GitHub's contribution graph
@@ -547,7 +779,7 @@ private struct GitHubListeningHeatmap: View {
                         if picked.seconds > 0 { onOpenDay(picked) }
                     } label: {
                         HStack(spacing: 4) {
-                            Text(picked.date.formatted(.dateTime.month(.abbreviated).day()))
+                            Text(L10n.dateMAbbrD(picked.date))
                                 .font(.caption2.weight(.semibold))
                                 .foregroundStyle(Palette.muted)
                             Text(picked.seconds > 0 ? duration(picked.seconds) : L10n.tr("common.no_record"))
@@ -694,9 +926,11 @@ private struct LuminousCalendarGrid: View {
 
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.locale) private var locale
     @State private var gridSize: CGSize = .zero
 
     var body: some View {
+        let _ = locale
         let maximum = max(days.map(\.seconds).max() ?? 0, 1)
         let peakDayID = days.max(by: { $0.seconds < $1.seconds })?.id
         let gap = days.first.map { (calendar.component(.weekday, from: $0.date) + 5) % 7 } ?? 0

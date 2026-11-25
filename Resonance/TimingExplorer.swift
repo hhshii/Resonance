@@ -58,6 +58,7 @@ struct TimingExplorer: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var scheme
     @Environment(\.calendar) private var calendar
+    @Environment(\.locale) private var locale
     @State private var openCell: TimingCell?
     @State private var lastSelected: Int?
     @State private var expandedDay = 0
@@ -69,6 +70,7 @@ struct TimingExplorer: View {
     }
 
     var body: some View {
+        let _ = locale
         VStack(alignment: .leading, spacing: 16) {
             SculptedBentoCard(padding: 20, cornerRadius: 28, spacing: 14) {
                 HStack(alignment: .firstTextBaseline) {

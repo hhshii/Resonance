@@ -47,6 +47,7 @@ struct OverviewStage: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.locale) private var locale
     @AppStorage("allHeadphonesHeroStyle") private var heroStyleRaw: String = LiquidHeroStyle.cleanGlassIsland.rawValue
 
     private var heroStyle: LiquidHeroStyle {
@@ -58,8 +59,9 @@ struct OverviewStage: View {
     }
 
     var body: some View {
+        let _ = locale
         ScrollView(showsIndicators: false) {
-            AdaptiveDashboardColumns(columnSpacing: 18, rowSpacing: 18, leadingWeight: 0.48) {
+            AdaptiveDashboardColumns(columnSpacing: 18, rowSpacing: 18, leadingWeight: 0.50) { ctx in
                 AllHeadphonesLiquidHeroCard(
                     style: heroStyle,
                     report: report,
@@ -71,10 +73,10 @@ struct OverviewStage: View {
                     duration: duration,
                     onOpenHourly: onOpenHourly
                 )
-                .dashboardColumn(.leading)
+                .dashboardColumn(ctx.isWideUnfolded ? .rowLeading : .leading)
 
-                tactileMetricBento
-                    .dashboardColumn(.trailing)
+                tactileMetricBento(fillsHeight: ctx.isWideUnfolded)
+                    .dashboardColumn(ctx.isWideUnfolded ? .rowTrailing : .trailing)
 
                 OperableHourlyChart(
                     hours: signature.hours,
@@ -82,7 +84,7 @@ struct OverviewStage: View {
                     title: L10n.tr("chart.hourly_wave_title"),
                     onOpenDetail: onOpenHourly
                 )
-                .dashboardColumn(.trailing)
+                .dashboardColumn(ctx.isWideUnfolded ? .fullWidth : .trailing)
             }
             .padding(.top, 6)
             .padding(.bottom, 34)
@@ -94,7 +96,7 @@ struct OverviewStage: View {
 
     // MARK: - Asymmetric Tactile Spatial Bento Grid
 
-    private var tactileMetricBento: some View {
+    private func tactileMetricBento(fillsHeight: Bool) -> some View {
         let days = report.insights.activeDays
         let hasCurrentStreak = report.insights.currentStreak >= 2
         let streakVal = hasCurrentStreak ? report.insights.currentStreak : report.insights.longestStreak
@@ -103,24 +105,26 @@ struct OverviewStage: View {
         return Group {
             if typeSize.isAccessibilitySize {
                 VStack(spacing: 12) {
-                    dailyAverageTile(days: days, recentDays: recent14)
-                    streakTile(hasCurrent: hasCurrentStreak, streakVal: streakVal)
-                    sessionTile
+                    dailyAverageTile(days: days, recentDays: recent14, fillsHeight: false)
+                    streakTile(hasCurrent: hasCurrentStreak, streakVal: streakVal, fillsHeight: false)
+                    sessionTile(fillsHeight: false)
                 }
             } else {
                 HStack(spacing: 12) {
-                    dailyAverageTile(days: days, recentDays: recent14)
+                    dailyAverageTile(days: days, recentDays: recent14, fillsHeight: true)
                     VStack(spacing: 12) {
-                        streakTile(hasCurrent: hasCurrentStreak, streakVal: streakVal)
-                        sessionTile
+                        streakTile(hasCurrent: hasCurrentStreak, streakVal: streakVal, fillsHeight: fillsHeight)
+                        sessionTile(fillsHeight: fillsHeight)
                     }
+                    .frame(maxHeight: fillsHeight ? .infinity : nil)
                 }
+                .frame(maxHeight: fillsHeight ? .infinity : nil)
             }
         }
     }
 
-    private func dailyAverageTile(days: Int, recentDays: [ListeningDay]) -> some View {
-        SculptedBentoCard(padding: 16, cornerRadius: 26, spacing: 10) {
+    private func dailyAverageTile(days: Int, recentDays: [ListeningDay], fillsHeight: Bool) -> some View {
+        SculptedBentoCard(padding: 16, cornerRadius: 26, spacing: 10, fillsHeight: fillsHeight) {
             HStack {
                 Image(systemName: "clock.arrow.trianglehead.counterclockwise.rotate.90")
                     .font(.caption.weight(.bold))
@@ -182,7 +186,7 @@ struct OverviewStage: View {
                     )
                 }
                 .drawingGroup()
-                .frame(height: 52)
+                .frame(minHeight: 52, maxHeight: fillsHeight ? 110 : 52)
                 .accessibilityHidden(true)
             }
 
@@ -196,12 +200,11 @@ struct OverviewStage: View {
                 .foregroundStyle(Palette.subtleInk)
                 .lineLimit(1)
         }
-        .frame(maxHeight: .infinity)
     }
 
-    private func streakTile(hasCurrent: Bool, streakVal: Int) -> some View {
+    private func streakTile(hasCurrent: Bool, streakVal: Int, fillsHeight: Bool) -> some View {
         let recent7 = Array(report.days.suffix(7))
-        return SculptedBentoCard(padding: 15, cornerRadius: 24, spacing: 7) {
+        return SculptedBentoCard(padding: 15, cornerRadius: 24, spacing: 7, fillsHeight: fillsHeight) {
             HStack(spacing: 5) {
                 Image(systemName: "flame.fill")
                     .font(.caption2.weight(.bold))
@@ -228,6 +231,10 @@ struct OverviewStage: View {
                 }
             }
 
+            if fillsHeight {
+                Spacer(minLength: 0)
+            }
+
             Text(hasCurrent
                  ? L10n.fmt("bento.best_streak_fmt", L10n.days(report.insights.longestStreak))
                  : L10n.tr("bento.keep_rhythm"))
@@ -238,8 +245,8 @@ struct OverviewStage: View {
         }
     }
 
-    private var sessionTile: some View {
-        SculptedBentoCard(padding: 15, cornerRadius: 24, spacing: 7) {
+    private func sessionTile(fillsHeight: Bool) -> some View {
+        SculptedBentoCard(padding: 15, cornerRadius: 24, spacing: 7, fillsHeight: fillsHeight) {
             HStack(spacing: 5) {
                 Image(systemName: "waveform.path")
                     .font(.caption2.weight(.bold))
@@ -255,6 +262,10 @@ struct OverviewStage: View {
                 .foregroundStyle(.primary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
+
+            if fillsHeight {
+                Spacer(minLength: 0)
+            }
 
             Text(L10n.fmt("bento.sessions_longest_fmt", L10n.sessions(report.sessions), duration(report.longest)))
                 .font(.caption2)

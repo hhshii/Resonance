@@ -9,6 +9,10 @@ enum DashboardColumnPlacement: Sendable, Hashable {
     case leading
     case trailing
     case fullWidth
+    /// Pairs with an immediately following `.rowTrailing` card so both cards share the exact same row height.
+    case rowLeading
+    /// Pairs with an immediately preceding `.rowLeading` card so both cards share the exact same row height.
+    case rowTrailing
 }
 
 private struct DashboardColumnKey: LayoutValueKey {
@@ -18,6 +22,20 @@ private struct DashboardColumnKey: LayoutValueKey {
 extension View {
     func dashboardColumn(_ placement: DashboardColumnPlacement) -> some View {
         layoutValue(key: DashboardColumnKey.self, value: placement)
+    }
+}
+
+/// Live layout context passed into `AdaptiveDashboardColumns` content so views can choose
+/// full-width charts, 4-column strips, equal-height paired rows, or fold-safe column placement.
+struct AdaptiveLayoutContext: Equatable, Sendable {
+    let width: CGFloat
+    let useTwoColumns: Bool
+    let isFoldActive: Bool
+    let isCompactHeight: Bool
+
+    /// Wide canvas without an active vertical fold seam (iPad, landscape large iPhone, flat Duo).
+    var isWideUnfolded: Bool {
+        useTwoColumns && !isFoldActive
     }
 }
 
@@ -76,7 +94,9 @@ struct TwoColumnDashboardLayout: Layout {
         var hasLeading = false
         var hasTrailing = false
 
-        for subview in subviews {
+        var index = 0
+        while index < subviews.count {
+            let subview = subviews[index]
             switch subview[DashboardColumnKey.self] {
             case .fullWidth:
                 let topY = max(yLeading, yTrailing)
@@ -87,18 +107,40 @@ struct TwoColumnDashboardLayout: Layout {
                 yTrailing = nextY
                 hasLeading = true
                 hasTrailing = true
+                index += 1
+
+            case .rowLeading:
+                let topY = max(yLeading, yTrailing)
+                let startY = (hasLeading || hasTrailing) ? topY + rowSpacing : topY
+                let szL = subview.sizeThatFits(ProposedViewSize(width: cols.leadingW, height: nil))
+                if index + 1 < subviews.count, subviews[index + 1][DashboardColumnKey.self] == .rowTrailing {
+                    let szT = subviews[index + 1].sizeThatFits(ProposedViewSize(width: cols.trailingW, height: nil))
+                    let rowH = max(szL.height, szT.height)
+                    let nextY = startY + rowH
+                    yLeading = nextY
+                    yTrailing = nextY
+                    hasLeading = true
+                    hasTrailing = true
+                    index += 2
+                } else {
+                    yLeading = startY + szL.height
+                    hasLeading = true
+                    index += 1
+                }
 
             case .leading:
                 let startY = hasLeading ? yLeading + rowSpacing : yLeading
                 let sz = subview.sizeThatFits(ProposedViewSize(width: cols.leadingW, height: nil))
                 yLeading = startY + sz.height
                 hasLeading = true
+                index += 1
 
-            case .trailing:
+            case .trailing, .rowTrailing:
                 let startY = hasTrailing ? yTrailing + rowSpacing : yTrailing
                 let sz = subview.sizeThatFits(ProposedViewSize(width: cols.trailingW, height: nil))
                 yTrailing = startY + sz.height
                 hasTrailing = true
+                index += 1
             }
         }
 
@@ -114,7 +156,9 @@ struct TwoColumnDashboardLayout: Layout {
         var hasLeading = false
         var hasTrailing = false
 
-        for subview in subviews {
+        var index = 0
+        while index < subviews.count {
+            let subview = subviews[index]
             switch subview[DashboardColumnKey.self] {
             case .fullWidth:
                 let topY = max(yLeading, yTrailing)
@@ -130,6 +174,42 @@ struct TwoColumnDashboardLayout: Layout {
                 yTrailing = nextY
                 hasLeading = true
                 hasTrailing = true
+                index += 1
+
+            case .rowLeading:
+                let topY = max(yLeading, yTrailing)
+                let startY = (hasLeading || hasTrailing) ? topY + rowSpacing : topY
+                let szL = subview.sizeThatFits(ProposedViewSize(width: cols.leadingW, height: nil))
+                if index + 1 < subviews.count, subviews[index + 1][DashboardColumnKey.self] == .rowTrailing {
+                    let partner = subviews[index + 1]
+                    let szT = partner.sizeThatFits(ProposedViewSize(width: cols.trailingW, height: nil))
+                    let rowH = max(szL.height, szT.height)
+                    subview.place(
+                        at: CGPoint(x: bounds.minX + cols.leadingX, y: bounds.minY + startY),
+                        anchor: .topLeading,
+                        proposal: ProposedViewSize(width: cols.leadingW, height: rowH)
+                    )
+                    partner.place(
+                        at: CGPoint(x: bounds.minX + cols.trailingX, y: bounds.minY + startY),
+                        anchor: .topLeading,
+                        proposal: ProposedViewSize(width: cols.trailingW, height: rowH)
+                    )
+                    let nextY = startY + rowH
+                    yLeading = nextY
+                    yTrailing = nextY
+                    hasLeading = true
+                    hasTrailing = true
+                    index += 2
+                } else {
+                    subview.place(
+                        at: CGPoint(x: bounds.minX + cols.leadingX, y: bounds.minY + startY),
+                        anchor: .topLeading,
+                        proposal: ProposedViewSize(width: cols.leadingW, height: szL.height)
+                    )
+                    yLeading = startY + szL.height
+                    hasLeading = true
+                    index += 1
+                }
 
             case .leading:
                 let startY = hasLeading ? yLeading + rowSpacing : yLeading
@@ -141,8 +221,9 @@ struct TwoColumnDashboardLayout: Layout {
                 )
                 yLeading = startY + sz.height
                 hasLeading = true
+                index += 1
 
-            case .trailing:
+            case .trailing, .rowTrailing:
                 let startY = hasTrailing ? yTrailing + rowSpacing : yTrailing
                 let sz = subview.sizeThatFits(ProposedViewSize(width: cols.trailingW, height: nil))
                 subview.place(
@@ -152,6 +233,7 @@ struct TwoColumnDashboardLayout: Layout {
                 )
                 yTrailing = startY + sz.height
                 hasTrailing = true
+                index += 1
             }
         }
     }
@@ -162,11 +244,36 @@ struct AdaptiveDashboardColumns<Content: View>: View {
     var columnSpacing: CGFloat = 18
     var rowSpacing: CGFloat = 16
     var leadingWeight: CGFloat = 0.50
-    @ViewBuilder let content: () -> Content
+    @ViewBuilder let content: (AdaptiveLayoutContext) -> Content
 
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var metrics = AdaptiveContainerMetrics()
+
+    init(
+        columnSpacing: CGFloat = 18,
+        rowSpacing: CGFloat = 16,
+        leadingWeight: CGFloat = 0.50,
+        @ViewBuilder content: @escaping (AdaptiveLayoutContext) -> Content
+    ) {
+        self.columnSpacing = columnSpacing
+        self.rowSpacing = rowSpacing
+        self.leadingWeight = leadingWeight
+        self.content = content
+    }
+
+    init(
+        columnSpacing: CGFloat = 18,
+        rowSpacing: CGFloat = 16,
+        leadingWeight: CGFloat = 0.50,
+        @ViewBuilder content: @escaping () -> Content
+    ) {
+        self.columnSpacing = columnSpacing
+        self.rowSpacing = rowSpacing
+        self.leadingWeight = leadingWeight
+        self.content = { _ in content() }
+    }
 
     private var useTwoColumns: Bool {
         !typeSize.isAccessibilitySize && (metrics.supportsTwoColumns || (metrics.width == 0 && horizontalSizeClass == .regular))
@@ -176,7 +283,20 @@ struct AdaptiveDashboardColumns<Content: View>: View {
         useTwoColumns ? 24 : 18
     }
 
+    private var effectiveWidth: CGFloat {
+        if metrics.width > 0 {
+            return max(0, metrics.width - horizontalPadding * 2)
+        }
+        return horizontalSizeClass == .regular ? 860 : 360
+    }
+
     var body: some View {
+        let context = AdaptiveLayoutContext(
+            width: effectiveWidth,
+            useTwoColumns: useTwoColumns,
+            isFoldActive: metrics.isFoldActive,
+            isCompactHeight: verticalSizeClass == .compact
+        )
         let layout: AnyLayout = useTwoColumns
             ? AnyLayout(TwoColumnDashboardLayout(
                 columnSpacing: columnSpacing,
@@ -189,7 +309,7 @@ struct AdaptiveDashboardColumns<Content: View>: View {
             : AnyLayout(VStackLayout(alignment: .leading, spacing: rowSpacing))
 
         layout {
-            content()
+            content(context)
         }
         .padding(.horizontal, horizontalPadding)
         .frame(maxWidth: useTwoColumns ? 1180 : 640)

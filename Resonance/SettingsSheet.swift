@@ -204,7 +204,7 @@ struct SettingsSheet: View {
                                     .foregroundStyle(Palette.muted)
                             }
                             if let lastRead = store.lastRead, isHealthConnectedWithData {
-                                Text(L10n.fmt("menu.last_sync_fmt", lastRead.formatted(.dateTime.hour().minute())))
+                                Text(L10n.fmt("menu.last_sync_fmt", L10n.timeHM(lastRead)))
                                     .font(.caption2)
                                     .monospacedDigit()
                                     .foregroundStyle(Palette.subtleInk)
@@ -342,7 +342,7 @@ struct SettingsSheet: View {
                                 .lineLimit(1)
                                 .padding(.trailing, -6)
                         } label: {
-                            Label("总览主卡样式", systemImage: "sparkles.rectangle.stack")
+                            Label(L10n.tr("settings.hero_style"), systemImage: "sparkles.rectangle.stack")
                         }
                     }
                     .accessibilityIdentifier("settings-hero-style-link")
@@ -451,6 +451,7 @@ struct AppIconGalleryView: View {
     @Binding var activeIcon: AppIconOption
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.locale) private var locale
     @State private var switchingIcon: AppIconOption?
     @State private var errorNotice: String?
 
@@ -461,6 +462,7 @@ struct AppIconGalleryView: View {
     ]
 
     var body: some View {
+        let _ = locale
         ScrollView(showsIndicators: false) {
             VStack(spacing: 18) {
                 // Active Icon Live Spotlight Card

@@ -558,8 +558,8 @@ struct PosterStudioSheet: View {
 
             let periodStr: String = {
                 guard let start = activeRep.days.first?.date, let end = activeRep.days.last?.date else { return range.label }
-                if start == end { return start.formatted(.dateTime.year().month().day()) }
-                return (start..<end).formatted(.interval.year().month(.abbreviated).day())
+                if start == end { return L10n.dateYMD(start) }
+                return L10n.intervalYMAbbrD(start, end)
             }()
 
             return (activeRep, totals, resolvedTop, periodStr)
@@ -825,7 +825,7 @@ struct PosterStudioSheet: View {
                             posterSimpleAwardTile(
                                 icon: "crown.fill",
                                 label: L10n.tr("poster.lead_gear"),
-                                value: only.headphone.name,
+                                value: only.headphone.localizedName,
                                 sub: duration(only.seconds)
                             )
                         }
@@ -834,7 +834,7 @@ struct PosterStudioSheet: View {
                                 icon: "flame.fill",
                                 label: L10n.tr("rhythm.peak_day"),
                                 value: duration(peak.seconds),
-                                sub: peak.date.formatted(.dateTime.year().month(.abbreviated).day())
+                                sub: L10n.dateYMAbbrD(peak.date)
                             )
                         }
                         posterSimpleAwardTile(
@@ -974,7 +974,7 @@ struct PosterStudioSheet: View {
                             icon: "crown.fill",
                             label: L10n.tr("rhythm.peak_day"),
                             value: duration(peak.seconds),
-                            sub: peak.date.formatted(.dateTime.year().month(.abbreviated).day())
+                            sub: L10n.dateYMAbbrD(peak.date)
                         )
                     }
                     if let peakMonth {
@@ -1005,7 +1005,7 @@ struct PosterStudioSheet: View {
                         Image(systemName: "waveform")
                             .font(.caption.weight(.bold))
                             .foregroundStyle(theme.accent)
-                        Text(L10n.fmt("poster.dna.tagline_fmt", signature.hourRange(signature.peakHour), top.headphone.name))
+                        Text(L10n.fmt("poster.dna.tagline_fmt", signature.hourRange(signature.peakHour), top.headphone.localizedName))
                             .font(.caption.weight(.medium))
                             .monospacedDigit()
                             .foregroundStyle(theme.primaryInk)
@@ -1199,7 +1199,7 @@ struct PosterStudioSheet: View {
 
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(topDevice?.headphone.name ?? deviceLabel)
+                        Text(topDevice?.headphone.localizedName ?? deviceLabel)
                             .font(.caption.weight(.bold))
                             .foregroundStyle(theme.primaryInk)
                             .lineLimit(1)

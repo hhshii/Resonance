@@ -1,7 +1,7 @@
 import XCTest
 
 @MainActor final class DashboardUITests: XCTestCase {
-    private let launchSettings = ["-healthRequestShown", "NO", "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
+    private let launchSettings = ["-healthRequestShown", "NO", "-ResonanceResetLanguage", "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
 
     func testOnboardingAndMethodology() {
         continueAfterFailure = false
@@ -196,7 +196,7 @@ import XCTest
     func testResonance82DarkAndEnglish() {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments = ["-healthRequestShown", "NO", "-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-ResonanceUITestSeed", "-ResonanceForceDark"]
+        app.launchArguments = ["-healthRequestShown", "NO", "-ResonanceResetLanguage", "-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-ResonanceUITestSeed", "-ResonanceForceDark"]
         app.launch()
 
         XCTAssertTrue(element("overview-total-duration", in: app).waitForExistence(timeout: 15))
@@ -277,6 +277,64 @@ import XCTest
         screenshot("Landscape-04-Stats-Calendar")
 
         XCUIDevice.shared.orientation = .portrait
+    }
+
+    func testLiveLanguageSwitchingUpdatesOuterUI() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = launchSettings + ["-ResonanceUITestSeed", "-ResonanceForceLight"]
+        app.launch()
+
+        // 1. Starts in Simplified Chinese
+        XCTAssertTrue(element("overview-total-duration", in: app).waitForExistence(timeout: 15))
+        XCTAssertTrue(app.staticTexts["耳机回声"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["累计收听"].exists)
+        XCTAssertTrue(app.staticTexts["日均时长"].exists)
+
+        // 2. Open Settings and switch language to English
+        app.buttons["open-settings-button"].tap()
+        let picker = element("settings-language-picker", in: app)
+        XCTAssertTrue(picker.waitForExistence(timeout: 5))
+        picker.tap()
+        let englishOption = app.buttons["English"].firstMatch
+        XCTAssertTrue(englishOption.waitForExistence(timeout: 5))
+        englishOption.tap()
+
+        // Settings sheet itself updates to English and stays open
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 5))
+        app.buttons["settings-done-button"].tap()
+
+        // 3. Outer Overview UI must update immediately to English (top bar, Hero card, Bento, Tab bar)
+        XCTAssertTrue(app.staticTexts["Resonance"].waitForExistence(timeout: 5), "外层顶部标题应立即切换为英文")
+        XCTAssertTrue(app.staticTexts["Total Listening"].waitForExistence(timeout: 5), "总览主卡应立即切换为英文")
+        XCTAssertTrue(app.staticTexts["Avg Volume"].exists, "总览主卡音量标签应立即切换为英文")
+        XCTAssertTrue(app.staticTexts["Daily Avg"].exists, "总览 Bento 卡片应立即切换为英文")
+        XCTAssertFalse(app.staticTexts["累计收听"].exists, "不应残留旧语言文案")
+
+        // 4. Native Tab Bar & Stats tab update to English
+        tapNativeTab("Stats", in: app)
+        XCTAssertTrue(app.staticTexts["Stats"].waitForExistence(timeout: 5))
+        XCTAssertTrue(element("charts-trend-readout", in: app).waitForExistence(timeout: 6))
+
+        // 5. Gear tab updates to English (including headphone edition subtitle)
+        tapNativeTab("Gear", in: app)
+        XCTAssertTrue(app.staticTexts["Gear"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["device-inspect-0"].waitForExistence(timeout: 6))
+
+        // 6. Switch back to Simplified Chinese and verify live round-trip
+        app.buttons["open-settings-button"].tap()
+        XCTAssertTrue(picker.waitForExistence(timeout: 5))
+        picker.tap()
+        let zhOption = app.buttons["简体中文"].firstMatch
+        XCTAssertTrue(zhOption.waitForExistence(timeout: 5))
+        zhOption.tap()
+        XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 5))
+        app.buttons["settings-done-button"].tap()
+
+        tapNativeTab("总览", in: app)
+        XCTAssertTrue(app.staticTexts["耳机回声"].waitForExistence(timeout: 5), "切回中文后外层标题应立即更新")
+        XCTAssertTrue(app.staticTexts["累计收听"].waitForExistence(timeout: 5), "切回中文后总览主卡应立即更新")
     }
 
     private func tapNativeTab(_ title: String, in app: XCUIApplication) {

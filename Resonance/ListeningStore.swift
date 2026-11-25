@@ -271,8 +271,8 @@ private struct ListeningLibrary: Sendable {
         var catalog: [String: Headphones] = [:]
         let unknown = Headphones(
             id: "unknown",
-            name: NSLocalizedString("common.unknown_headphone", value: "未知耳机", comment: ""),
-            modelLabel: NSLocalizedString("common.unknown_model_sub", value: "未附带耳机型号", comment: ""),
+            name: L10n.tr("common.unknown_headphone"),
+            modelLabel: L10n.tr("common.unknown_model_sub"),
             visualKind: .unknown
         )
         catalog[unknown.id] = unknown
@@ -296,6 +296,7 @@ private struct ListeningLibrary: Sendable {
                     id: existing.id,
                     name: existing.name,
                     modelLabel: headphones.modelLabel ?? existing.modelLabel,
+                    generationKey: headphones.generationKey ?? existing.generationKey,
                     modelCode: headphones.modelCode ?? existing.modelCode,
                     bluetoothPID: headphones.bluetoothPID ?? existing.bluetoothPID,
                     manufacturer: headphones.manufacturer ?? existing.manufacturer,

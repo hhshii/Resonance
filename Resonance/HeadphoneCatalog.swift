@@ -502,6 +502,7 @@ struct HeadphoneCatalog {
             id: id,
             name: displayName,
             modelLabel: generationLabel,
+            generationKey: generationLabel != nil ? matchedSpec?.generationKey : nil,
             modelCode: explicitCode,
             bluetoothPID: formattedPID,
             manufacturer: resolvedMaker,

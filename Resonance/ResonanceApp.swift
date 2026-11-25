@@ -17,6 +17,14 @@ enum ResonanceSpace: Hashable {
     @AppStorage("appColorScheme") private var appearanceRaw: Int = AppAppearancePreference.system.rawValue
     @AppStorage("appLanguage") private var appLanguageRaw: String = AppLanguagePreference.system.rawValue
 
+    init() {
+        #if targetEnvironment(simulator)
+        if ProcessInfo.processInfo.arguments.contains("-ResonanceResetLanguage") {
+            UserDefaults.standard.removeObject(forKey: "appLanguage")
+        }
+        #endif
+    }
+
     private var resolvedAppearance: AppAppearancePreference {
         AppAppearancePreference.resolved(rawValue: appearanceRaw)
     }
@@ -75,6 +83,7 @@ struct ListeningView: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.openURL) private var openURL
     @Environment(\.calendar) private var calendar
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
 
     @State private var today = Date.now
     @State private var space: ResonanceSpace = .overview
@@ -443,21 +452,42 @@ struct ListeningView: View {
         }()
         let quickRanges: [ListeningRange] = [.week, .month, .quarter, .year, .all, .custom]
         let hasData = (snapshot?.report.seconds ?? 0) > 0
+        let isCompactHeight = verticalSizeClass == .compact
+        let pillSize: CGFloat = isCompactHeight ? 32 : 36
 
         return HStack(alignment: .center, spacing: 8) {
-            VStack(alignment: .leading, spacing: 1) {
-                Text(targetSpace == .overview ? L10n.tr("app.title") : targetSpace.title)
-                    .font(.system(size: 24, weight: .bold, design: .rounded))
-                    .tracking(-0.5)
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
-                    .accessibilityAddTraits(.isHeader)
-                Text(subtitle)
-                    .font(.caption2.weight(.medium))
-                    .monospacedDigit()
-                    .foregroundStyle(Palette.muted)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.78)
+            Group {
+                if isCompactHeight {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(targetSpace == .overview ? L10n.tr("app.title") : targetSpace.title)
+                            .font(.system(size: 20, weight: .bold, design: .rounded))
+                            .tracking(-0.4)
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                            .accessibilityAddTraits(.isHeader)
+                        Text(subtitle)
+                            .font(.caption2.weight(.medium))
+                            .monospacedDigit()
+                            .foregroundStyle(Palette.muted)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
+                    }
+                } else {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(targetSpace == .overview ? L10n.tr("app.title") : targetSpace.title)
+                            .font(.system(size: 24, weight: .bold, design: .rounded))
+                            .tracking(-0.5)
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                            .accessibilityAddTraits(.isHeader)
+                        Text(subtitle)
+                            .font(.caption2.weight(.medium))
+                            .monospacedDigit()
+                            .foregroundStyle(Palette.muted)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.78)
+                    }
+                }
             }
             .layoutPriority(0)
 
@@ -489,8 +519,8 @@ struct ListeningView: View {
                                 .foregroundStyle(Palette.muted)
                         }
                         .foregroundStyle(.primary)
-                        .padding(.horizontal, 11)
-                        .frame(height: 36)
+                        .padding(.horizontal, isCompactHeight ? 10 : 11)
+                        .frame(height: pillSize)
                         .glassEffect(.regular.interactive(), in: .capsule)
                     }
                     .tint(.primary)
@@ -504,9 +534,9 @@ struct ListeningView: View {
                             modal = .poster
                         } label: {
                             Image(systemName: "square.and.arrow.up")
-                                .font(.system(size: 14, weight: .semibold))
+                                .font(.system(size: isCompactHeight ? 13 : 14, weight: .semibold))
                                 .foregroundStyle(hasData ? Color.primary : Palette.muted)
-                                .frame(width: 36, height: 36)
+                                .frame(width: pillSize, height: pillSize)
                                 .glassEffect(.regular.interactive(), in: .circle)
                         }
                         .buttonStyle(TactileCardPressStyle(reduceMotion: reduceMotion, scale: 0.93))
@@ -520,9 +550,9 @@ struct ListeningView: View {
                         modal = .settings
                     } label: {
                         Image(systemName: "gearshape")
-                            .font(.system(size: 14, weight: .semibold))
+                            .font(.system(size: isCompactHeight ? 13 : 14, weight: .semibold))
                             .foregroundStyle(.primary)
-                            .frame(width: 36, height: 36)
+                            .frame(width: pillSize, height: pillSize)
                             .glassEffect(.regular.interactive(), in: .circle)
                     }
                     .buttonStyle(TactileCardPressStyle(reduceMotion: reduceMotion, scale: 0.93))
@@ -860,9 +890,11 @@ private struct StudioTabChrome<Header: View, Content: View>: View {
 
     @State private var scrollState = StudioHeaderScrollState()
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
 
     var body: some View {
         let isRegular = horizontalSizeClass == .regular
+        let isCompactHeight = verticalSizeClass == .compact
         ZStack {
             StudioAtmosphereBackdrop(spotlightKind: spotlight)
 
@@ -877,8 +909,8 @@ private struct StudioTabChrome<Header: View, Content: View>: View {
                         .padding(.horizontal, isRegular ? 24 : 18)
                         .frame(maxWidth: isRegular ? 1180 : 640)
                         .frame(maxWidth: .infinity)
-                        .padding(.top, 4)
-                        .padding(.bottom, 8)
+                        .padding(.top, isCompactHeight ? 2 : 4)
+                        .padding(.bottom, isCompactHeight ? 4 : 8)
                         .background {
                             StudioScrolledHeaderFill(state: scrollState)
                         }

@@ -33,6 +33,7 @@ struct HeadphonesStudioStage: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.locale) private var locale
 
     private var totalSeconds: Double {
         max(devices.reduce(0) { $0 + $1.seconds }, 1)
@@ -46,8 +47,9 @@ struct HeadphonesStudioStage: View {
     }
 
     var body: some View {
+        let _ = locale
         ScrollView(showsIndicators: false) {
-            AdaptiveDashboardColumns(columnSpacing: 18, rowSpacing: 16, leadingWeight: 0.48) {
+            AdaptiveDashboardColumns(columnSpacing: 18, rowSpacing: 16, leadingWeight: 0.48) { ctx in
                 if devices.count >= 2 {
                     TactileSegmentedBar(
                         title: L10n.tr("tab.headphones"),
@@ -84,7 +86,7 @@ struct HeadphonesStudioStage: View {
                     .frame(maxWidth: .infinity)
                     .dashboardColumn(.fullWidth)
                 } else {
-                    galleryStage
+                    galleryStage(ctx: ctx)
                 }
             }
             .padding(.top, 2)
@@ -116,7 +118,9 @@ struct HeadphonesStudioStage: View {
 
     // MARK: - Keynote Hardware Spotlight Carousel + Model Directory
 
-    @ViewBuilder private var galleryStage: some View {
+    @ViewBuilder private func galleryStage(ctx: AdaptiveLayoutContext) -> some View {
+        let pairTopRow = ctx.isWideUnfolded && devices.count > 1
+
         VStack(alignment: .leading, spacing: 10) {
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(spacing: 0) {
@@ -159,10 +163,10 @@ struct HeadphonesStudioStage: View {
                 )
             }
         }
-        .dashboardColumn(.leading)
+        .dashboardColumn(pairTopRow ? .rowLeading : .leading)
 
         if devices.count > 1 {
-            SculptedBentoCard(padding: 20, cornerRadius: 28, spacing: 14) {
+            SculptedBentoCard(padding: 20, cornerRadius: 28, spacing: 14, fillsHeight: pairTopRow) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(L10n.tr("gear.share_title"))
                         .font(.headline.weight(.semibold))
@@ -183,11 +187,16 @@ struct HeadphonesStudioStage: View {
                         if idx + 1 < devices.count { EditorialRule() }
                     }
                 }
+
+                if pairTopRow {
+                    Spacer(minLength: 0)
+                }
             }
-            .dashboardColumn(.trailing)
+            .dashboardColumn(pairTopRow ? .rowTrailing : .trailing)
         }
 
         if !awards.isEmpty {
+            let useWideStrip = ctx.isWideUnfolded && ctx.width >= 740 && !typeSize.isAccessibilitySize
             VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .firstTextBaseline) {
                     Text(L10n.tr("highlights.awards_title"))
@@ -202,9 +211,8 @@ struct HeadphonesStudioStage: View {
                 }
                 .padding(.horizontal, 2)
 
-                let cols = typeSize.isAccessibilitySize
-                    ? [GridItem(.flexible())]
-                    : [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
+                let colCount = typeSize.isAccessibilitySize ? 1 : (useWideStrip ? min(4, max(2, awards.count)) : 2)
+                let cols = Array(repeating: GridItem(.flexible(), spacing: 12), count: colCount)
 
                 LazyVGrid(columns: cols, spacing: 12) {
                     ForEach(awards) { award in
@@ -219,12 +227,12 @@ struct HeadphonesStudioStage: View {
                     }
                 }
             }
-            .dashboardColumn(devices.count > 1 ? .leading : .trailing)
+            .dashboardColumn(ctx.isWideUnfolded ? .fullWidth : (devices.count > 1 ? .leading : .trailing))
         }
     }
 
     private func awardCard(_ award: HeadphoneAward) -> some View {
-        SculptedBentoCard(padding: 15, cornerRadius: 24, spacing: 10) {
+        SculptedBentoCard(padding: 15, cornerRadius: 24, spacing: 10, fillsHeight: true) {
             HStack(spacing: 5) {
                 Image(systemName: award.icon)
                     .font(.caption2.weight(.bold))
@@ -359,7 +367,7 @@ struct HeadphonesStudioStage: View {
                 .frame(height: 214)
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(item.headphone.name)
+                    Text(item.headphone.localizedName)
                         .font(.title2.weight(.bold))
                         .tracking(-0.4)
                         .lineLimit(1)
@@ -428,7 +436,7 @@ struct HeadphonesStudioStage: View {
                     VStack(alignment: .leading, spacing: 5) {
                         HStack(alignment: .firstTextBaseline, spacing: 6) {
                             Circle().fill(segColor).frame(width: 7, height: 7)
-                            Text(item.headphone.name)
+                            Text(item.headphone.localizedName)
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(.primary)
                                 .lineLimit(1)
@@ -656,7 +664,7 @@ struct HeadphoneDetailOverlay: View {
                             .frame(height: 220)
 
                             VStack(spacing: 4) {
-                                Text(device.headphone.name)
+                                Text(device.headphone.localizedName)
                                     .font(.system(size: 30, weight: .bold, design: .rounded))
                                     .tracking(-0.6)
                                     .accessibilityIdentifier("detail-device-name")
@@ -727,8 +735,8 @@ struct HeadphoneDetailOverlay: View {
                             Text(L10n.tr("gear.meta.title"))
                                 .font(.headline.weight(.semibold))
                                 .tracking(-0.2)
-                            metaRow(L10n.tr("gear.meta.name"), value: device.headphone.name)
-                            if let label = device.headphone.modelLabel {
+                            metaRow(L10n.tr("gear.meta.name"), value: device.headphone.localizedName)
+                            if let label = device.headphone.localizedModelLabel {
                                 EditorialRule()
                                 metaRow(L10n.tr("gear.meta.generation"), value: label)
                             }
@@ -754,7 +762,7 @@ struct HeadphoneDetailOverlay: View {
                             }
                             if let first = device.firstDate, let last = device.lastDate {
                                 EditorialRule()
-                                metaRow(L10n.tr("gear.meta.span"), value: (first..<last).formatted(.interval.year().month(.abbreviated).day()))
+                                metaRow(L10n.tr("gear.meta.span"), value: L10n.intervalYMAbbrD(first, last))
                             }
                             if let db = device.decibels {
                                 EditorialRule()
@@ -1024,7 +1032,7 @@ private struct HeadphoneCompareStudio: View {
                 VStack(spacing: 2) {
                     HStack(spacing: 5) {
                         Circle().fill(tint).frame(width: 7, height: 7)
-                        Text(device.headphone.name)
+                        Text(device.headphone.localizedName)
                             .font(.subheadline.weight(.bold))
                             .foregroundStyle(.primary)
                             .lineLimit(1)

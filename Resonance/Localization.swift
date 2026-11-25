@@ -56,7 +56,7 @@ enum L10n {
             return (code, cache.cachedBundle, cache.cachedLocale, cache.cachedPrefix)
         }
         let code = raw == AppLanguagePreference.system.rawValue ? nil : raw
-        let locale: Locale = code.map { Locale(identifier: $0) } ?? .current
+        let locale: Locale = code.map { Locale(identifier: $0) } ?? .autoupdatingCurrent
         let prefix = (code ?? Locale.preferredLanguages.first ?? "zh-Hans").lowercased()
         let bundle: Bundle = {
             guard let code else { return .main }
@@ -221,5 +221,53 @@ enum L10n {
             return "\(month)"
         }
         return date.formatted(Date.FormatStyle().month(.abbreviated).locale(activeLocale))
+    }
+
+    static func dateYMD(_ date: Date) -> String {
+        date.formatted(Date.FormatStyle().year().month().day().locale(activeLocale))
+    }
+
+    static func dateYMAbbrD(_ date: Date) -> String {
+        date.formatted(Date.FormatStyle().year().month(.abbreviated).day().locale(activeLocale))
+    }
+
+    static func dateYMDWeekday(_ date: Date) -> String {
+        date.formatted(Date.FormatStyle().year().month().day().weekday(.abbreviated).locale(activeLocale))
+    }
+
+    static func dateYM(_ date: Date) -> String {
+        date.formatted(Date.FormatStyle().year().month().locale(activeLocale))
+    }
+
+    static func dateYMAbbr(_ date: Date) -> String {
+        date.formatted(Date.FormatStyle().year().month(.abbreviated).locale(activeLocale))
+    }
+
+    static func dateMAbbrD(_ date: Date) -> String {
+        date.formatted(Date.FormatStyle().month(.abbreviated).day().locale(activeLocale))
+    }
+
+    static func dateYear(_ date: Date) -> String {
+        date.formatted(Date.FormatStyle().year().locale(activeLocale))
+    }
+
+    static func timeHM(_ date: Date) -> String {
+        date.formatted(Date.FormatStyle().hour().minute().locale(activeLocale))
+    }
+
+    static func intervalYMAbbrD(_ start: Date, _ end: Date) -> String {
+        (start..<end).formatted(Date.IntervalFormatStyle().year().month(.abbreviated).day().locale(activeLocale))
+    }
+
+    static func intervalYMAbbr(_ start: Date, _ end: Date) -> String {
+        (start..<end).formatted(Date.IntervalFormatStyle().year().month(.abbreviated).locale(activeLocale))
+    }
+
+    static func intervalMAbbrD(_ start: Date, _ end: Date) -> String {
+        (start..<end).formatted(Date.IntervalFormatStyle().month(.abbreviated).day().locale(activeLocale))
+    }
+
+    static func intervalMD(_ start: Date, _ end: Date) -> String {
+        (start..<end).formatted(Date.IntervalFormatStyle().month().day().locale(activeLocale))
     }
 }

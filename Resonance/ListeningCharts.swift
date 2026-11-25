@@ -134,7 +134,7 @@ struct ListeningHighlights: Sendable {
                 return ($0.firstDate ?? .distantFuture) > ($1.firstDate ?? .distantFuture)
             }), let spanDays = topSpan.companionshipDays(calendar: calendar) {
                 let sinceText = topSpan.firstDate.map {
-                    L10n.fmt("highlights.since_fmt", $0.formatted(.dateTime.year().month(.abbreviated)))
+                    L10n.fmt("highlights.since_fmt", L10n.dateYMAbbr($0))
                 } ?? L10n.fmt("highlights.active_days_fmt", topSpan.activeDays)
                 builtAwards.append(HeadphoneAward(
                     id: "longestSpan",
@@ -236,14 +236,14 @@ struct ListeningHighlights: Sendable {
                 accent: .accent,
                 title: L10n.tr("highlights.fact.peak_day"),
                 value: duration(peakDay.seconds),
-                detail: peakDay.date.formatted(.dateTime.year().month(.abbreviated).day())
+                detail: L10n.dateYMAbbrD(peakDay.date)
             ))
         }
 
         // 5. Longest Continuous Single Session (单次听得最久)
         if report.longest > 0 {
             let sessionDetail = report.longestSessionDate.map {
-                $0.formatted(.dateTime.year().month(.abbreviated).day())
+                L10n.dateYMAbbrD($0)
             } ?? L10n.fmt("rhythm.avg_session_fmt", duration(report.averageSessionSeconds))
             builtFacts.append(ListeningFunFact(
                 id: "longestSessionRecord",
@@ -270,7 +270,7 @@ struct ListeningHighlights: Sendable {
         // 7. Peak Listening Week (听得最多的一周)
         let weeks = report.periods(.weekOfYear)
         if weeks.count >= 2, let bestWeek = weeks.max(by: { $0.seconds < $1.seconds }), bestWeek.seconds > 0 {
-            let weekLabel = bestWeek.date.formatted(.dateTime.year().month(.abbreviated).day())
+            let weekLabel = L10n.dateYMAbbrD(bestWeek.date)
             builtFacts.append(ListeningFunFact(
                 id: "peakWeek",
                 icon: "chart.bar.fill",
@@ -289,7 +289,7 @@ struct ListeningHighlights: Sendable {
                 icon: "sparkles",
                 accent: .amber,
                 title: L10n.tr("highlights.fact.peak_month"),
-                value: bestMonth.date.formatted(.dateTime.year().month()),
+                value: L10n.dateYM(bestMonth.date),
                 detail: L10n.fmt("highlights.fact.month_detail_fmt", duration(bestMonth.seconds), bestMonth.activeDays)
             ))
         }
@@ -503,6 +503,7 @@ struct SculptedBentoCard<Content: View>: View {
     var padding: CGFloat = 18
     var cornerRadius: CGFloat = 26
     var spacing: CGFloat = 12
+    var fillsHeight: Bool = false
     @ViewBuilder let content: Content
 
     @Environment(\.colorScheme) private var scheme
@@ -511,11 +512,13 @@ struct SculptedBentoCard<Content: View>: View {
         padding: CGFloat = 18,
         cornerRadius: CGFloat = 26,
         spacing: CGFloat = 12,
+        fillsHeight: Bool = false,
         @ViewBuilder content: () -> Content
     ) {
         self.padding = padding
         self.cornerRadius = cornerRadius
         self.spacing = spacing
+        self.fillsHeight = fillsHeight
         self.content = content()
     }
 
@@ -525,7 +528,11 @@ struct SculptedBentoCard<Content: View>: View {
             content
         }
         .padding(padding)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(
+            maxWidth: .infinity,
+            maxHeight: fillsHeight ? .infinity : nil,
+            alignment: fillsHeight ? .topLeading : .leading
+        )
         .background {
             // Putting .shadow directly on the solid shape uses a hardware shadowPath (0 offscreen rasterization!)
             shape
@@ -1146,16 +1153,26 @@ struct OperableTrendChart: View {
     let duration: (Double) -> String
     var title: String = L10n.tr("chart.trend_title")
     var compact: Bool = false
+    var fillsHeight: Bool = false
     var accessibilityPrefix: String = "trend"
 
     @Environment(\.calendar) private var calendar
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @Environment(\.locale) private var locale
     @State private var chosenUnit: TrendGranularity?
     @State private var showRollingAvg = false
     @State private var pageBack = 0
     @State private var scrubbedIndex: Int?
     @State private var isDragging = false
+
+    private var plotHeight: CGFloat {
+        if verticalSizeClass == .compact { return compact ? 132 : 148 }
+        if horizontalSizeClass == .regular && verticalSizeClass == .regular { return compact ? 196 : 254 }
+        return compact ? 182 : 220
+    }
 
     private var unit: TrendGranularity {
         if let chosenUnit { return chosenUnit }
@@ -1197,6 +1214,7 @@ struct OperableTrendChart: View {
     }
 
     var body: some View {
+        let _ = locale
         let slice = visibleSlice
         let rows = slice.rows
         let activeIdx = scrubbedIndex.flatMap { rows.indices.contains($0) ? $0 : nil }
@@ -1207,7 +1225,7 @@ struct OperableTrendChart: View {
         let activeCount = rows.filter { $0.seconds > 0 }.count
         let sliceAvg = activeCount > 0 ? sliceTotal / Double(activeCount) : 0
 
-        SculptedBentoCard(padding: 20, cornerRadius: 28, spacing: 14) {
+        SculptedBentoCard(padding: 20, cornerRadius: 28, spacing: 14, fillsHeight: fillsHeight) {
             // Header + Compact Granularity Switch
             HStack(alignment: .center, spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -1295,7 +1313,7 @@ struct OperableTrendChart: View {
             // Luminous Gradient Bar Chart + Pinch-to-Zoom + Floating Liquid Glass Loupe
             if !rows.isEmpty && !typeSize.isAccessibilitySize {
                 chartPlot(rows: rows, startOffset: slice.startOffset, activeIdx: activeIdx, highlightedIdx: focusedIdx)
-                    .frame(height: compact ? 182 : 220)
+                    .frame(height: plotHeight)
                     .gesture(
                         MagnifyGesture()
                             .onEnded { value in
@@ -1546,12 +1564,12 @@ struct OperableTrendChart: View {
 
     private func periodHeading(_ date: Date) -> String {
         switch unit {
-        case .day: return date.formatted(.dateTime.year().month().day().weekday(.abbreviated))
+        case .day: return L10n.dateYMDWeekday(date)
         case .week:
             let end = calendar.date(byAdding: .day, value: 6, to: date) ?? date
-            return (date..<end).formatted(.interval.month().day())
-        case .month: return date.formatted(.dateTime.year().month())
-        case .year: return date.formatted(.dateTime.year())
+            return L10n.intervalMD(date, end)
+        case .month: return L10n.dateYM(date)
+        case .year: return L10n.dateYear(date)
         }
     }
 
@@ -1559,12 +1577,12 @@ struct OperableTrendChart: View {
         if start == end { return periodHeading(start) }
         switch unit {
         case .year: return "\(calendar.component(.year, from: start))–\(calendar.component(.year, from: end))"
-        case .month: return (start..<end).formatted(.interval.year().month(.abbreviated))
+        case .month: return L10n.intervalYMAbbr(start, end)
         default:
             let sameYear = calendar.component(.year, from: start) == calendar.component(.year, from: end)
             return sameYear
-                ? (start..<end).formatted(.interval.month(.abbreviated).day())
-                : (start..<end).formatted(.interval.year().month(.abbreviated).day())
+                ? L10n.intervalMAbbrD(start, end)
+                : L10n.intervalYMAbbrD(start, end)
         }
     }
 
@@ -1583,12 +1601,22 @@ struct OperableHourlyChart: View {
     let hours: [Double]
     let duration: (Double) -> String
     var title: String = L10n.tr("chart.hourly_title")
+    var fillsHeight: Bool = false
     var onOpenDetail: (() -> Void)? = nil
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @Environment(\.locale) private var locale
     @State private var scrubbedHour: Int?
     @State private var isDragging = false
+
+    private var plotHeight: CGFloat {
+        if verticalSizeClass == .compact { return 124 }
+        if horizontalSizeClass == .regular && verticalSizeClass == .regular { return 188 }
+        return 148
+    }
 
     private var peakHour: Int {
         hours.indices.max(by: { hours[$0] < hours[$1] }) ?? 0
@@ -1599,11 +1627,12 @@ struct OperableHourlyChart: View {
     }
 
     var body: some View {
+        let _ = locale
         let activeHour = scrubbedHour ?? peakHour
         let activeSec = hours.indices.contains(activeHour) ? hours[activeHour] : 0
         let activeShare = activeSec / totalSeconds
 
-        SculptedBentoCard(padding: 20, cornerRadius: 28, spacing: 14) {
+        SculptedBentoCard(padding: 20, cornerRadius: 28, spacing: 14, fillsHeight: fillsHeight) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(title)
                     .font(.headline.weight(.semibold))
@@ -1763,7 +1792,7 @@ struct OperableHourlyChart: View {
                         }
                     }
                 }
-                .frame(height: 148)
+                .frame(height: plotHeight)
             }
         }
     }
@@ -1986,7 +2015,10 @@ struct MethodologySheet: View {
 }
 
 struct MethodologyContent: View {
+    @Environment(\.locale) private var locale
+
     var body: some View {
+        let _ = locale
         VStack(alignment: .leading, spacing: 16) {
             methodCard(
                 icon: "clock",

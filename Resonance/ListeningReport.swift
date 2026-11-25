@@ -12,13 +12,18 @@ private func reportLocalized(_ key: String, value: String) -> String {
            let b = Bundle(path: path) {
             return b.localizedString(forKey: key, value: value, table: nil)
         }
+        let prefix = String(lower.prefix(2))
+        if let path = Bundle.main.path(forResource: prefix, ofType: "lproj"),
+           let b = Bundle(path: path) {
+            return b.localizedString(forKey: key, value: value, table: nil)
+        }
     }
     return NSLocalizedString(key, value: value, comment: "")
 }
 
 private var reportActiveLocale: Locale {
     let raw = UserDefaults.standard.string(forKey: "appLanguage") ?? "system"
-    return raw == "system" ? .current : Locale(identifier: raw)
+    return raw == "system" ? .autoupdatingCurrent : Locale(identifier: raw)
 }
 
 struct ListeningSample: Sendable, Equatable {
@@ -33,6 +38,7 @@ struct Headphones: Identifiable, Sendable, Hashable, Codable {
     let id: String
     let name: String
     var modelLabel: String? = nil
+    var generationKey: String? = nil
     var modelCode: String? = nil
     var bluetoothPID: String? = nil
     var manufacturer: String? = nil
@@ -40,33 +46,54 @@ struct Headphones: Identifiable, Sendable, Hashable, Codable {
     var firmwareVersion: String? = nil
     var visualKind: HeadphoneVisualKind = .unknown
 
+    var localizedName: String {
+        id == "unknown" ? reportLocalized("common.unknown_headphone", value: "未知耳机") : name
+    }
+
+    var localizedModelLabel: String? {
+        if id == "unknown" {
+            return reportLocalized("common.unknown_model_sub", value: "未附带耳机型号")
+        }
+        if let generationKey {
+            let localized = reportLocalized(generationKey, value: modelLabel ?? "")
+            if !localized.isEmpty && !localizedName.localizedCaseInsensitiveContains(localized) {
+                return localized
+            }
+        }
+        return modelLabel
+    }
+
     var displaySubtitle: String? {
         var parts: [String] = []
-        if let modelLabel, !modelLabel.isEmpty { parts.append(modelLabel) }
+        let resolvedLabel = localizedModelLabel
+        if let resolvedLabel, !resolvedLabel.isEmpty { parts.append(resolvedLabel) }
         if let modelCode, !modelCode.isEmpty,
-           !(modelLabel?.localizedCaseInsensitiveContains(modelCode) ?? false) {
+           !(resolvedLabel?.localizedCaseInsensitiveContains(modelCode) ?? false) {
             parts.append(modelCode)
         }
         return parts.isEmpty ? manufacturer : parts.joined(separator: " · ")
     }
 
     func disambiguatedName(among all: [Headphones]) -> String {
-        let sameNameCount = all.filter { $0.name == name }.count
-        guard sameNameCount > 1 else { return name }
+        let baseName = localizedName
+        let sameNameCount = all.filter { $0.localizedName == baseName }.count
+        guard sameNameCount > 1 else { return baseName }
         let rawLang = UserDefaults.standard.string(forKey: "appLanguage") ?? "system"
         let lang = (rawLang == "system" ? (Locale.preferredLanguages.first ?? "zh") : rawLang).lowercased()
         let useCJK = lang.hasPrefix("zh") || lang.hasPrefix("ja")
-        let suffix: String? = (modelLabel?.isEmpty == false ? modelLabel : nil) ?? (modelCode?.isEmpty == false ? modelCode : nil)
-        guard let suffix else { return name }
-        return useCJK ? "\(name)（\(suffix)）" : "\(name) (\(suffix))"
+        let resolvedLabel = localizedModelLabel
+        let suffix: String? = (resolvedLabel?.isEmpty == false ? resolvedLabel : nil) ?? (modelCode?.isEmpty == false ? modelCode : nil)
+        guard let suffix else { return baseName }
+        return useCJK ? "\(baseName)（\(suffix)）" : "\(baseName) (\(suffix))"
     }
 
     func shortDisambiguatedName(among all: [Headphones]) -> String {
-        let sameNameCount = all.filter { $0.name == name }.count
-        guard sameNameCount > 1 else { return name }
-        if let code = modelCode, !code.isEmpty { return "\(name) \(code)" }
-        if let label = modelLabel, !label.isEmpty { return "\(name) · \(label)" }
-        return name
+        let baseName = localizedName
+        let sameNameCount = all.filter { $0.localizedName == baseName }.count
+        guard sameNameCount > 1 else { return baseName }
+        if let code = modelCode, !code.isEmpty { return "\(baseName) \(code)" }
+        if let label = localizedModelLabel, !label.isEmpty { return "\(baseName) · \(label)" }
+        return baseName
     }
 }
 

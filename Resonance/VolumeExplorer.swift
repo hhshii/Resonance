@@ -13,6 +13,7 @@ struct CircadianChronometerSection: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.locale) private var locale
 
     private let blockRanges = ["00–06", "06–12", "12–18", "18–24"]
     private let blockIcons = ["moon.stars.fill", "sunrise.fill", "sun.max.fill", "sunset.fill"]
@@ -22,6 +23,7 @@ struct CircadianChronometerSection: View {
     }
 
     var body: some View {
+        let _ = locale
         let hourSec = signature.hours.indices.contains(activeHour) ? signature.hours[activeHour] : 0
         let hourShare = signature.total > 0 ? hourSec / signature.total : 0
 
