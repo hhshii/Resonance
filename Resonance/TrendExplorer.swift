@@ -662,6 +662,7 @@ private struct GitHubListeningHeatmap: View {
 
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.appThemeColor) private var themeColor
     @Environment(\.locale) private var locale
     @State private var selectedDay: ListeningDay?
     @State private var revealProgress: CGFloat = 0
@@ -678,25 +679,9 @@ private struct GitHubListeningHeatmap: View {
         return (11.5, 3.2)
     }
 
-    // Luminous 5-step Apple Sapphire Blue palette harmonized with the entire app & Monthly Calendar
+    // Luminous 5-step palette synchronized with the active Studio Theme Color
     private func githubColor(level: Int) -> Color {
-        if scheme == .dark {
-            switch level {
-            case 0: return Color(red: 0.086, green: 0.106, blue: 0.149)
-            case 1: return Color(red: 0.075, green: 0.173, blue: 0.314)
-            case 2: return Color(red: 0.094, green: 0.306, blue: 0.592)
-            case 3: return Color(red: 0.145, green: 0.478, blue: 0.965)
-            default: return Color(red: 0.424, green: 0.714, blue: 1.000)
-            }
-        } else {
-            switch level {
-            case 0: return Color(red: 0.933, green: 0.949, blue: 0.969)
-            case 1: return Color(red: 0.784, green: 0.878, blue: 1.000)
-            case 2: return Color(red: 0.486, green: 0.718, blue: 1.000)
-            case 3: return Color(red: 0.169, green: 0.502, blue: 1.000)
-            default: return Color(red: 0.000, green: 0.310, blue: 0.843)
-            }
-        }
+        themeColor.heatmapColor(level: level, scheme: scheme)
     }
 
     private func level(for seconds: Double, q1: Double, q2: Double, q3: Double) -> Int {

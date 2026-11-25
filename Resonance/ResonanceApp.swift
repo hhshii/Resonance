@@ -16,6 +16,7 @@ enum ResonanceSpace: Hashable {
 @main struct ResonanceApp: App {
     @AppStorage("appColorScheme") private var appearanceRaw: Int = AppAppearancePreference.system.rawValue
     @AppStorage("appLanguage") private var appLanguageRaw: String = AppLanguagePreference.system.rawValue
+    @AppStorage("appThemeColor") private var appThemeColorRaw: String = AppThemeColor.sapphire.rawValue
 
     init() {
         #if targetEnvironment(simulator)
@@ -23,10 +24,18 @@ enum ResonanceSpace: Hashable {
             UserDefaults.standard.removeObject(forKey: "appLanguage")
         }
         #endif
+        let initialTheme = AppThemeColor.resolved(
+            rawValue: UserDefaults.standard.string(forKey: "appThemeColor") ?? AppThemeColor.sapphire.rawValue
+        )
+        Palette.setTheme(initialTheme)
     }
 
     private var resolvedAppearance: AppAppearancePreference {
         AppAppearancePreference.resolved(rawValue: appearanceRaw)
+    }
+
+    private var resolvedTheme: AppThemeColor {
+        AppThemeColor.resolved(rawValue: appThemeColorRaw)
     }
 
     private var resolvedLocale: Locale {
@@ -37,14 +46,22 @@ enum ResonanceSpace: Hashable {
     }
 
     var body: some Scene {
+        let theme = resolvedTheme
+        let _ = Palette.setTheme(theme)
         WindowGroup {
             ListeningView()
                 .environment(\.locale, resolvedLocale)
+                .environment(\.appThemeColor, theme)
+                .tint(theme.accent)
                 .onAppear {
+                    Palette.setTheme(theme)
                     AppAppearancePreference.applyToWindows(resolvedAppearance)
                 }
                 .onChange(of: appearanceRaw) { _, _ in
                     AppAppearancePreference.applyToWindows(resolvedAppearance)
+                }
+                .onChange(of: appThemeColorRaw) { _, newRaw in
+                    Palette.setTheme(AppThemeColor.resolved(rawValue: newRaw))
                 }
         }
     }
@@ -77,6 +94,7 @@ private enum AppModal: String, Identifiable {
 struct ListeningView: View {
     @StateObject private var store = ListeningStore()
     @AppStorage("appLanguage") private var appLanguageRaw: String = AppLanguagePreference.system.rawValue
+    @AppStorage("appThemeColor") private var appThemeColorRaw: String = AppThemeColor.sapphire.rawValue
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -180,11 +198,13 @@ struct ListeningView: View {
 
     var body: some View {
         let _ = appLanguageRaw // trigger live re-evaluation of localized copy when user changes language in Settings
+        let activeTheme = AppThemeColor.resolved(rawValue: appThemeColorRaw)
+        let _ = Palette.setTheme(activeTheme)
         ZStack {
             if !store.hasDisplayableData {
                 StudioAtmosphereBackdrop()
                 appleStudioOnboarding
-                    .id(appLanguageRaw)
+                    .id("\(appLanguageRaw)-\(appThemeColorRaw)")
             } else {
                 TabView(selection: $space) {
                     Tab(L10n.tr("tab.overview"), systemImage: "waveform", value: ResonanceSpace.overview) {
@@ -239,12 +259,12 @@ struct ListeningView: View {
                         }
                     }
                 }
-                .id(appLanguageRaw)
+                .id("\(appLanguageRaw)-\(appThemeColorRaw)")
                 .tabViewStyle(.sidebarAdaptable)
                 .tabBarMinimizeBehavior(.onScrollDown)
             }
         }
-        .tint(Palette.accent)
+        .tint(activeTheme.accent)
         .onChange(of: appLanguageRaw) { _, newLang in
             snapshots = snapshots.map { relocalized($0, language: newLang) }
             if let lastAll = lastAllSnapshot {

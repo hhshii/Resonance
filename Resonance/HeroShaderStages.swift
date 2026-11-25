@@ -481,10 +481,11 @@ struct AllHeadphonesLiquidHeroCard: View {
 
 private struct HeroCardChrome: ViewModifier {
     let isDark: Bool
+    @Environment(\.appThemeColor) private var themeColor
 
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: 30, style: .continuous)
-        let spotlight = Palette.stageSpotlight(for: nil, scheme: isDark ? .dark : .light)
+        let spotlight = themeColor.stageSpotlight(scheme: isDark ? .dark : .light)
 
         ZStack(alignment: .top) {
             RadialGradient(

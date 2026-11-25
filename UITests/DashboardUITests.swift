@@ -337,6 +337,69 @@ import XCTest
         XCTAssertTrue(app.staticTexts["累计收听"].waitForExistence(timeout: 5), "切回中文后总览主卡应立即更新")
     }
 
+    @MainActor
+    func testThemeColorSwitchingGallery() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = launchSettings + ["-ResonanceUITestSeed", "-ResonanceForceLight"]
+        app.launch()
+
+        XCTAssertTrue(element("overview-total-duration", in: app).waitForExistence(timeout: 15))
+
+        // Open Settings -> Theme Color Gallery
+        app.buttons["open-settings-button"].tap()
+        let themeLink = element("settings-theme-color-link", in: app)
+        XCTAssertTrue(themeLink.waitForExistence(timeout: 5))
+        themeLink.tap()
+
+        let activeTitle = element("theme-color-active-title", in: app)
+        XCTAssertTrue(activeTitle.waitForExistence(timeout: 5))
+        screenshot("Theme-01-Gallery-Sapphire")
+
+        // Switch to Emerald and inspect gallery + Overview + 365-day Heatmap Calendar
+        let emeraldBtn = element("theme-color-option-emerald", in: app)
+        XCTAssertTrue(emeraldBtn.waitForExistence(timeout: 5))
+        emeraldBtn.tap()
+        XCTAssertTrue(app.staticTexts["翡翠绿"].waitForExistence(timeout: 5))
+        screenshot("Theme-02-Gallery-Emerald")
+
+        app.buttons["settings-done-button"].tap()
+        XCTAssertTrue(element("overview-total-duration", in: app).waitForExistence(timeout: 6))
+        screenshot("Theme-03-Overview-Emerald")
+
+        tapNativeTab("统计", in: app)
+        let calBtn = element("charts-section-足迹", in: app)
+        XCTAssertTrue(calBtn.waitForExistence(timeout: 6))
+        calBtn.tap()
+        XCTAssertTrue(element("calendar-day-reading", in: app).waitForExistence(timeout: 6))
+        screenshot("Theme-04-Calendar-Emerald")
+
+        // Switch to Amethyst and inspect Overview + Trend
+        app.buttons["open-settings-button"].tap()
+        XCTAssertTrue(themeLink.waitForExistence(timeout: 5))
+        themeLink.tap()
+        let amethystBtn = element("theme-color-option-amethyst", in: app)
+        XCTAssertTrue(amethystBtn.waitForExistence(timeout: 5))
+        amethystBtn.tap()
+        screenshot("Theme-05-Gallery-Amethyst")
+        app.buttons["settings-done-button"].tap()
+
+        let trendBtn = element("charts-section-趋势", in: app)
+        XCTAssertTrue(trendBtn.waitForExistence(timeout: 6))
+        trendBtn.tap()
+        XCTAssertTrue(element("charts-trend-readout", in: app).waitForExistence(timeout: 6))
+        screenshot("Theme-06-Trend-Amethyst")
+
+        // Reset back to default Sapphire cleanly
+        app.buttons["open-settings-button"].tap()
+        XCTAssertTrue(themeLink.waitForExistence(timeout: 5))
+        themeLink.tap()
+        let sapphireBtn = element("theme-color-option-sapphire", in: app)
+        XCTAssertTrue(sapphireBtn.waitForExistence(timeout: 5))
+        sapphireBtn.tap()
+        app.buttons["settings-done-button"].tap()
+    }
+
     private func tapNativeTab(_ title: String, in app: XCUIApplication) {
         let tabBarBtn = app.tabBars.buttons[title].firstMatch
         if tabBarBtn.waitForExistence(timeout: 2.0) {

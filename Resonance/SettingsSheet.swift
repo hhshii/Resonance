@@ -139,10 +139,15 @@ struct SettingsSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     @AppStorage("appColorScheme") private var appearanceRaw: Int = AppAppearancePreference.system.rawValue
+    @AppStorage("appThemeColor") private var themeColorRaw: String = AppThemeColor.sapphire.rawValue
     @AppStorage("defaultListeningRange") private var defaultRangeRaw: Int = ListeningRange.all.rawValue
     @AppStorage("appLanguage") private var appLanguageRaw: String = AppLanguagePreference.system.rawValue
     @AppStorage("allHeadphonesHeroStyle") private var heroStyleRaw: String = LiquidHeroStyle.cleanGlassIsland.rawValue
     @State private var activeAppIcon: AppIconOption = .from(alternateIconName: UIApplication.shared.alternateIconName)
+
+    private var activeThemeColor: AppThemeColor {
+        AppThemeColor.resolved(rawValue: themeColorRaw)
+    }
 
     private var activeHeroStyle: LiquidHeroStyle {
         LiquidHeroStyle(rawValue: heroStyleRaw) ?? .cleanGlassIsland
@@ -185,6 +190,8 @@ struct SettingsSheet: View {
 
     var body: some View {
         let _ = appLanguageRaw // ensure SwiftUI refreshes labels live when language changes
+        let activeTheme = activeThemeColor
+        let _ = Palette.setTheme(activeTheme)
         NavigationStack {
             Form {
                 // Section 1: Apple Health Connection Status & Direct Authorization Guidance
@@ -328,6 +335,34 @@ struct SettingsSheet: View {
                     .accessibilityIdentifier("settings-appearance-picker")
 
                     NavigationLink {
+                        ThemeColorGalleryView(selectedRaw: $themeColorRaw, onDone: { dismiss() })
+                    } label: {
+                        LabeledContent {
+                            HStack(spacing: 6) {
+                                Circle()
+                                    .fill(
+                                        LinearGradient(
+                                            colors: [activeTheme.accentBright, activeTheme.accent],
+                                            startPoint: .topLeading,
+                                            endPoint: .bottomTrailing
+                                        )
+                                    )
+                                    .frame(width: 14, height: 14)
+                                    .overlay {
+                                        Circle()
+                                            .strokeBorder(Color.primary.opacity(0.14), lineWidth: 0.6)
+                                    }
+                                Text(activeTheme.localizedTitle)
+                                    .lineLimit(1)
+                            }
+                            .padding(.trailing, -6)
+                        } label: {
+                            Label(L10n.tr("settings.theme_color"), systemImage: "paintpalette")
+                        }
+                    }
+                    .accessibilityIdentifier("settings-theme-color-link")
+
+                    NavigationLink {
                         HeroStyleGalleryView(
                             selectedRaw: $heroStyleRaw,
                             previewReport: previewReport,
@@ -418,6 +453,8 @@ struct SettingsSheet: View {
                 }
             }
         }
+        .tint(activeTheme.accent)
+        .environment(\.appThemeColor, activeTheme)
         .presentationDragIndicator(.visible)
         .presentationCornerRadius(32)
         .onAppear {
@@ -617,5 +654,313 @@ struct AppIconGalleryView: View {
                 errorNotice = error.localizedDescription
             }
         }
+    }
+}
+
+// MARK: - Curated 8-Theme Acoustic Accent Studio Gallery
+
+struct ThemeColorGalleryView: View {
+    @Binding var selectedRaw: String
+    var onDone: (() -> Void)? = nil
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.locale) private var locale
+
+    private var activeTheme: AppThemeColor {
+        AppThemeColor.resolved(rawValue: selectedRaw)
+    }
+
+    private let columns = [
+        GridItem(.flexible(), spacing: 14),
+        GridItem(.flexible(), spacing: 14),
+        GridItem(.flexible(), spacing: 14),
+        GridItem(.flexible(), spacing: 14)
+    ]
+
+    private let previewWave: [Double] = [0.14, 0.22, 0.68, 0.96, 0.52, 0.78, 0.64, 0.34, 0.72, 0.84, 0.42]
+    private let previewBars: [Double] = [0.48, 0.72, 0.56, 0.94, 0.68, 0.84, 0.62]
+    private let previewHeatLevels: [Int] = [0, 1, 2, 1, 3, 4, 2, 1, 3, 2, 4, 3]
+
+    var body: some View {
+        let _ = locale
+        let theme = activeTheme
+        ScrollView(showsIndicators: false) {
+            VStack(spacing: 18) {
+                // Live Acoustic Theme Spotlight Preview Card
+                livePreviewCard(theme: theme)
+
+                // Curated 2 × 4 Tactile Color Swatch Palette
+                SculptedBentoCard(padding: 20, cornerRadius: 28, spacing: 16) {
+                    LazyVGrid(columns: columns, spacing: 18) {
+                        ForEach(AppThemeColor.allCases) { option in
+                            swatchTile(option, isSelected: option == theme)
+                        }
+                    }
+                }
+
+                Text(L10n.tr("settings.theme_color.preview_hint"))
+                    .font(.caption)
+                    .foregroundStyle(Palette.muted)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 6)
+            }
+            .padding(.horizontal, 18)
+            .padding(.top, 12)
+            .padding(.bottom, 34)
+            .frame(maxWidth: 620)
+            .frame(maxWidth: .infinity)
+        }
+        .background {
+            ZStack(alignment: .top) {
+                Palette.canvas
+                RadialGradient(
+                    colors: theme.stageSpotlight(scheme: scheme),
+                    center: UnitPoint(x: 0.5, y: 0.08),
+                    startRadius: 10,
+                    endRadius: 340
+                )
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.32), value: theme)
+            }
+            .ignoresSafeArea()
+        }
+        .navigationTitle(L10n.tr("settings.theme_color"))
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if let onDone {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(L10n.tr("common.done")) { onDone() }
+                        .accessibilityIdentifier("settings-done-button")
+                }
+            }
+        }
+    }
+
+    private func livePreviewCard(theme: AppThemeColor) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 28, style: .continuous)
+        return ZStack(alignment: .top) {
+            RadialGradient(
+                colors: theme.stageSpotlight(scheme: scheme).map { $0.opacity(0.55) },
+                center: UnitPoint(x: 0.5, y: 0.12),
+                startRadius: 8,
+                endRadius: 220
+            )
+            .clipShape(shape)
+
+            VStack(alignment: .leading, spacing: 16) {
+                HStack(alignment: .center, spacing: 10) {
+                    Circle()
+                        .fill(
+                            LinearGradient(
+                                colors: [theme.accentBright, theme.accent, theme.accentDeep],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+                        .frame(width: 34, height: 34)
+                        .overlay {
+                            Image(systemName: "waveform")
+                                .font(.system(size: 14, weight: .bold))
+                                .foregroundStyle(.white)
+                        }
+                        .shadow(color: theme.accent.opacity(0.32), radius: 8, y: 3)
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 6) {
+                            Text(L10n.tr("settings.theme_color.current"))
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(theme.accent)
+                            if theme == .sapphire {
+                                Text(L10n.tr("settings.app_icon.default_badge"))
+                                    .font(.caption2.weight(.semibold))
+                                    .foregroundStyle(Palette.muted)
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 1.5)
+                                    .background(Palette.innerWell, in: Capsule())
+                            }
+                        }
+                        Text(theme.localizedTitle)
+                            .font(.title3.weight(.bold))
+                            .foregroundStyle(.primary)
+                            .accessibilityIdentifier("theme-color-active-title")
+                    }
+
+                    Spacer(minLength: 4)
+
+                    Text("24h")
+                        .font(.caption.weight(.bold))
+                        .monospacedDigit()
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 11)
+                        .padding(.vertical, 5)
+                        .background(theme.accent, in: Capsule())
+                }
+
+                // Miniature synchronized charts preview: 24h wave (left) + trend bars (right)
+                HStack(spacing: 12) {
+                    Canvas { ctx, size in
+                        let padY: CGFloat = 6
+                        let usableH = max(1, size.height - padY * 2)
+                        let stepX = size.width / CGFloat(max(1, previewWave.count - 1))
+                        let pts = previewWave.enumerated().map { idx, v in
+                            CGPoint(x: CGFloat(idx) * stepX, y: size.height - padY - CGFloat(v) * usableH)
+                        }
+                        guard pts.count >= 2 else { return }
+                        var line = Path()
+                        line.move(to: pts[0])
+                        for i in 1..<pts.count {
+                            let prev = pts[i - 1], curr = pts[i]
+                            let midX = (prev.x + curr.x) / 2
+                            line.addCurve(to: curr, control1: CGPoint(x: midX, y: prev.y), control2: CGPoint(x: midX, y: curr.y))
+                        }
+                        var fill = line
+                        fill.addLine(to: CGPoint(x: pts.last!.x, y: size.height))
+                        fill.addLine(to: CGPoint(x: pts[0].x, y: size.height))
+                        fill.closeSubpath()
+                        ctx.fill(
+                            fill,
+                            with: .linearGradient(
+                                Gradient(colors: [theme.accent.opacity(0.32), .clear]),
+                                startPoint: CGPoint(x: 0, y: 0),
+                                endPoint: CGPoint(x: 0, y: size.height)
+                            )
+                        )
+                        ctx.stroke(
+                            line,
+                            with: .linearGradient(
+                                Gradient(colors: [theme.accentBright, theme.accent]),
+                                startPoint: CGPoint(x: 0, y: 0),
+                                endPoint: CGPoint(x: size.width, y: 0)
+                            ),
+                            style: StrokeStyle(lineWidth: 2.4, lineCap: .round, lineJoin: .round)
+                        )
+                    }
+                    .frame(height: 62)
+                    .padding(10)
+                    .background(Palette.innerWell, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+
+                    HStack(alignment: .bottom, spacing: 5) {
+                        ForEach(Array(previewBars.enumerated()), id: \.offset) { idx, frac in
+                            let highlight = idx == 3
+                            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                .fill(
+                                    LinearGradient(
+                                        colors: highlight
+                                            ? [theme.accentBright, theme.accent]
+                                            : [theme.accent.opacity(0.65), theme.accentDeep.opacity(0.40)],
+                                        startPoint: .top,
+                                        endPoint: .bottom
+                                    )
+                                )
+                                .frame(maxWidth: .infinity)
+                                .frame(height: max(10, 56 * frac))
+                        }
+                    }
+                    .frame(height: 62, alignment: .bottom)
+                    .padding(10)
+                    .background(Palette.innerWell, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                }
+
+                // Miniature 5-level heatmap intensity strip
+                HStack(spacing: 4.5) {
+                    ForEach(Array(previewHeatLevels.enumerated()), id: \.offset) { _, lvl in
+                        RoundedRectangle(cornerRadius: 3.5, style: .continuous)
+                            .fill(theme.heatmapColor(level: lvl, scheme: scheme))
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 14)
+                    }
+                }
+            }
+            .padding(20)
+        }
+        .background {
+            shape
+                .fill(Palette.surface)
+                .shadow(
+                    color: Color.black.opacity(scheme == .dark ? 0.30 : 0.055),
+                    radius: 16,
+                    x: 0,
+                    y: 6
+                )
+        }
+        .overlay {
+            shape.strokeBorder(
+                LinearGradient(
+                    colors: scheme == .dark
+                        ? [Color.white.opacity(0.15), Color.white.opacity(0.04)]
+                        : [Color.white.opacity(0.95), Color.black.opacity(0.055)],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                ),
+                lineWidth: 0.75
+            )
+        }
+        .animation(reduceMotion ? nil : Motion.fluid, value: theme)
+    }
+
+    private func swatchTile(_ option: AppThemeColor, isSelected: Bool) -> some View {
+        Button {
+            guard option.rawValue != selectedRaw else { return }
+            TactileEngine.shared.lockConfirm()
+            Palette.setTheme(option)
+            withAnimation(reduceMotion ? nil : Motion.fluid) {
+                selectedRaw = option.rawValue
+            }
+        } label: {
+            VStack(spacing: 8) {
+                ZStack {
+                    Circle()
+                        .fill(
+                            LinearGradient(
+                                colors: [option.accentBright, option.accent, option.accentDeep],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+                        .frame(width: 48, height: 48)
+                        .overlay {
+                            Circle()
+                                .strokeBorder(
+                                    LinearGradient(
+                                        colors: [.white.opacity(0.45), .clear],
+                                        startPoint: .topLeading,
+                                        endPoint: .bottomTrailing
+                                    ),
+                                    lineWidth: 1.0
+                                )
+                        }
+                        .shadow(
+                            color: option.accent.opacity(isSelected ? 0.38 : 0.16),
+                            radius: isSelected ? 10 : 5,
+                            y: isSelected ? 4 : 2
+                        )
+
+                    if isSelected {
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 16, weight: .bold))
+                            .foregroundStyle(.white)
+                            .transition(.scale.combined(with: .opacity))
+                    }
+                }
+                .padding(4)
+                .overlay {
+                    if isSelected {
+                        Circle()
+                            .strokeBorder(option.accent, lineWidth: 2.2)
+                    }
+                }
+
+                Text(option.localizedTitle)
+                    .font(.caption.weight(isSelected ? .bold : .medium))
+                    .foregroundStyle(isSelected ? option.accent : .primary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.78)
+            }
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(TactileCardPressStyle(reduceMotion: reduceMotion, scale: 0.93))
+        .accessibilityLabel(option.localizedTitle)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityIdentifier("theme-color-option-\(option.rawValue)")
     }
 }

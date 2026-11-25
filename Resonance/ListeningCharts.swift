@@ -1,6 +1,7 @@
 import SwiftUI
 import Charts
 import UIKit
+import os
 
 // MARK: - Enriched Hardware Time Telemetry Model
 
@@ -350,9 +351,293 @@ enum Motion {
     static let tactile = Animation.spring(response: 0.18, dampingFraction: 0.92)
 }
 
+// MARK: - Curated Apple Hardware Studio Theme Color Engine (8 Light/Dark Calibrated Themes)
+
+enum AppThemeColor: String, CaseIterable, Identifiable, Sendable {
+    case sapphire
+    case emerald
+    case sunset
+    case amethyst
+    case rose
+    case aurora
+    case amber
+    case graphite
+
+    var id: String { rawValue }
+
+    static func resolved(rawValue: String) -> AppThemeColor {
+        #if targetEnvironment(simulator)
+        let args = ProcessInfo.processInfo.arguments
+        if let idx = args.firstIndex(of: "-ResonanceTheme"),
+           args.indices.contains(idx + 1),
+           let override = AppThemeColor(rawValue: args[idx + 1]) {
+            return override
+        }
+        #endif
+        return AppThemeColor(rawValue: rawValue) ?? .sapphire
+    }
+
+    var localizedTitle: String {
+        switch self {
+        case .sapphire: L10n.tr("theme.color.sapphire")
+        case .emerald: L10n.tr("theme.color.emerald")
+        case .sunset: L10n.tr("theme.color.sunset")
+        case .amethyst: L10n.tr("theme.color.amethyst")
+        case .rose: L10n.tr("theme.color.rose")
+        case .aurora: L10n.tr("theme.color.aurora")
+        case .amber: L10n.tr("theme.color.amber")
+        case .graphite: L10n.tr("theme.color.graphite")
+        }
+    }
+
+    private func dynamic(light: UIColor, dark: UIColor) -> Color {
+        Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? dark : light })
+    }
+
+    var accent: Color {
+        switch self {
+        case .sapphire:
+            return dynamic(
+                light: UIColor(red: 0.024, green: 0.420, blue: 0.980, alpha: 1.0), // #066BFA
+                dark: UIColor(red: 0.259, green: 0.576, blue: 1.000, alpha: 1.0)  // #4293FF
+            )
+        case .emerald:
+            return dynamic(
+                light: UIColor(red: 0.051, green: 0.588, blue: 0.408, alpha: 1.0), // #0D9668
+                dark: UIColor(red: 0.184, green: 0.820, blue: 0.557, alpha: 1.0)  // #2FD18E
+            )
+        case .sunset:
+            return dynamic(
+                light: UIColor(red: 0.910, green: 0.341, blue: 0.133, alpha: 1.0), // #E85722
+                dark: UIColor(red: 1.000, green: 0.482, blue: 0.259, alpha: 1.0)  // #FF7B42
+            )
+        case .amethyst:
+            return dynamic(
+                light: UIColor(red: 0.427, green: 0.267, blue: 0.898, alpha: 1.0), // #6D44E5
+                dark: UIColor(red: 0.620, green: 0.482, blue: 1.000, alpha: 1.0)  // #9E7BFF
+            )
+        case .rose:
+            return dynamic(
+                light: UIColor(red: 0.859, green: 0.216, blue: 0.408, alpha: 1.0), // #DB3768
+                dark: UIColor(red: 1.000, green: 0.388, blue: 0.573, alpha: 1.0)  // #FF6392
+            )
+        case .aurora:
+            return dynamic(
+                light: UIColor(red: 0.031, green: 0.533, blue: 0.659, alpha: 1.0), // #0888A8
+                dark: UIColor(red: 0.149, green: 0.769, blue: 0.878, alpha: 1.0)  // #26C4E0
+            )
+        case .amber:
+            return dynamic(
+                light: UIColor(red: 0.769, green: 0.478, blue: 0.000, alpha: 1.0), // #C47A00
+                dark: UIColor(red: 0.941, green: 0.682, blue: 0.180, alpha: 1.0)  // #F0AE2E
+            )
+        case .graphite:
+            return dynamic(
+                light: UIColor(red: 0.227, green: 0.259, blue: 0.322, alpha: 1.0), // #3A4252
+                dark: UIColor(red: 0.451, green: 0.510, blue: 0.600, alpha: 1.0)  // #738299
+            )
+        }
+    }
+
+    var accentBright: Color {
+        switch self {
+        case .sapphire:
+            return dynamic(
+                light: UIColor(red: 0.220, green: 0.620, blue: 1.000, alpha: 1.0),
+                dark: UIColor(red: 0.460, green: 0.780, blue: 1.000, alpha: 1.0)
+            )
+        case .emerald:
+            return dynamic(
+                light: UIColor(red: 0.176, green: 0.769, blue: 0.553, alpha: 1.0),
+                dark: UIColor(red: 0.412, green: 0.922, blue: 0.706, alpha: 1.0)
+            )
+        case .sunset:
+            return dynamic(
+                light: UIColor(red: 0.996, green: 0.545, blue: 0.322, alpha: 1.0),
+                dark: UIColor(red: 1.000, green: 0.678, blue: 0.459, alpha: 1.0)
+            )
+        case .amethyst:
+            return dynamic(
+                light: UIColor(red: 0.588, green: 0.431, blue: 0.988, alpha: 1.0),
+                dark: UIColor(red: 0.761, green: 0.659, blue: 1.000, alpha: 1.0)
+            )
+        case .rose:
+            return dynamic(
+                light: UIColor(red: 0.973, green: 0.408, blue: 0.580, alpha: 1.0),
+                dark: UIColor(red: 1.000, green: 0.580, blue: 0.722, alpha: 1.0)
+            )
+        case .aurora:
+            return dynamic(
+                light: UIColor(red: 0.149, green: 0.729, blue: 0.855, alpha: 1.0),
+                dark: UIColor(red: 0.388, green: 0.882, blue: 0.961, alpha: 1.0)
+            )
+        case .amber:
+            return dynamic(
+                light: UIColor(red: 0.945, green: 0.671, blue: 0.157, alpha: 1.0),
+                dark: UIColor(red: 0.996, green: 0.816, blue: 0.380, alpha: 1.0)
+            )
+        case .graphite:
+            return dynamic(
+                light: UIColor(red: 0.408, green: 0.459, blue: 0.545, alpha: 1.0),
+                dark: UIColor(red: 0.635, green: 0.698, blue: 0.788, alpha: 1.0)
+            )
+        }
+    }
+
+    var accentDeep: Color {
+        switch self {
+        case .sapphire:
+            return dynamic(
+                light: UIColor(red: 0.012, green: 0.275, blue: 0.780, alpha: 1.0),
+                dark: UIColor(red: 0.120, green: 0.380, blue: 0.880, alpha: 1.0)
+            )
+        case .emerald:
+            return dynamic(
+                light: UIColor(red: 0.024, green: 0.412, blue: 0.282, alpha: 1.0),
+                dark: UIColor(red: 0.086, green: 0.580, blue: 0.388, alpha: 1.0)
+            )
+        case .sunset:
+            return dynamic(
+                light: UIColor(red: 0.710, green: 0.212, blue: 0.055, alpha: 1.0),
+                dark: UIColor(red: 0.820, green: 0.310, blue: 0.125, alpha: 1.0)
+            )
+        case .amethyst:
+            return dynamic(
+                light: UIColor(red: 0.294, green: 0.161, blue: 0.698, alpha: 1.0),
+                dark: UIColor(red: 0.443, green: 0.314, blue: 0.855, alpha: 1.0)
+            )
+        case .rose:
+            return dynamic(
+                light: UIColor(red: 0.659, green: 0.118, blue: 0.294, alpha: 1.0),
+                dark: UIColor(red: 0.808, green: 0.216, blue: 0.416, alpha: 1.0)
+            )
+        case .aurora:
+            return dynamic(
+                light: UIColor(red: 0.016, green: 0.373, blue: 0.478, alpha: 1.0),
+                dark: UIColor(red: 0.067, green: 0.545, blue: 0.663, alpha: 1.0)
+            )
+        case .amber:
+            return dynamic(
+                light: UIColor(red: 0.580, green: 0.333, blue: 0.000, alpha: 1.0),
+                dark: UIColor(red: 0.753, green: 0.494, blue: 0.059, alpha: 1.0)
+            )
+        case .graphite:
+            return dynamic(
+                light: UIColor(red: 0.129, green: 0.153, blue: 0.196, alpha: 1.0),
+                dark: UIColor(red: 0.298, green: 0.345, blue: 0.424, alpha: 1.0)
+            )
+        }
+    }
+
+    /// Overhead ambient softbox glow harmonized with the selected theme color.
+    func stageSpotlight(scheme: ColorScheme) -> [Color] {
+        switch self {
+        case .sapphire:
+            return scheme == .dark
+                ? [Color(red: 0.16, green: 0.42, blue: 0.88).opacity(0.44), Color(red: 0.10, green: 0.20, blue: 0.44).opacity(0.18), .clear]
+                : [Color(red: 0.62, green: 0.79, blue: 1.00).opacity(0.46), Color(red: 0.86, green: 0.92, blue: 1.00).opacity(0.22), .clear]
+        case .emerald:
+            return scheme == .dark
+                ? [Color(red: 0.12, green: 0.58, blue: 0.40).opacity(0.40), Color(red: 0.07, green: 0.28, blue: 0.20).opacity(0.16), .clear]
+                : [Color(red: 0.58, green: 0.90, blue: 0.76).opacity(0.42), Color(red: 0.86, green: 0.96, blue: 0.92).opacity(0.22), .clear]
+        case .sunset:
+            return scheme == .dark
+                ? [Color(red: 0.82, green: 0.34, blue: 0.16).opacity(0.38), Color(red: 0.38, green: 0.16, blue: 0.08).opacity(0.16), .clear]
+                : [Color(red: 1.00, green: 0.76, blue: 0.64).opacity(0.42), Color(red: 1.00, green: 0.92, blue: 0.87).opacity(0.22), .clear]
+        case .amethyst:
+            return scheme == .dark
+                ? [Color(red: 0.46, green: 0.30, blue: 0.88).opacity(0.42), Color(red: 0.22, green: 0.14, blue: 0.44).opacity(0.18), .clear]
+                : [Color(red: 0.78, green: 0.71, blue: 1.00).opacity(0.44), Color(red: 0.92, green: 0.89, blue: 1.00).opacity(0.22), .clear]
+        case .rose:
+            return scheme == .dark
+                ? [Color(red: 0.78, green: 0.24, blue: 0.44).opacity(0.40), Color(red: 0.36, green: 0.12, blue: 0.22).opacity(0.16), .clear]
+                : [Color(red: 0.99, green: 0.72, blue: 0.82).opacity(0.42), Color(red: 1.00, green: 0.90, blue: 0.94).opacity(0.22), .clear]
+        case .aurora:
+            return scheme == .dark
+                ? [Color(red: 0.12, green: 0.54, blue: 0.68).opacity(0.42), Color(red: 0.07, green: 0.26, blue: 0.36).opacity(0.18), .clear]
+                : [Color(red: 0.60, green: 0.88, blue: 0.96).opacity(0.44), Color(red: 0.86, green: 0.96, blue: 0.99).opacity(0.22), .clear]
+        case .amber:
+            return scheme == .dark
+                ? [Color(red: 0.74, green: 0.50, blue: 0.12).opacity(0.38), Color(red: 0.34, green: 0.23, blue: 0.06).opacity(0.16), .clear]
+                : [Color(red: 0.98, green: 0.85, blue: 0.58).opacity(0.40), Color(red: 0.99, green: 0.95, blue: 0.84).opacity(0.22), .clear]
+        case .graphite:
+            return scheme == .dark
+                ? [Color(red: 0.34, green: 0.40, blue: 0.50).opacity(0.38), Color(red: 0.18, green: 0.21, blue: 0.26).opacity(0.16), .clear]
+                : [Color(red: 0.76, green: 0.80, blue: 0.86).opacity(0.42), Color(red: 0.91, green: 0.93, blue: 0.96).opacity(0.22), .clear]
+        }
+    }
+
+    /// 5-step calibrated GitHub-style annual contribution heatmap ramp (level 0..4).
+    func heatmapColor(level: Int, scheme: ColorScheme) -> Color {
+        if level <= 0 {
+            return scheme == .dark
+                ? Color(red: 0.086, green: 0.106, blue: 0.149)
+                : Color(red: 0.933, green: 0.949, blue: 0.969)
+        }
+        if self == .sapphire {
+            if scheme == .dark {
+                switch level {
+                case 1: return Color(red: 0.075, green: 0.173, blue: 0.314)
+                case 2: return Color(red: 0.094, green: 0.306, blue: 0.592)
+                case 3: return Color(red: 0.145, green: 0.478, blue: 0.965)
+                default: return Color(red: 0.424, green: 0.714, blue: 1.000)
+                }
+            } else {
+                switch level {
+                case 1: return Color(red: 0.784, green: 0.878, blue: 1.000)
+                case 2: return Color(red: 0.486, green: 0.718, blue: 1.000)
+                case 3: return Color(red: 0.169, green: 0.502, blue: 1.000)
+                default: return Color(red: 0.000, green: 0.310, blue: 0.843)
+                }
+            }
+        }
+        // Perceptually spaced 4-level ramp derived cleanly from each theme's calibrated light/dark tokens
+        if scheme == .dark {
+            switch level {
+            case 1: return accentDeep.opacity(0.42)
+            case 2: return accentDeep.opacity(0.76)
+            case 3: return accent.opacity(0.92)
+            default: return accentBright
+            }
+        } else {
+            switch level {
+            case 1: return accentBright.opacity(0.26)
+            case 2: return accentBright.opacity(0.56)
+            case 3: return accent.opacity(0.86)
+            default: return accentDeep
+            }
+        }
+    }
+}
+
+private struct AppThemeColorKey: EnvironmentKey {
+    static let defaultValue: AppThemeColor = .sapphire
+}
+
+extension EnvironmentValues {
+    var appThemeColor: AppThemeColor {
+        get { self[AppThemeColorKey.self] }
+        set { self[AppThemeColorKey.self] = newValue }
+    }
+}
+
 // MARK: - Resonance 6.0 Apple Hardware Studio Palette (Cupertino Porcelain / Pro Titanium Obsidian)
 
 enum Palette {
+    private static let themeLock = OSAllocatedUnfairLock<AppThemeColor>(
+        initialState: AppThemeColor.resolved(
+            rawValue: UserDefaults.standard.string(forKey: "appThemeColor") ?? AppThemeColor.sapphire.rawValue
+        )
+    )
+
+    static var currentTheme: AppThemeColor {
+        themeLock.withLock { $0 }
+    }
+
+    static func setTheme(_ theme: AppThemeColor) {
+        themeLock.withLock { $0 = theme }
+    }
+
     private static func dynamic(light: UIColor, dark: UIColor) -> Color {
         Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? dark : light })
     }
@@ -387,19 +672,10 @@ enum Palette {
         dark: UIColor(red: 0.420, green: 0.455, blue: 0.525, alpha: 1.0)
     )
 
-    // Calibrated Apple Spatial Sapphire (Primary Luminous Signature)
-    static let accent = dynamic(
-        light: UIColor(red: 0.024, green: 0.420, blue: 0.980, alpha: 1.0), // #066BFA
-        dark: UIColor(red: 0.259, green: 0.576, blue: 1.0, alpha: 1.0)     // #4293FF
-    )
-    static let accentBright = dynamic(
-        light: UIColor(red: 0.220, green: 0.620, blue: 1.0, alpha: 1.0),
-        dark: UIColor(red: 0.460, green: 0.780, blue: 1.0, alpha: 1.0)
-    )
-    static let accentDeep = dynamic(
-        light: UIColor(red: 0.012, green: 0.275, blue: 0.780, alpha: 1.0),
-        dark: UIColor(red: 0.120, green: 0.380, blue: 0.880, alpha: 1.0)
-    )
+    // Active User-Selected Theme Accent (Default: Apple Spatial Sapphire)
+    static var accent: Color { currentTheme.accent }
+    static var accentBright: Color { currentTheme.accentBright }
+    static var accentDeep: Color { currentTheme.accentDeep }
 
     // Warm Titanium Amber / Coral (Streaks, 7d Moving Average, Secondary Comparison Series)
     static let amber = dynamic(
@@ -408,7 +684,7 @@ enum Palette {
     )
     static let timing = amber
 
-    // Calibrated Studio Teal / Emerald (Tertiary Hardware Series & Active Filter Confirm)
+    // Calibrated Studio Teal / Emerald (Safe <80 dB Semantic Accent & Tertiary Series)
     static let teal = dynamic(
         light: UIColor(red: 0.047, green: 0.620, blue: 0.580, alpha: 1.0),
         dark: UIColor(red: 0.220, green: 0.820, blue: 0.760, alpha: 1.0)
@@ -427,6 +703,10 @@ enum Palette {
             startPoint: .top,
             endPoint: .bottom
         )
+    }
+
+    static func heatmapColor(level: Int, scheme: ColorScheme) -> Color {
+        currentTheme.heatmapColor(level: level, scheme: scheme)
     }
 
     /// Bespoke restrained hardware spotlight tone per product family (real anodized Apple lighting, zero neon slop)
@@ -453,22 +733,21 @@ enum Palette {
                 ? [Color(red: 0.56, green: 0.36, blue: 0.22).opacity(0.38), Color(red: 0.24, green: 0.16, blue: 0.12).opacity(0.15), .clear]
                 : [Color(red: 0.92, green: 0.80, blue: 0.70).opacity(0.42), Color(red: 0.96, green: 0.92, blue: 0.88).opacity(0.20), .clear]
         case .unknown, nil:
-            // All Headphones: Apple Titanium Moonlight Sapphire
-            return scheme == .dark
-                ? [Color(red: 0.16, green: 0.42, blue: 0.88).opacity(0.44), Color(red: 0.10, green: 0.20, blue: 0.44).opacity(0.18), .clear]
-                : [Color(red: 0.62, green: 0.79, blue: 1.0).opacity(0.46), Color(red: 0.86, green: 0.92, blue: 1.0).opacity(0.22), .clear]
+            // All Headphones: Harmonizes with user-selected Studio Theme Color
+            return currentTheme.stageSpotlight(scheme: scheme)
         }
     }
 }
 
-// MARK: - Photographic Studio Atmosphere Backdrop (Reacts Subtly to Active Headphone)
+// MARK: - Photographic Studio Atmosphere Backdrop (Reacts Subtly to Active Headphone & Theme)
 
 struct StudioAtmosphereBackdrop: View {
     var spotlightKind: HeadphoneVisualKind? = nil
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.appThemeColor) private var themeColor
 
     var body: some View {
-        let colors = Palette.stageSpotlight(for: spotlightKind, scheme: scheme)
+        let colors = spotlightKind == nil ? themeColor.stageSpotlight(scheme: scheme) : Palette.stageSpotlight(for: spotlightKind, scheme: scheme)
         ZStack(alignment: .top) {
             Palette.canvas
 
@@ -480,16 +759,18 @@ struct StudioAtmosphereBackdrop: View {
                 endRadius: 380
             )
             .animation(.easeInOut(duration: 0.45), value: spotlightKind)
+            .animation(.easeInOut(duration: 0.35), value: themeColor)
 
             // Subtle bottom optical ambient reflection for native Liquid Glass tab bar refraction
             RadialGradient(
                 colors: scheme == .dark
-                    ? [Palette.accent.opacity(0.14), .clear]
-                    : [Palette.accentBright.opacity(0.12), .clear],
+                    ? [themeColor.accent.opacity(0.14), .clear]
+                    : [themeColor.accentBright.opacity(0.12), .clear],
                 center: UnitPoint(x: 0.5, y: 1.0),
                 startRadius: 10,
                 endRadius: 310
             )
+            .animation(.easeInOut(duration: 0.35), value: themeColor)
         }
         .ignoresSafeArea()
         .allowsHitTesting(false)
