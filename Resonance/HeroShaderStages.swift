@@ -164,11 +164,6 @@ struct AllHeadphonesLiquidHeroCard: View {
             .padding(.horizontal, 22)
             .padding(.vertical, 26)
             .glassEffect(.regular, in: .rect(cornerRadius: 26))
-            .contentShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
-            .onTapGesture {
-                TactileEngine.shared.faderDetent()
-                onOpenHourly()
-            }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(L10n.fmt("hero.a11y_total_fmt", duration(report.seconds)))
             .accessibilityIdentifier(isActiveSlide ? "overview-total-duration" : "overview-total-duration-all")
@@ -318,11 +313,6 @@ struct AllHeadphonesLiquidHeroCard: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .contentShape(Rectangle())
-            .onTapGesture {
-                TactileEngine.shared.faderDetent()
-                onOpenHourly()
-            }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(L10n.fmt("hero.a11y_total_fmt", duration(report.seconds)))
             .accessibilityIdentifier(isActiveSlide ? "overview-total-duration" : "overview-total-duration-all")
@@ -399,11 +389,6 @@ struct AllHeadphonesLiquidHeroCard: View {
                 Image(systemName: "headphones")
                     .font(.system(size: 20, weight: .medium))
                     .foregroundStyle(Palette.subtleInk.opacity(0.70))
-            }
-            .contentShape(Circle())
-            .onTapGesture {
-                TactileEngine.shared.faderDetent()
-                onOpenHourly()
             }
 
             Spacer(minLength: 14)

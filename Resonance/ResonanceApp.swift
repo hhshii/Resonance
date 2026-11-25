@@ -187,11 +187,6 @@ struct ListeningView: View {
                                     chartSection = .clock
                                     space = .charts
                                 },
-                                onOpenPoster: { modal = .poster },
-                                onJumpSpace: { target in
-                                    if target == .charts { chartSection = .trend }
-                                    space = target
-                                },
                                 onRefresh: { await store.refresh() }
                             )
                         }

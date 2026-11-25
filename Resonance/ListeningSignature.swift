@@ -42,8 +42,6 @@ struct OverviewStage: View {
     let periodLabel: String
     let duration: (Double) -> String
     let onOpenHourly: () -> Void
-    let onOpenPoster: () -> Void
-    let onJumpSpace: (ResonanceSpace) -> Void
     let onRefresh: () async -> Void
 
     @Environment(\.colorScheme) private var scheme
@@ -124,167 +122,149 @@ struct OverviewStage: View {
     }
 
     private func dailyAverageTile(days: Int, recentDays: [ListeningDay]) -> some View {
-        Button {
-            TactileEngine.shared.faderDetent()
-            onJumpSpace(.charts)
-        } label: {
-            SculptedBentoCard(padding: 16, cornerRadius: 26, spacing: 10) {
-                HStack {
-                    Image(systemName: "clock.arrow.trianglehead.counterclockwise.rotate.90")
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(Palette.accent)
-                    Text(L10n.tr("bento.daily_avg"))
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(Palette.muted)
-                }
+        SculptedBentoCard(padding: 16, cornerRadius: 26, spacing: 10) {
+            HStack {
+                Image(systemName: "clock.arrow.trianglehead.counterclockwise.rotate.90")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(Palette.accent)
+                Text(L10n.tr("bento.daily_avg"))
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Palette.muted)
+            }
 
-                Text(duration(days > 1 ? report.insights.activeDayAverage : report.seconds))
-                    .font(.system(size: 23, weight: .bold, design: .rounded))
-                    .tracking(-0.5)
-                    .monospacedDigit()
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.74)
-                    .contentTransition(.numericText())
-                    .animation(reduceMotion ? nil : Motion.snappy, value: report.insights.activeDayAverage)
+            Text(duration(days > 1 ? report.insights.activeDayAverage : report.seconds))
+                .font(.system(size: 23, weight: .bold, design: .rounded))
+                .tracking(-0.5)
+                .monospacedDigit()
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.74)
+                .contentTransition(.numericText())
+                .animation(reduceMotion ? nil : Motion.snappy, value: report.insights.activeDayAverage)
 
-                if !recentDays.isEmpty {
-                    let ceiling = max(recentDays.map(\.seconds).max() ?? 1, 1)
-                    let values = recentDays.map { $0.seconds / ceiling }
-                    Canvas { ctx, size in
-                        guard values.count >= 2 else { return }
-                        let padY: CGFloat = 5
-                        let usableH = max(1, size.height - padY * 2)
-                        let stepX = size.width / CGFloat(values.count - 1)
-                        let pts = values.enumerated().map { idx, v in
-                            CGPoint(x: CGFloat(idx) * stepX, y: size.height - padY - CGFloat(v) * usableH)
-                        }
-                        var line = Path()
-                        line.move(to: pts[0])
-                        for i in 1..<pts.count {
-                            let prev = pts[i - 1]
-                            let curr = pts[i]
-                            let midX = (prev.x + curr.x) / 2
-                            line.addCurve(
-                                to: curr,
-                                control1: CGPoint(x: midX, y: prev.y),
-                                control2: CGPoint(x: midX, y: curr.y)
-                            )
-                        }
-                        var fill = line
-                        fill.addLine(to: CGPoint(x: pts.last!.x, y: size.height))
-                        fill.addLine(to: CGPoint(x: pts[0].x, y: size.height))
-                        fill.closeSubpath()
-                        ctx.fill(
-                            fill,
-                            with: .linearGradient(
-                                Gradient(colors: [Palette.accent.opacity(0.30), .clear]),
-                                startPoint: CGPoint(x: 0, y: 0),
-                                endPoint: CGPoint(x: 0, y: size.height)
-                            )
-                        )
-                        ctx.stroke(
-                            line,
-                            with: .color(Palette.accent),
-                            style: StrokeStyle(lineWidth: 2.1, lineCap: .round, lineJoin: .round)
+            if !recentDays.isEmpty {
+                let ceiling = max(recentDays.map(\.seconds).max() ?? 1, 1)
+                let values = recentDays.map { $0.seconds / ceiling }
+                Canvas { ctx, size in
+                    guard values.count >= 2 else { return }
+                    let padY: CGFloat = 5
+                    let usableH = max(1, size.height - padY * 2)
+                    let stepX = size.width / CGFloat(values.count - 1)
+                    let pts = values.enumerated().map { idx, v in
+                        CGPoint(x: CGFloat(idx) * stepX, y: size.height - padY - CGFloat(v) * usableH)
+                    }
+                    var line = Path()
+                    line.move(to: pts[0])
+                    for i in 1..<pts.count {
+                        let prev = pts[i - 1]
+                        let curr = pts[i]
+                        let midX = (prev.x + curr.x) / 2
+                        line.addCurve(
+                            to: curr,
+                            control1: CGPoint(x: midX, y: prev.y),
+                            control2: CGPoint(x: midX, y: curr.y)
                         )
                     }
-                    .drawingGroup()
-                    .frame(height: 52)
-                    .accessibilityHidden(true)
+                    var fill = line
+                    fill.addLine(to: CGPoint(x: pts.last!.x, y: size.height))
+                    fill.addLine(to: CGPoint(x: pts[0].x, y: size.height))
+                    fill.closeSubpath()
+                    ctx.fill(
+                        fill,
+                        with: .linearGradient(
+                            Gradient(colors: [Palette.accent.opacity(0.30), .clear]),
+                            startPoint: CGPoint(x: 0, y: 0),
+                            endPoint: CGPoint(x: 0, y: size.height)
+                        )
+                    )
+                    ctx.stroke(
+                        line,
+                        with: .color(Palette.accent),
+                        style: StrokeStyle(lineWidth: 2.1, lineCap: .round, lineJoin: .round)
+                    )
                 }
-
-                Spacer(minLength: 0)
-
-                Text(L10n.fmt("bento.active_rate_days_fmt",
-                              L10n.sharePercent(report.insights.activeDayRatio, maxFractionDigits: 0),
-                              days))
-                    .font(.caption2.weight(.medium))
-                    .monospacedDigit()
-                    .foregroundStyle(Palette.subtleInk)
-                    .lineLimit(1)
+                .drawingGroup()
+                .frame(height: 52)
+                .accessibilityHidden(true)
             }
-            .frame(maxHeight: .infinity)
+
+            Spacer(minLength: 0)
+
+            Text(L10n.fmt("bento.active_rate_days_fmt",
+                          L10n.sharePercent(report.insights.activeDayRatio, maxFractionDigits: 0),
+                          days))
+                .font(.caption2.weight(.medium))
+                .monospacedDigit()
+                .foregroundStyle(Palette.subtleInk)
+                .lineLimit(1)
         }
-        .buttonStyle(TactileCardPressStyle(reduceMotion: reduceMotion, scale: 0.97))
+        .frame(maxHeight: .infinity)
     }
 
     private func streakTile(hasCurrent: Bool, streakVal: Int) -> some View {
         let recent7 = Array(report.days.suffix(7))
-        return Button {
-            TactileEngine.shared.faderDetent()
-            onJumpSpace(.charts)
-        } label: {
-            SculptedBentoCard(padding: 15, cornerRadius: 24, spacing: 7) {
-                HStack(spacing: 5) {
-                    Image(systemName: "flame.fill")
-                        .font(.caption2.weight(.bold))
-                        .foregroundStyle(Palette.amber)
-                    Text(hasCurrent ? L10n.tr("bento.current_streak") : L10n.tr("bento.longest_streak"))
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(Palette.muted)
-                }
-
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(L10n.days(streakVal))
-                        .font(.system(size: 22, weight: .bold, design: .rounded))
-                        .monospacedDigit()
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.76)
-                    Spacer()
-                    HStack(spacing: 3.5) {
-                        ForEach(recent7.indices, id: \.self) { idx in
-                            Circle()
-                                .fill(recent7[idx].seconds > 0 ? Palette.amber : Palette.innerWell)
-                                .frame(width: 6, height: 6)
-                        }
-                    }
-                }
-
-                Text(hasCurrent
-                     ? L10n.fmt("bento.best_streak_fmt", L10n.days(report.insights.longestStreak))
-                     : L10n.tr("bento.keep_rhythm"))
-                    .font(.caption2)
-                    .monospacedDigit()
-                    .foregroundStyle(Palette.subtleInk)
-                    .lineLimit(1)
+        return SculptedBentoCard(padding: 15, cornerRadius: 24, spacing: 7) {
+            HStack(spacing: 5) {
+                Image(systemName: "flame.fill")
+                    .font(.caption2.weight(.bold))
+                    .foregroundStyle(Palette.amber)
+                Text(hasCurrent ? L10n.tr("bento.current_streak") : L10n.tr("bento.longest_streak"))
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Palette.muted)
             }
-        }
-        .buttonStyle(TactileCardPressStyle(reduceMotion: reduceMotion, scale: 0.97))
-    }
 
-    private var sessionTile: some View {
-        Button {
-            TactileEngine.shared.faderDetent()
-            onOpenHourly()
-        } label: {
-            SculptedBentoCard(padding: 15, cornerRadius: 24, spacing: 7) {
-                HStack(spacing: 5) {
-                    Image(systemName: "waveform.path")
-                        .font(.caption2.weight(.bold))
-                        .foregroundStyle(Palette.teal)
-                    Text(L10n.tr("bento.avg_session"))
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(Palette.muted)
-                }
-
-                Text(duration(report.averageSessionSeconds))
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(L10n.days(streakVal))
                     .font(.system(size: 22, weight: .bold, design: .rounded))
                     .monospacedDigit()
                     .foregroundStyle(.primary)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-
-                Text(L10n.fmt("bento.sessions_longest_fmt", L10n.sessions(report.sessions), duration(report.longest)))
-                    .font(.caption2)
-                    .monospacedDigit()
-                    .foregroundStyle(Palette.subtleInk)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                    .minimumScaleFactor(0.76)
+                Spacer()
+                HStack(spacing: 3.5) {
+                    ForEach(recent7.indices, id: \.self) { idx in
+                        Circle()
+                            .fill(recent7[idx].seconds > 0 ? Palette.amber : Palette.innerWell)
+                            .frame(width: 6, height: 6)
+                    }
+                }
             }
+
+            Text(hasCurrent
+                 ? L10n.fmt("bento.best_streak_fmt", L10n.days(report.insights.longestStreak))
+                 : L10n.tr("bento.keep_rhythm"))
+                .font(.caption2)
+                .monospacedDigit()
+                .foregroundStyle(Palette.subtleInk)
+                .lineLimit(1)
         }
-        .buttonStyle(TactileCardPressStyle(reduceMotion: reduceMotion, scale: 0.97))
+    }
+
+    private var sessionTile: some View {
+        SculptedBentoCard(padding: 15, cornerRadius: 24, spacing: 7) {
+            HStack(spacing: 5) {
+                Image(systemName: "waveform.path")
+                    .font(.caption2.weight(.bold))
+                    .foregroundStyle(Palette.teal)
+                Text(L10n.tr("bento.avg_session"))
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Palette.muted)
+            }
+
+            Text(duration(report.averageSessionSeconds))
+                .font(.system(size: 22, weight: .bold, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+
+            Text(L10n.fmt("bento.sessions_longest_fmt", L10n.sessions(report.sessions), duration(report.longest)))
+                .font(.caption2)
+                .monospacedDigit()
+                .foregroundStyle(Palette.subtleInk)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
     }
 }
 
