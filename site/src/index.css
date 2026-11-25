@@ -139,6 +139,9 @@
 }
 
 :root {
+    --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+    --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+    --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
     --destructive-foreground: var(--color-red-700);
     --info: var(--color-blue-500);
     --info-foreground: var(--color-blue-700);
@@ -240,4 +243,98 @@
   html {
     @apply font-sans font-mono;
     }
+}
+
+
+/* ---- Resonance Motion System (Emil Kowalski / animate skill recipes) ---- */
+
+@keyframes resonance-enter {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes resonance-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes resonance-wave {
+  0%,
+  100% {
+    transform: scaleY(var(--bar-min, 0.32));
+    opacity: 0.55;
+  }
+  50% {
+    transform: scaleY(var(--bar-max, 1));
+    opacity: 1;
+  }
+}
+
+.motion-enter {
+  animation: resonance-enter 360ms var(--ease-out) both;
+}
+
+.motion-stagger > * {
+  animation: resonance-enter 340ms var(--ease-out) both;
+}
+.motion-stagger > *:nth-child(1) { animation-delay: 0ms; }
+.motion-stagger > *:nth-child(2) { animation-delay: 45ms; }
+.motion-stagger > *:nth-child(3) { animation-delay: 90ms; }
+.motion-stagger > *:nth-child(4) { animation-delay: 135ms; }
+.motion-stagger > *:nth-child(5) { animation-delay: 180ms; }
+
+.motion-press {
+  transition:
+    transform 160ms var(--ease-out),
+    background-color 160ms ease,
+    border-color 160ms ease;
+}
+.motion-press:active {
+  transform: scale(0.97);
+}
+
+.motion-card {
+  transition:
+    transform 220ms var(--ease-out),
+    box-shadow 220ms var(--ease-out),
+    border-color 200ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .motion-card:hover {
+    transform: translateY(-2px);
+  }
+}
+
+.wave-bar {
+  transform-origin: center;
+  will-change: transform, opacity;
+  animation: resonance-wave var(--bar-dur, 2.6s) var(--ease-in-out) var(--bar-delay, 0s) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .motion-enter,
+  .motion-stagger > * {
+    animation: resonance-fade 180ms ease both;
+    animation-delay: 0ms !important;
+  }
+  .motion-press:active,
+  .motion-card:hover {
+    transform: none !important;
+  }
+  .wave-bar {
+    animation: none !important;
+    transform: scaleY(var(--bar-rest, 0.65));
+    opacity: 0.8;
+  }
 }

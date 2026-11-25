@@ -77,7 +77,7 @@ export function SupportPage({ locale }: { locale: Locale }) {
         <h1 className="font-heading text-2xl font-semibold tracking-tight sm:text-3xl">
           {isZh ? "常见问题与技术支持" : "Frequently Asked Questions"}
         </h1>
-        <p className="text-sm text-muted-foreground">
+        <p className="text-sm leading-relaxed text-muted-foreground">
           {isZh
             ? "关于 Apple 健康授权、统计口径与多设备使用的解答。"
             : "Answers about Apple Health permissions, methodology, and device support."}
@@ -105,7 +105,7 @@ export function SupportPage({ locale }: { locale: Locale }) {
         </Card>
       </CardFrame>
 
-      <Card>
+      <Card className="motion-card">
         <CardHeader>
           <CardTitle>{isZh ? "联系开发者" : "Contact Developer"}</CardTitle>
           <CardDescription>
@@ -114,12 +114,19 @@ export function SupportPage({ locale }: { locale: Locale }) {
               : "Found a bug, unrecognized headphone model, or have a suggestion? Send an email anytime."}
           </CardDescription>
         </CardHeader>
-        <CardPanel className="flex flex-wrap items-center gap-3">
-          <Button render={<a href="mailto:sngfw123@gmail.com" />}>
+        <CardPanel className="flex flex-col items-stretch gap-2.5 sm:flex-row sm:items-center">
+          <Button
+            className="motion-press w-full sm:w-auto"
+            render={<a href="mailto:sngfw123@gmail.com" />}
+          >
             <MailIcon className="size-4" />
             sngfw123@gmail.com
           </Button>
-          <Button variant="outline" render={<Link to="/privacy" />}>
+          <Button
+            variant="outline"
+            className="motion-press w-full sm:w-auto"
+            render={<Link to="/privacy" />}
+          >
             {isZh ? "查看隐私政策" : "Privacy Policy"}
           </Button>
         </CardPanel>
