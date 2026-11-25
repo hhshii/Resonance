@@ -145,11 +145,14 @@ struct ListeningView: View {
         )
     }
 
-    private var displayedAllSnapshot: ReportSnapshot? { currentAll ?? lastAllSnapshot ?? coldLaunchSnapshot }
+    private var displayedAllSnapshot: ReportSnapshot? {
+        guard let snap = currentAll ?? lastAllSnapshot ?? coldLaunchSnapshot else { return nil }
+        return snap.key.language == appLanguageRaw ? snap : relocalized(snap, language: appLanguageRaw)
+    }
     private var displayedOverviewSnapshot: ReportSnapshot? {
-        store.selectedDevice == "all"
-            ? displayedAllSnapshot
-            : (currentOverview ?? lastOverviewSnapshot ?? displayedAllSnapshot)
+        if store.selectedDevice == "all" { return displayedAllSnapshot }
+        guard let snap = currentOverview ?? lastOverviewSnapshot ?? displayedAllSnapshot else { return nil }
+        return snap.key.language == appLanguageRaw ? snap : relocalized(snap, language: appLanguageRaw)
     }
 
     private var activeHeadphone: Headphones? {
@@ -172,6 +175,7 @@ struct ListeningView: View {
             if !store.hasDisplayableData {
                 StudioAtmosphereBackdrop()
                 appleStudioOnboarding
+                    .id(appLanguageRaw)
             } else {
                 TabView(selection: $space) {
                     Tab(L10n.tr("tab.overview"), systemImage: "waveform", value: ResonanceSpace.overview) {
@@ -226,11 +230,21 @@ struct ListeningView: View {
                         }
                     }
                 }
+                .id(appLanguageRaw)
                 .tabViewStyle(.sidebarAdaptable)
                 .tabBarMinimizeBehavior(.onScrollDown)
             }
         }
         .tint(Palette.accent)
+        .onChange(of: appLanguageRaw) { _, newLang in
+            snapshots = snapshots.map { relocalized($0, language: newLang) }
+            if let lastAll = lastAllSnapshot {
+                lastAllSnapshot = relocalized(lastAll, language: newLang)
+            }
+            if let lastOverview = lastOverviewSnapshot {
+                lastOverviewSnapshot = relocalized(lastOverview, language: newLang)
+            }
+        }
         .task(id: allKey) { await buildReport(allKey, isAll: true) }
         .task(id: overviewKey) {
             if overviewKey != allKey {
@@ -443,6 +457,7 @@ struct ListeningView: View {
                     .monospacedDigit()
                     .foregroundStyle(Palette.muted)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.78)
             }
             .layoutPriority(0)
 
@@ -797,10 +812,37 @@ struct ListeningView: View {
         inspectedDeviceReport = report
     }
 
+    private func relocalized(_ snapshot: ReportSnapshot, language: String) -> ReportSnapshot {
+        let newKey = ReportKey(
+            revision: snapshot.key.revision,
+            range: snapshot.key.range,
+            device: snapshot.key.device,
+            custom: snapshot.key.custom,
+            day: snapshot.key.day,
+            calendar: snapshot.key.calendar,
+            language: language
+        )
+        let highlights = ListeningHighlights(
+            report: snapshot.report,
+            devices: snapshot.devices,
+            allHeadphones: store.headphones,
+            calendar: snapshot.key.calendar,
+            duration: L10n.duration
+        )
+        return ReportSnapshot(
+            key: newKey,
+            report: snapshot.report,
+            devices: snapshot.devices,
+            signature: snapshot.signature,
+            persona: AcousticPersona(report: snapshot.report),
+            highlights: highlights
+        )
+    }
+
     private func period(_ report: ListeningReport) -> String {
         guard let start = report.days.first?.date, let end = report.days.last?.date else { return "" }
-        if start == end { return start.formatted(.dateTime.year().month().day()) }
-        return (start..<end).formatted(.interval.year().month(.abbreviated).day())
+        if start == end { return L10n.dateYMD(start) }
+        return L10n.intervalYMAbbrD(start, end)
     }
 }
 
