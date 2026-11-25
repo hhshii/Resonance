@@ -127,7 +127,8 @@ struct HeadphonesStudioStage: View {
                     ForEach(Array(devices.enumerated()), id: \.element.id) { index, item in
                         keynoteHardwareCard(item, rank: index + 1)
                             .padding(.horizontal, 18)
-                            .padding(.vertical, 6)
+                            .padding(.top, 14)
+                            .padding(.bottom, 28)
                             .containerRelativeFrame(.horizontal)
                             .scrollTransition(.interactive, axis: .horizontal) { content, phase in
                                 content
@@ -141,6 +142,9 @@ struct HeadphonesStudioStage: View {
             }
             .scrollTargetBehavior(.paging)
             .scrollPosition(id: $focusedDeviceID)
+            .scrollClipDisabled()
+            .padding(.top, -8)
+            .padding(.bottom, -22)
 
             if devices.count > 1 {
                 AcousticPageIndicator(
@@ -370,10 +374,16 @@ struct HeadphonesStudioStage: View {
             shape
                 .fill(Palette.surface)
                 .shadow(
-                    color: Color.black.opacity(scheme == .dark ? 0.32 : 0.06),
-                    radius: 18,
+                    color: Color.black.opacity(scheme == .dark ? 0.28 : 0.055),
+                    radius: 20,
                     x: 0,
-                    y: 9
+                    y: 8
+                )
+                .shadow(
+                    color: Color.black.opacity(scheme == .dark ? 0.16 : 0.028),
+                    radius: 4,
+                    x: 0,
+                    y: 1
                 )
         }
         .overlay {

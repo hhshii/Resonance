@@ -517,10 +517,16 @@ private struct HeroCardChrome: ViewModifier {
             shape
                 .fill(Palette.surface)
                 .shadow(
-                    color: Color.black.opacity(isDark ? 0.32 : 0.06),
-                    radius: 18,
+                    color: Color.black.opacity(isDark ? 0.28 : 0.055),
+                    radius: 20,
                     x: 0,
                     y: 8
+                )
+                .shadow(
+                    color: Color.black.opacity(isDark ? 0.16 : 0.028),
+                    radius: 4,
+                    x: 0,
+                    y: 1
                 )
         }
         .overlay {
