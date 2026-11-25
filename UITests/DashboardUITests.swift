@@ -400,6 +400,39 @@ import XCTest
         app.buttons["settings-done-button"].tap()
     }
 
+    @MainActor
+    func testManyHeadphonesLayout() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = launchSettings + ["-ResonanceUITestSeed", "-ResonanceManyDevices", "-ResonanceForceLight"]
+        app.launch()
+
+        XCUIDevice.shared.orientation = .portrait
+        XCTAssertTrue(element("overview-total-duration", in: app).waitForExistence(timeout: 15))
+
+        tapNativeTab("耳机", in: app)
+        XCTAssertTrue(element("gear-count-badge", in: app).waitForExistence(timeout: 8))
+        screenshot("Many14-Portrait-Gear")
+
+        // On compact width (iPhone portrait), test expanding the 14-device list
+        let expandBtn = element("gear-toggle-expand-list", in: app)
+        if expandBtn.waitForExistence(timeout: 2) {
+            expandBtn.tap()
+            screenshot("Many14-Portrait-Gear-Expanded")
+        }
+
+        // Switch to Landscape: verify NO sidebar on iPad & height-matched scrollable 14-device pane
+        XCUIDevice.shared.orientation = .landscapeLeft
+        XCTAssertTrue(element("gear-count-badge", in: app).waitForExistence(timeout: 8))
+        screenshot("Many14-Landscape-Gear")
+
+        tapNativeTab("总览", in: app)
+        XCTAssertTrue(element("overview-total-duration", in: app).waitForExistence(timeout: 8))
+        screenshot("Many14-Landscape-Overview")
+
+        XCUIDevice.shared.orientation = .portrait
+    }
+
     private func tapNativeTab(_ title: String, in app: XCUIApplication) {
         let tabBarBtn = app.tabBars.buttons[title].firstMatch
         if tabBarBtn.waitForExistence(timeout: 2.0) {

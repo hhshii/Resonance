@@ -26,6 +26,7 @@ struct HeadphonesStudioStage: View {
 
     @State private var mode: HardwareStageMode = .gallery
     @State private var focusedDeviceID: String?
+    @State private var isDeviceListExpanded = false
     @State private var compareA: String = ""
     @State private var compareB: String = ""
     @Environment(\.calendar) private var calendar
@@ -166,30 +167,102 @@ struct HeadphonesStudioStage: View {
         .dashboardColumn(pairTopRow ? .rowLeading : .leading)
 
         if devices.count > 1 {
+            let hasManyDevices = devices.count > 5
+            let useScrollableRightPane = pairTopRow && hasManyDevices
+            let activeRankIndex = devices.firstIndex(where: { $0.id == (focusedDeviceID ?? devices.first?.id) }) ?? 0
+
             SculptedBentoCard(padding: 20, cornerRadius: 28, spacing: 14, fillsHeight: pairTopRow) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(L10n.tr("gear.share_title"))
-                        .font(.headline.weight(.semibold))
-                        .tracking(-0.2)
-                    if let insight = timeDistributionInsight {
-                        Text(insight)
-                            .font(.caption)
-                            .foregroundStyle(Palette.muted)
-                            .fixedSize(horizontal: false, vertical: true)
+                HStack(alignment: .top, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(L10n.tr("gear.share_title"))
+                            .font(.headline.weight(.semibold))
+                            .tracking(-0.2)
+                        if let insight = timeDistributionInsight {
+                            Text(insight)
+                                .font(.caption)
+                                .foregroundStyle(Palette.muted)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+
+                    Spacer(minLength: 4)
+
+                    if hasManyDevices {
+                        Text("\(activeRankIndex + 1) / \(devices.count)")
+                            .font(.caption2.weight(.semibold))
+                            .monospacedDigit()
+                            .foregroundStyle(Palette.accent)
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 4)
+                            .background(Palette.accent.opacity(0.11), in: Capsule())
+                            .accessibilityIdentifier("gear-count-badge")
                     }
                 }
 
                 proportionStrip
 
-                VStack(spacing: 0) {
-                    ForEach(Array(devices.enumerated()), id: \.element.id) { idx, item in
-                        compactHardwareRow(item, rank: idx)
-                        if idx + 1 < devices.count { EditorialRule() }
+                if useScrollableRightPane {
+                    // Height-matched scrollable master-detail list: keeps left Keynote Card & right Share Card
+                    // pixel-aligned even with 14–30+ headphones, auto-following carousel selection!
+                    ScrollViewReader { scrollProxy in
+                        ScrollView(.vertical, showsIndicators: true) {
+                            LazyVStack(spacing: 0) {
+                                ForEach(Array(devices.enumerated()), id: \.element.id) { idx, item in
+                                    compactHardwareRow(item, rank: idx)
+                                        .id(item.id)
+                                    if idx + 1 < devices.count { EditorialRule() }
+                                }
+                            }
+                            .padding(.trailing, 2)
+                        }
+                        .scrollEdgeEffectStyle(.soft, for: .vertical)
+                        .frame(height: 344)
+                        .onChange(of: focusedDeviceID) { _, newID in
+                            guard let newID else { return }
+                            withAnimation(reduceMotion ? nil : Motion.fluid) {
+                                scrollProxy.scrollTo(newID, anchor: .center)
+                            }
+                        }
                     }
-                }
+                } else {
+                    let compactLimit = 5
+                    let shouldTruncate = !pairTopRow && devices.count > compactLimit + 1 && !isDeviceListExpanded
+                    let visibleDevices = shouldTruncate ? Array(devices.prefix(compactLimit)) : devices
 
-                if pairTopRow {
-                    Spacer(minLength: 0)
+                    VStack(spacing: 0) {
+                        ForEach(Array(visibleDevices.enumerated()), id: \.element.id) { idx, item in
+                            compactHardwareRow(item, rank: idx)
+                            if idx + 1 < visibleDevices.count { EditorialRule() }
+                        }
+                    }
+
+                    if !pairTopRow && devices.count > compactLimit + 1 {
+                        Button {
+                            TactileEngine.shared.faderDetent()
+                            withAnimation(reduceMotion ? nil : Motion.fluid) {
+                                isDeviceListExpanded.toggle()
+                            }
+                        } label: {
+                            HStack(spacing: 5) {
+                                Text(isDeviceListExpanded
+                                     ? L10n.tr("gear.collapse_list")
+                                     : L10n.fmt("gear.expand_all_fmt", devices.count))
+                                    .font(.caption.weight(.semibold))
+                                Image(systemName: isDeviceListExpanded ? "chevron.up" : "chevron.down")
+                                    .font(.system(size: 10, weight: .bold))
+                            }
+                            .foregroundStyle(Palette.accent)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 9)
+                            .background(Palette.innerWell, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("gear-toggle-expand-list")
+                    }
+
+                    if pairTopRow {
+                        Spacer(minLength: 0)
+                    }
                 }
             }
             .dashboardColumn(pairTopRow ? .rowTrailing : .trailing)
@@ -614,7 +687,9 @@ struct HeadphonesStudioStage: View {
         case 0: Palette.accent
         case 1: Palette.amber
         case 2: Palette.teal
-        default: Palette.accentBright
+        case 3: Palette.accentBright
+        case 4: Palette.accentDeep
+        default: Palette.subtleInk
         }
     }
 }

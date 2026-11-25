@@ -260,7 +260,7 @@ struct ListeningView: View {
                     }
                 }
                 .id("\(appLanguageRaw)-\(appThemeColorRaw)")
-                .tabViewStyle(.sidebarAdaptable)
+                .tabViewStyle(.tabBarOnly)
                 .tabBarMinimizeBehavior(.onScrollDown)
             }
         }

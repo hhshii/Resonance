@@ -398,7 +398,42 @@ private struct ListeningLibrary: Sendable {
                 }
             }
         }
-        return Self(samples: examples, catalog: [pro2.id: pro2, pro1.id: pro1, maxUSBC.id: maxUSBC, airPods4.id: airPods4])
+        var catalog: [String: Headphones] = [pro2.id: pro2, pro1.id: pro1, maxUSBC.id: maxUSBC, airPods4.id: airPods4]
+
+        // Optional 14-headphone stress fixture for verifying dense multi-device layouts on iPad & iPhone
+        if ProcessInfo.processInfo.arguments.contains("-ResonanceManyDevices") {
+            let extraSpecs: [(String, String, String, Int, Int)] = [
+                ("AirPods 4 (ANC)", "Apple Inc.", "A3056", 48, 42),
+                ("AirPods (第 3 代)", "Apple Inc.", "A2564", 39, 36),
+                ("AirPods (第 2 代)", "Apple Inc.", "A2032", 31, 30),
+                ("Beats Studio Pro", "Beats", "A2924", 27, 45),
+                ("Beats Fit Pro", "Beats", "A2576", 22, 28),
+                ("Powerbeats Pro 2", "Beats", "A3157", 18, 34),
+                ("WH-1000XM5", "Sony", "YY2954", 15, 40),
+                ("Bose QC Ultra", "Bose", "440108", 12, 32),
+                ("MOMENTUM 4", "Sennheiser", "M4AEBT", 9, 25),
+                ("EarPods (USB-C)", "Apple Inc.", "A3046", 5, 18),
+            ]
+            for (idx, spec) in extraSpecs.enumerated() {
+                guard let hp = HeadphoneCatalog.resolve(
+                    name: spec.0, manufacturer: spec.1, model: spec.2, hardwareVersion: nil, firmwareVersion: nil
+                ) else { continue }
+                catalog[hp.id] = hp
+                for k in 0..<spec.3 {
+                    let dayOffset = 3 + k * 7 + (idx * 3) % 5
+                    if let d = calendar.date(byAdding: .day, value: -dayOffset, to: base),
+                       let s = calendar.date(bySettingHour: (9 + idx + k) % 14 + 8, minute: (idx * 13 + k * 7) % 55, second: 0, of: d) {
+                        let e = min(now, s.addingTimeInterval(Double(spec.4 + (k % 15)) * 60))
+                        if s < e {
+                            examples.append(ListeningSample(start: s, end: e, decibels: Double(64 + (idx + k) % 14),
+                                                            device: hp.id, name: hp.name))
+                        }
+                    }
+                }
+            }
+        }
+
+        return Self(samples: examples, catalog: catalog)
     }
     #endif
 }
