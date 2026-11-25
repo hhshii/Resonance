@@ -226,6 +226,7 @@ struct ListeningView: View {
                         }
                     }
                 }
+                .tabViewStyle(.sidebarAdaptable)
                 .tabBarMinimizeBehavior(.onScrollDown)
             }
         }
@@ -816,8 +817,10 @@ private struct StudioTabChrome<Header: View, Content: View>: View {
     @ViewBuilder let content: () -> Content
 
     @State private var scrollState = StudioHeaderScrollState()
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     var body: some View {
+        let isRegular = horizontalSizeClass == .regular
         ZStack {
             StudioAtmosphereBackdrop(spotlightKind: spotlight)
 
@@ -829,7 +832,9 @@ private struct StudioTabChrome<Header: View, Content: View>: View {
                 }
                 .safeAreaInset(edge: .top, spacing: 0) {
                     header()
-                        .padding(.horizontal, 18)
+                        .padding(.horizontal, isRegular ? 24 : 18)
+                        .frame(maxWidth: isRegular ? 1180 : 640)
+                        .frame(maxWidth: .infinity)
                         .padding(.top, 4)
                         .padding(.bottom, 8)
                         .background {

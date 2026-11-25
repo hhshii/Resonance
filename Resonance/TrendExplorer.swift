@@ -32,6 +32,7 @@ struct ChartsStudioStage: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var scheme
     @Environment(\.calendar) private var calendar
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     private var activeCalendarDate: Date {
         chosenCalendarDate ?? report.days.last(where: { $0.seconds > 0 })?.date ?? report.days.last?.date ?? .now
@@ -39,7 +40,7 @@ struct ChartsStudioStage: View {
 
     var body: some View {
         ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 16) {
+            AdaptiveDashboardColumns(columnSpacing: 18, rowSpacing: 16, leadingWeight: 0.50) {
                 TactileSegmentedBar(
                     title: L10n.tr("tab.rhythm"),
                     options: ChartStudioSection.allCases,
@@ -49,6 +50,9 @@ struct ChartsStudioStage: View {
                     label: \.localizedTitle,
                     optionId: { "charts-section-\($0.rawValue)" }
                 )
+                .frame(maxWidth: horizontalSizeClass == .regular ? 440 : .infinity)
+                .frame(maxWidth: .infinity)
+                .dashboardColumn(.fullWidth)
 
                 switch section {
                 case .trend:
@@ -59,13 +63,21 @@ struct ChartsStudioStage: View {
                         compact: false,
                         accessibilityPrefix: "charts-trend"
                     )
+                    .dashboardColumn(.leading)
+
                     listeningFactsSection
+                        .dashboardColumn(.trailing)
+
                 case .clock:
                     CircadianChronometerSection(
                         signature: signature,
                         duration: duration
                     )
+                    .dashboardColumn(.leading)
+
                     TimingExplorer(report: report, duration: duration)
+                        .dashboardColumn(.trailing)
+
                 case .calendar:
                     if !typeSize.isAccessibilitySize && report.days.count >= 7 {
                         GitHubListeningHeatmap(
@@ -77,15 +89,14 @@ struct ChartsStudioStage: View {
                                 if day.seconds > 0 { onInspectDay(day) }
                             }
                         )
+                        .dashboardColumn(.leading)
                     }
                     monthlyCalendarCard
+                        .dashboardColumn(typeSize.isAccessibilitySize || report.days.count < 7 ? .fullWidth : .trailing)
                 }
             }
-            .padding(.horizontal, 18)
             .padding(.top, 2)
             .padding(.bottom, 34)
-            .frame(maxWidth: 640)
-            .frame(maxWidth: .infinity)
         }
         .scrollEdgeEffectStyle(.soft, for: .all)
         .trackStudioScrollHeader()

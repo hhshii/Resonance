@@ -222,13 +222,86 @@ import XCTest
         screenshot("EN-Dark-03-GearLessThan1")
     }
 
+    /// Verifies adaptive portrait + landscape layouts across iPhone, iPad mini (~Duo inner size), and iPad Pro 13".
+    func testAdaptiveLayoutGallery() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-healthRequestShown", "NO", "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-ResonanceUITestSeed"]
+
+        // Portrait pass
+        XCUIDevice.shared.orientation = .portrait
+        app.launch()
+        XCTAssertTrue(element("overview-total-duration", in: app).waitForExistence(timeout: 15))
+        screenshot("Portrait-01-Overview")
+
+        tapNativeTab("统计", in: app)
+        XCTAssertTrue(element("charts-trend-readout", in: app).waitForExistence(timeout: 6))
+        screenshot("Portrait-02-Stats-Trend")
+
+        app.buttons["charts-section-表盘"].tap()
+        XCTAssertTrue(element("chronometer-active-reading", in: app).waitForExistence(timeout: 5))
+        screenshot("Portrait-03-Stats-Clock")
+
+        app.buttons["charts-section-足迹"].tap()
+        XCTAssertTrue(element("calendar-day-reading", in: app).waitForExistence(timeout: 5))
+        RunLoop.current.run(until: Date().addingTimeInterval(0.9))
+        screenshot("Portrait-04-Stats-Calendar")
+
+        tapNativeTab("耳机", in: app)
+        XCTAssertTrue(app.buttons["device-inspect-0"].waitForExistence(timeout: 6))
+        screenshot("Portrait-05-Gear")
+
+        // Landscape pass (exercises wide regular two-column reflow & adaptive top bar)
+        XCUIDevice.shared.orientation = .landscapeLeft
+        RunLoop.current.run(until: Date().addingTimeInterval(0.9))
+        screenshot("Landscape-05-Gear")
+
+        tapNativeTab("总览", in: app)
+        XCTAssertTrue(element("overview-total-duration", in: app).waitForExistence(timeout: 6))
+        screenshot("Landscape-01-Overview")
+
+        tapNativeTab("统计", in: app)
+        if app.buttons["charts-section-趋势"].waitForExistence(timeout: 4) {
+            app.buttons["charts-section-趋势"].tap()
+        }
+        XCTAssertTrue(element("charts-trend-readout", in: app).waitForExistence(timeout: 6))
+        screenshot("Landscape-02-Stats-Trend")
+
+        app.buttons["charts-section-表盘"].tap()
+        XCTAssertTrue(element("chronometer-active-reading", in: app).waitForExistence(timeout: 5))
+        screenshot("Landscape-03-Stats-Clock")
+
+        app.buttons["charts-section-足迹"].tap()
+        XCTAssertTrue(element("calendar-day-reading", in: app).waitForExistence(timeout: 5))
+        RunLoop.current.run(until: Date().addingTimeInterval(0.9))
+        screenshot("Landscape-04-Stats-Calendar")
+
+        XCUIDevice.shared.orientation = .portrait
+    }
+
     private func tapNativeTab(_ title: String, in app: XCUIApplication) {
         let tabBarBtn = app.tabBars.buttons[title].firstMatch
-        if tabBarBtn.waitForExistence(timeout: 2.5) {
+        if tabBarBtn.waitForExistence(timeout: 2.0) {
             tabBarBtn.tap()
             return
         }
-        // iOS 26+ .tabBarMinimizeBehavior(.onScrollDown) may keep the bar collapsed; expand it first.
+        // iPadOS / iPhone Duo .sidebarAdaptable renders sidebar items inside collectionViews/outlines or plain buttons
+        let sidebarText = app.collectionViews.staticTexts[title].firstMatch
+        if sidebarText.waitForExistence(timeout: 1.5) && sidebarText.isHittable {
+            sidebarText.tap()
+            return
+        }
+        let fallbackBtn = app.buttons[title].firstMatch
+        if fallbackBtn.waitForExistence(timeout: 1.5) && fallbackBtn.isHittable {
+            fallbackBtn.tap()
+            return
+        }
+        let anyStatic = app.staticTexts[title].firstMatch
+        if anyStatic.waitForExistence(timeout: 1.0) && anyStatic.isHittable {
+            anyStatic.tap()
+            return
+        }
+        // iOS 26+ .tabBarMinimizeBehavior(.onScrollDown) may keep the bottom bar collapsed; expand it first.
         for _ in 0..<2 {
             app.swipeDown()
             if tabBarBtn.waitForExistence(timeout: 2.0) {
@@ -236,21 +309,15 @@ import XCTest
                 return
             }
         }
-        let fallback = app.buttons[title].firstMatch
-        if fallback.waitForExistence(timeout: 2.0) {
-            fallback.tap()
-        } else {
-            // Tapping the minimized active tab button expands all tab buttons
-            let minimizedPill = app.tabBars.firstMatch.buttons.firstMatch
-            if minimizedPill.exists {
-                minimizedPill.tap()
-                if tabBarBtn.waitForExistence(timeout: 3.0) {
-                    tabBarBtn.tap()
-                    return
-                }
+        let minimizedPill = app.tabBars.firstMatch.buttons.firstMatch
+        if minimizedPill.exists {
+            minimizedPill.tap()
+            if tabBarBtn.waitForExistence(timeout: 3.0) {
+                tabBarBtn.tap()
+                return
             }
-            tabBarBtn.tap()
         }
+        tabBarBtn.tap()
     }
 
     private func element(_ identifier: String, in app: XCUIApplication) -> XCUIElement {

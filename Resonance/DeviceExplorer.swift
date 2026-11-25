@@ -32,6 +32,7 @@ struct HeadphonesStudioStage: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     private var totalSeconds: Double {
         max(devices.reduce(0) { $0 + $1.seconds }, 1)
@@ -46,7 +47,7 @@ struct HeadphonesStudioStage: View {
 
     var body: some View {
         ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 16) {
+            AdaptiveDashboardColumns(columnSpacing: 18, rowSpacing: 16, leadingWeight: 0.48) {
                 if devices.count >= 2 {
                     TactileSegmentedBar(
                         title: L10n.tr("tab.headphones"),
@@ -57,7 +58,9 @@ struct HeadphonesStudioStage: View {
                         label: \.localizedTitle,
                         optionId: { "hardware-mode-\($0.rawValue)" }
                     )
-                    .padding(.horizontal, 18)
+                    .frame(maxWidth: horizontalSizeClass == .regular ? 380 : .infinity)
+                    .frame(maxWidth: .infinity)
+                    .dashboardColumn(.fullWidth)
                 }
 
                 if devices.isEmpty {
@@ -68,7 +71,7 @@ struct HeadphonesStudioStage: View {
                             Text(L10n.tr("gear.empty_desc"))
                         }
                     }
-                    .padding(.horizontal, 18)
+                    .dashboardColumn(.fullWidth)
                 } else if mode == .compare && devices.count >= 2 {
                     HeadphoneCompareStudio(
                         devices: devices,
@@ -77,15 +80,15 @@ struct HeadphonesStudioStage: View {
                         selectionA: $compareA,
                         selectionB: $compareB
                     )
-                    .padding(.horizontal, 18)
+                    .frame(maxWidth: 760)
+                    .frame(maxWidth: .infinity)
+                    .dashboardColumn(.fullWidth)
                 } else {
                     galleryStage
                 }
             }
             .padding(.top, 2)
             .padding(.bottom, 34)
-            .frame(maxWidth: 640)
-            .frame(maxWidth: .infinity)
         }
         .scrollEdgeEffectStyle(.soft, for: .all)
         .trackStudioScrollHeader()
@@ -115,19 +118,11 @@ struct HeadphonesStudioStage: View {
 
     @ViewBuilder private var galleryStage: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(L10n.fmt("gear.count_hint_fmt", devices.count))
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(Palette.muted)
-                Spacer()
-            }
-            .padding(.horizontal, 20)
-
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(spacing: 0) {
                     ForEach(Array(devices.enumerated()), id: \.element.id) { index, item in
                         keynoteHardwareCard(item, rank: index + 1)
-                            .padding(.horizontal, 18)
+                            .padding(.horizontal, 12)
                             .padding(.top, 14)
                             .padding(.bottom, 28)
                             .containerRelativeFrame(.horizontal)
@@ -143,8 +138,8 @@ struct HeadphonesStudioStage: View {
             }
             .scrollTargetBehavior(.paging)
             .scrollPosition(id: $focusedDeviceID)
-            .scrollClipDisabled()
-            .padding(.top, -8)
+            .padding(.horizontal, -12)
+            .padding(.top, -14)
             .padding(.bottom, -22)
 
             if devices.count > 1 {
@@ -164,6 +159,7 @@ struct HeadphonesStudioStage: View {
                 )
             }
         }
+        .dashboardColumn(.leading)
 
         if devices.count > 1 {
             SculptedBentoCard(padding: 20, cornerRadius: 28, spacing: 14) {
@@ -188,7 +184,7 @@ struct HeadphonesStudioStage: View {
                     }
                 }
             }
-            .padding(.horizontal, 18)
+            .dashboardColumn(.trailing)
         }
 
         if !awards.isEmpty {
@@ -223,7 +219,7 @@ struct HeadphonesStudioStage: View {
                     }
                 }
             }
-            .padding(.horizontal, 18)
+            .dashboardColumn(devices.count > 1 ? .leading : .trailing)
         }
     }
 
@@ -769,7 +765,7 @@ struct HeadphoneDetailOverlay: View {
                     .padding(.horizontal, 18)
                     .padding(.top, 6)
                     .padding(.bottom, 44)
-                    .frame(maxWidth: 640)
+                    .frame(maxWidth: 720)
                     .frame(maxWidth: .infinity)
                 }
                 .scrollEdgeEffectStyle(.soft, for: .all)

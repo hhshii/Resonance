@@ -59,7 +59,7 @@ struct OverviewStage: View {
 
     var body: some View {
         ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 18) {
+            AdaptiveDashboardColumns(columnSpacing: 18, rowSpacing: 18, leadingWeight: 0.48) {
                 AllHeadphonesLiquidHeroCard(
                     style: heroStyle,
                     report: report,
@@ -71,10 +71,10 @@ struct OverviewStage: View {
                     duration: duration,
                     onOpenHourly: onOpenHourly
                 )
-                .padding(.horizontal, 18)
+                .dashboardColumn(.leading)
 
                 tactileMetricBento
-                    .padding(.horizontal, 18)
+                    .dashboardColumn(.trailing)
 
                 OperableHourlyChart(
                     hours: signature.hours,
@@ -82,12 +82,10 @@ struct OverviewStage: View {
                     title: L10n.tr("chart.hourly_wave_title"),
                     onOpenDetail: onOpenHourly
                 )
-                .padding(.horizontal, 18)
+                .dashboardColumn(.trailing)
             }
             .padding(.top, 6)
             .padding(.bottom, 34)
-            .frame(maxWidth: 640)
-            .frame(maxWidth: .infinity)
         }
         .scrollEdgeEffectStyle(.soft, for: .all)
         .trackStudioScrollHeader()
