@@ -192,7 +192,6 @@ struct AllHeadphonesLiquidHeroCard: View {
             }
         }
         .padding(20)
-        .frame(minHeight: 378)
         .modifier(HeroCardChrome(isDark: isDark))
     }
 
@@ -346,7 +345,6 @@ struct AllHeadphonesLiquidHeroCard: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(20)
-        .frame(minHeight: 378)
         .modifier(HeroCardChrome(isDark: isDark))
     }
 
@@ -435,7 +433,6 @@ struct AllHeadphonesLiquidHeroCard: View {
             .glassEffect(.regular, in: .capsule)
         }
         .padding(20)
-        .frame(minHeight: 378)
         .modifier(HeroCardChrome(isDark: isDark))
     }
 

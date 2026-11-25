@@ -171,22 +171,14 @@ struct ListeningView: View {
             } else {
                 TabView(selection: $space) {
                     Tab(L10n.tr("tab.overview"), systemImage: "waveform", value: ResonanceSpace.overview) {
-                        tabCanvas(for: .overview, expectedKey: overviewKey, snapshot: displayedOverviewSnapshot, spotlight: activeHeadphone?.visualKind) { snapshot in
+                        tabCanvas(for: .overview, expectedKey: allKey, snapshot: displayedAllSnapshot, spotlight: nil) { snapshot in
                             OverviewStage(
                                 report: snapshot.report,
-                                allReport: displayedAllSnapshot?.report ?? snapshot.report,
                                 signature: snapshot.signature,
-                                allSignature: displayedAllSnapshot?.signature ?? snapshot.signature,
-                                persona: displayedAllSnapshot?.persona ?? snapshot.persona,
-                                devices: displayedAllSnapshot?.devices ?? snapshot.devices,
-                                allHeadphones: store.headphones,
-                                selectedDeviceID: store.selectedDevice,
+                                persona: snapshot.persona,
+                                devices: snapshot.devices,
                                 periodLabel: period(snapshot.report),
                                 duration: L10n.duration,
-                                onSelectDevice: { id in
-                                    store.selectedDevice = id
-                                },
-                                onInspectDevice: { openDeviceDetail($0) },
                                 onOpenHourly: { modal = .hourly },
                                 onOpenPoster: { modal = .poster },
                                 onJumpSpace: { target in

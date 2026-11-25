@@ -63,14 +63,9 @@ import XCTest
             app.buttons["完成"].firstMatch.tap()
         }
 
-        // 4. Switch headphone via centered indicator -> zero flicker, Share stays mounted
-        let secondDot = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'hero-stage-dot-headphone'")).firstMatch
-        if secondDot.waitForExistence(timeout: 3) {
-            secondDot.tap()
-            XCTAssertTrue(app.buttons["open-poster-studio"].exists)
-            screenshot("04-总览-单耳机切换")
-            app.buttons["hero-stage-dot-all"].tap()
-        }
+        // 4. Overview is dedicated to All Headphones (carousel removed; headphone browsing lives in Gear tab)
+        XCTAssertFalse(app.buttons["hero-stage-dot-all"].exists, "总览页已移除冗余轮播，不再显示圆点指示器")
+        XCTAssertTrue(app.buttons["open-poster-studio"].exists)
 
         // 5. Redesigned 5-Edition Centered Share Deck + 5 Material Swatches + In-Sheet Time Range Picker
         app.buttons["open-poster-studio"].tap()
@@ -114,10 +109,7 @@ import XCTest
         }
         app.buttons["完成"].firstMatch.tap()
 
-        // 6. Stats -> ALWAYS All Headphones (even if Overview was swiped), Trend + Highlights Awards
-        if secondDot.waitForExistence(timeout: 2) {
-            secondDot.tap()
-        }
+        // 6. Stats -> ALWAYS All Headphones, Trend + Highlights Awards
         tapNativeTab("统计", in: app)
         XCTAssertTrue(element("charts-trend-readout", in: app).waitForExistence(timeout: 6))
         XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS '当前仅看'")).firstMatch.exists, "统计页不应再受单耳机筛选影响")
@@ -241,10 +233,10 @@ import XCTest
         if fallback.waitForExistence(timeout: 2.0) {
             fallback.tap()
         } else {
-            // Tapping the minimized tab bar capsule restores all tab buttons
-            let minimizedBar = app.tabBars.firstMatch
-            if minimizedBar.exists {
-                minimizedBar.tap()
+            // Tapping the minimized active tab button expands all tab buttons
+            let minimizedPill = app.tabBars.firstMatch.buttons.firstMatch
+            if minimizedPill.exists {
+                minimizedPill.tap()
                 if tabBarBtn.waitForExistence(timeout: 3.0) {
                     tabBarBtn.tap()
                     return

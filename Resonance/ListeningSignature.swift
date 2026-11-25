@@ -36,17 +36,11 @@ struct ListeningSignature: Sendable {
 
 struct OverviewStage: View {
     let report: ListeningReport
-    let allReport: ListeningReport
     let signature: ListeningSignature
-    let allSignature: ListeningSignature
     let persona: AcousticPersona
     let devices: [DeviceListeningTotal]
-    let allHeadphones: [Headphones]
-    let selectedDeviceID: String
     let periodLabel: String
     let duration: (Double) -> String
-    let onSelectDevice: (String) -> Void
-    let onInspectDevice: (DeviceListeningTotal) -> Void
     let onOpenHourly: () -> Void
     let onOpenPoster: () -> Void
     let onJumpSpace: (ResonanceSpace) -> Void
@@ -56,37 +50,30 @@ struct OverviewStage: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("allHeadphonesHeroStyle") private var heroStyleRaw: String = LiquidHeroStyle.cleanGlassIsland.rawValue
-    @State private var stageScrollID: String?
 
     private var heroStyle: LiquidHeroStyle {
         LiquidHeroStyle(rawValue: heroStyleRaw) ?? .cleanGlassIsland
-    }
-
-    private var stageOrder: [String] {
-        ["all"] + devices.map(\.id)
-    }
-
-    private var selectedDeviceTotal: DeviceListeningTotal? {
-        devices.first { $0.id == selectedDeviceID }
     }
 
     private var totalDevicesSeconds: Double {
         max(devices.reduce(0) { $0 + $1.seconds }, 1)
     }
 
-    private func stageAccent(for rank: Int) -> Color {
-        switch rank {
-        case 0: Palette.accent
-        case 1: Palette.amber
-        case 2: Palette.teal
-        default: Palette.accentBright
-        }
-    }
-
     var body: some View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 18) {
-                livingHardwareHeroStage
+                AllHeadphonesLiquidHeroCard(
+                    style: heroStyle,
+                    report: report,
+                    signature: signature,
+                    persona: persona,
+                    devices: devices,
+                    totalDevicesSeconds: totalDevicesSeconds,
+                    isActiveSlide: true,
+                    duration: duration,
+                    onOpenHourly: onOpenHourly
+                )
+                .padding(.horizontal, 18)
 
                 tactileMetricBento
                     .padding(.horizontal, 18)
@@ -94,7 +81,7 @@ struct OverviewStage: View {
                 OperableTrendChart(
                     report: report,
                     duration: duration,
-                    title: selectedDeviceTotal.map { L10n.fmt("chart.device_trend_fmt", $0.headphone.name) } ?? L10n.tr("chart.trend_title"),
+                    title: L10n.tr("chart.trend_title"),
                     compact: true,
                     accessibilityPrefix: "overview-trend"
                 )
@@ -108,7 +95,7 @@ struct OverviewStage: View {
                 )
                 .padding(.horizontal, 18)
             }
-            .padding(.top, 2)
+            .padding(.top, 6)
             .padding(.bottom, 34)
             .frame(maxWidth: 640)
             .frame(maxWidth: .infinity)
@@ -116,304 +103,6 @@ struct OverviewStage: View {
         .scrollEdgeEffectStyle(.soft, for: .all)
         .trackStudioScrollHeader()
         .refreshable { await onRefresh() }
-        .onAppear {
-            stageScrollID = stageOrder.contains(selectedDeviceID) ? selectedDeviceID : "all"
-        }
-        .onChange(of: selectedDeviceID) { _, newVal in
-            if stageScrollID != newVal {
-                withAnimation(reduceMotion ? nil : Motion.fluid) {
-                    stageScrollID = stageOrder.contains(newVal) ? newVal : "all"
-                }
-            }
-        }
-        .onChange(of: stageScrollID) { _, newID in
-            guard let newID, newID != selectedDeviceID else { return }
-            TactileEngine.shared.faderDetent(accent: true)
-            onSelectDevice(newID)
-        }
-        .onChange(of: stageOrder) { _, order in
-            if let cur = stageScrollID, !order.contains(cur) {
-                stageScrollID = "all"
-            }
-        }
-    }
-
-    // MARK: - Unified Sculpted Hardware Studio Hero Stage (Non-Clipping HStack Pager)
-
-    private var livingHardwareHeroStage: some View {
-        VStack(spacing: 12) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(alignment: .top, spacing: 0) {
-                    ForEach(stageOrder, id: \.self) { id in
-                        unifiedHeroCard(for: id)
-                            .padding(.horizontal, 18)
-                            .padding(.top, 14)
-                            .padding(.bottom, 28)
-                            .containerRelativeFrame(.horizontal)
-                            .scrollTransition(.interactive, axis: .horizontal) { content, phase in
-                                content
-                                    .scaleEffect(phase.isIdentity ? 1.0 : 0.95)
-                                    .opacity(phase.isIdentity ? 1.0 : 0.72)
-                            }
-                            .id(id)
-                    }
-                }
-                .scrollTargetLayout()
-            }
-            .scrollTargetBehavior(.paging)
-            .scrollPosition(id: $stageScrollID)
-            .scrollClipDisabled()
-            .padding(.top, -8)
-            .padding(.bottom, -22)
-
-            if stageOrder.count > 1 {
-                AcousticPageIndicator(
-                    ids: stageOrder,
-                    activeID: stageScrollID ?? selectedDeviceID,
-                    identifierPrefix: "hero-stage-dot",
-                    labelForID: stageTitle(for:),
-                    onSelect: { id in
-                        TactileEngine.shared.faderDetent()
-                        withAnimation(reduceMotion ? nil : Motion.fluid) {
-                            stageScrollID = id
-                        }
-                    }
-                )
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func unifiedHeroCard(for id: String) -> some View {
-        let isActiveSlide = (stageScrollID ?? selectedDeviceID) == id
-        if id == "all" {
-            allHeadphonesHeroCard(isActiveSlide: isActiveSlide)
-        } else if let idx = devices.firstIndex(where: { $0.id == id }) {
-            singleHeadphoneHeroCard(devices[idx], rank: idx, isActiveSlide: isActiveSlide)
-        }
-    }
-
-    private func allHeadphonesHeroCard(isActiveSlide: Bool) -> some View {
-        AllHeadphonesLiquidHeroCard(
-            style: heroStyle,
-            report: allReport,
-            signature: allSignature,
-            persona: persona,
-            devices: devices,
-            totalDevicesSeconds: totalDevicesSeconds,
-            isActiveSlide: isActiveSlide,
-            duration: duration,
-            onOpenHourly: onOpenHourly
-        )
-    }
-
-    private func singleHeadphoneHeroCard(_ item: DeviceListeningTotal, rank: Int, isActiveSlide: Bool) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 30, style: .continuous)
-        let spotlight = Palette.stageSpotlight(for: item.headphone.visualKind, scheme: scheme)
-        let accent = stageAccent(for: rank)
-        let share = item.seconds / totalDevicesSeconds
-
-        return ZStack(alignment: .top) {
-            RadialGradient(
-                colors: spotlight,
-                center: UnitPoint(x: 0.5, y: 0.22),
-                startRadius: 10,
-                endRadius: 230
-            )
-            .clipShape(shape)
-
-            VStack(alignment: .leading, spacing: 14) {
-                // Header: Device Name + Model Tag + Detail Dossier Button
-                HStack(alignment: .center, spacing: 8) {
-                    HStack(spacing: 6) {
-                        Text(item.headphone.name)
-                            .font(.subheadline.weight(.bold))
-                            .foregroundStyle(.primary)
-                            .lineLimit(1)
-                        if let sub = item.headphone.displaySubtitle {
-                            Text(sub)
-                                .font(.caption2.weight(.semibold))
-                                .monospacedDigit()
-                                .foregroundStyle(accent)
-                                .padding(.horizontal, 7.5).padding(.vertical, 2.5)
-                                .background(accent.opacity(0.12), in: Capsule())
-                                .lineLimit(1)
-                        }
-                    }
-
-                    Spacer(minLength: 4)
-
-                    Button {
-                        TactileEngine.shared.shockwavePulse()
-                        onInspectDevice(item)
-                    } label: {
-                        HStack(spacing: 3) {
-                            Text(L10n.tr("hero.profile_link"))
-                            Image(systemName: "arrow.up.right")
-                                .font(.system(size: 10, weight: .bold))
-                        }
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(accent)
-                        .padding(.horizontal, 10).padding(.vertical, 5)
-                        .background(accent.opacity(scheme == .dark ? 0.16 : 0.10), in: Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier(isActiveSlide ? "hero-open-device-detail" : "hero-open-device-detail-\(item.id)")
-                }
-
-                // Studio Hardware Spotlight Visual
-                ZStack {
-                    AmbientAcousticHalo(hours: item.hours, tint: accent)
-                        .frame(width: 196, height: 196)
-
-                    HardwareProductView(
-                        kind: item.headphone.visualKind,
-                        size: 170
-                    )
-                }
-                .frame(maxWidth: .infinity)
-                .frame(height: 184)
-                .contentShape(Rectangle())
-                .onTapGesture {
-                    TactileEngine.shared.shockwavePulse()
-                    onInspectDevice(item)
-                }
-
-                // Hero Duration + Share Badge
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        heroDurationView(item.seconds)
-                            .accessibilityElement(children: .ignore)
-                            .accessibilityLabel(L10n.fmt("hero.a11y_total_fmt", duration(item.seconds)))
-                            .accessibilityIdentifier(isActiveSlide ? "overview-total-duration" : "overview-total-duration-\(item.id)")
-
-                        Spacer(minLength: 4)
-
-                        if devices.count > 1 {
-                            HStack(spacing: 4.5) {
-                                Circle().fill(accent).frame(width: 6, height: 6)
-                                Text(L10n.fmt("hero.share_fmt", L10n.sharePercent(share)))
-                                    .font(.caption.weight(.bold))
-                                    .monospacedDigit()
-                                    .foregroundStyle(.primary)
-                            }
-                            .padding(.horizontal, 9.5).padding(.vertical, 4.5)
-                            .background(Palette.innerWell, in: Capsule())
-                            .fixedSize()
-                        }
-                    }
-
-                    AcousticProgressBar(fraction: share, color: accent, height: 5)
-
-                    HStack(spacing: 0) {
-                        heroSpecMetric(L10n.tr("gear.active_days"), value: L10n.days(item.activeDays))
-                        Rectangle().fill(Palette.hairline).frame(width: 0.5, height: 24).padding(.horizontal, 10)
-                        heroSpecMetric(L10n.tr("bento.daily_avg"), value: duration(item.activeDayAverage))
-                        Rectangle().fill(Palette.hairline).frame(width: 0.5, height: 24).padding(.horizontal, 10)
-                        heroSpecMetric(L10n.tr("gear.peak_hour"), value: item.peakHour.map { String(format: "%02d:00", $0) } ?? "—")
-                    }
-                    .padding(.top, 2)
-                }
-            }
-            .padding(20)
-            .frame(minHeight: 378, alignment: .top)
-        }
-        .background {
-            shape
-                .fill(Palette.surface)
-                .shadow(
-                    color: Color.black.opacity(scheme == .dark ? 0.28 : 0.055),
-                    radius: 20,
-                    x: 0,
-                    y: 8
-                )
-                .shadow(
-                    color: Color.black.opacity(scheme == .dark ? 0.16 : 0.028),
-                    radius: 4,
-                    x: 0,
-                    y: 1
-                )
-        }
-        .overlay {
-            shape.strokeBorder(
-                LinearGradient(
-                    colors: scheme == .dark
-                        ? [Color.white.opacity(0.18), Color.white.opacity(0.05)]
-                        : [Color.white.opacity(0.96), Color.black.opacity(0.06)],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                ),
-                lineWidth: 0.8
-            )
-        }
-    }
-
-    private func heroSpecMetric(_ label: String, value: String) -> some View {
-        VStack(alignment: .leading, spacing: 1.5) {
-            Text(label)
-                .font(.caption2)
-                .foregroundStyle(Palette.muted)
-            Text(value)
-                .font(.caption.weight(.bold))
-                .monospacedDigit()
-                .foregroundStyle(.primary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private func stageTitle(for id: String) -> String {
-        if id == "all" { return L10n.tr("common.all_headphones") }
-        return devices.first(where: { $0.id == id })?.headphone.disambiguatedName(among: allHeadphones) ?? L10n.tr("common.headphone")
-    }
-
-    @ViewBuilder
-    private func heroDurationView(_ seconds: Double, forceLightInk: Bool = false) -> some View {
-        let totalMinutes = Int(seconds / 60)
-        let primaryInk: Color = forceLightInk ? .white : .primary
-        let secondaryInk: Color = forceLightInk ? Color.white.opacity(0.62) : Palette.muted
-        if seconds >= 3600 && !typeSize.isAccessibilitySize {
-            let h = totalMinutes / 60
-            let m = totalMinutes % 60
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(h.formatted())
-                    .font(.system(size: 46, weight: .bold, design: .rounded))
-                    .tracking(-1.4)
-                    .monospacedDigit()
-                    .foregroundStyle(primaryInk)
-                    .contentTransition(.numericText())
-                    .animation(reduceMotion ? nil : Motion.snappy, value: h)
-                Text(L10n.tr("unit.hour"))
-                    .font(.system(size: 18, weight: .semibold, design: .rounded))
-                    .foregroundStyle(secondaryInk)
-                if m > 0 {
-                    Text(String(format: "%02d", m))
-                        .font(.system(size: 32, weight: .bold, design: .rounded))
-                        .tracking(-0.8)
-                        .monospacedDigit()
-                        .foregroundStyle(primaryInk)
-                        .contentTransition(.numericText())
-                        .animation(reduceMotion ? nil : Motion.snappy, value: m)
-                        .padding(.leading, 3)
-                    Text(L10n.tr("unit.minute_short"))
-                        .font(.system(size: 18, weight: .semibold, design: .rounded))
-                        .foregroundStyle(secondaryInk)
-                }
-            }
-            .lineLimit(1)
-            .minimumScaleFactor(0.72)
-        } else {
-            Text(duration(seconds))
-                .font(.system(size: 36, weight: .bold, design: .rounded))
-                .tracking(-0.9)
-                .monospacedDigit()
-                .foregroundStyle(primaryInk)
-                .contentTransition(.numericText())
-                .animation(reduceMotion ? nil : Motion.snappy, value: seconds)
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
-        }
     }
 
     // MARK: - Asymmetric Tactile Spatial Bento Grid
