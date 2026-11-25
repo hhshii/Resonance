@@ -1,6 +1,6 @@
 import SwiftUI
 
-private enum ChartStudioSection: String, CaseIterable, Identifiable {
+enum ChartStudioSection: String, CaseIterable, Identifiable {
     case trend = "趋势"
     case clock = "表盘"
     case calendar = "足迹"
@@ -18,19 +18,16 @@ private enum ChartStudioSection: String, CaseIterable, Identifiable {
 // MARK: - SPACE 2: Tactile Time Observatory (Trend, 360° Chronometer + Weekly Matrix, GitHub Contribution Heatmap & Calendar)
 
 struct ChartsStudioStage: View {
+    @Binding var section: ChartStudioSection
+    @Binding var chosenCalendarDate: Date?
     let report: ListeningReport
     let signature: ListeningSignature
     let highlights: ListeningHighlights
-    let devices: [DeviceListeningTotal]
-    let allHeadphones: [Headphones]
     let duration: (Double) -> String
-    let onInspectDevice: (DeviceListeningTotal) -> Void
+    let onInspectDay: (ListeningDay) -> Void
+    let onOpenMonthJump: (Date) -> Void
     let onRefresh: () async -> Void
 
-    @State private var section: ChartStudioSection = .trend
-    @State private var chosenCalendarDate: Date?
-    @State private var inspectedDay: ListeningDay?
-    @State private var showMonthJumpSheet = false
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var scheme
@@ -47,6 +44,7 @@ struct ChartsStudioStage: View {
                     title: L10n.tr("tab.rhythm"),
                     options: ChartStudioSection.allCases,
                     selection: $section,
+                    usesGlass: false,
                     accessibilityId: "charts-section-picker",
                     label: \.localizedTitle,
                     optionId: { "charts-section-\($0.rawValue)" }
@@ -61,8 +59,7 @@ struct ChartsStudioStage: View {
                         compact: false,
                         accessibilityPrefix: "charts-trend"
                     )
-                    timeMilestonesBento
-                    listeningHighlightsSection
+                    listeningFactsSection
                 case .clock:
                     CircadianChronometerSection(
                         signature: signature,
@@ -77,7 +74,7 @@ struct ChartsStudioStage: View {
                             duration: duration,
                             onOpenDay: { day in
                                 chosenCalendarDate = day.date
-                                if day.seconds > 0 { inspectedDay = day }
+                                if day.seconds > 0 { onInspectDay(day) }
                             }
                         )
                     }
@@ -93,238 +90,86 @@ struct ChartsStudioStage: View {
         .scrollEdgeEffectStyle(.soft, for: .all)
         .trackStudioScrollHeader()
         .refreshable { await onRefresh() }
-        .sheet(item: $inspectedDay) { day in
-            TimelineDaySheet(day: day, averageDaySeconds: report.insights.activeDayAverage, duration: duration)
-        }
-        .sheet(isPresented: $showMonthJumpSheet) {
-            let months = report.periods(.month)
-            let activeIdx = max(0, insertionIndex(in: months, after: activeCalendarDate, key: \.date) - 1)
-            let activeMonth = months.indices.contains(activeIdx) ? months[activeIdx].date : activeCalendarDate
-            MonthJumpSheet(
-                months: months,
-                selectedMonth: activeMonth,
-                calendar: calendar,
-                duration: duration
-            ) { picked in
-                chooseMonth(picked)
-            }
-        }
     }
 
-    // 2×2 Sculpted Time Records Bento
-    private var timeMilestonesBento: some View {
-        let cols = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
-        return LazyVGrid(columns: cols, spacing: 12) {
-            if let peak = report.insights.peak {
-                Button {
-                    TactileEngine.shared.faderDetent(accent: true)
-                    inspectedDay = peak
-                } label: {
-                    milestoneCard(
-                        icon: "crown.fill",
-                        color: Palette.accent,
-                        title: L10n.tr("rhythm.peak_day"),
-                        value: duration(peak.seconds),
-                        sub: peak.date.formatted(.dateTime.year().month().day()),
-                        tappable: true
-                    )
-                }
-                .buttonStyle(TactileCardPressStyle(reduceMotion: reduceMotion, scale: 0.96))
-                .accessibilityIdentifier("charts-peak-day")
-            }
-
-            milestoneCard(
-                icon: "flame.fill",
-                color: Palette.amber,
-                title: L10n.tr("rhythm.longest_streak_title"),
-                value: L10n.days(report.insights.longestStreak),
-                sub: L10n.fmt("rhythm.active_rate_fmt",
-                              L10n.sharePercent(report.insights.activeDayRatio, maxFractionDigits: 0)),
-                tappable: false
-            )
-
-            milestoneCard(
-                icon: "timer",
-                color: Palette.teal,
-                title: L10n.tr("rhythm.longest_session"),
-                value: duration(report.longest),
-                sub: L10n.fmt("rhythm.avg_session_fmt", duration(report.averageSessionSeconds)),
-                tappable: false
-            )
-
-            milestoneCard(
-                icon: "waveform.path",
-                color: Palette.accentBright,
-                title: L10n.tr("rhythm.total_sessions"),
-                value: L10n.sessions(report.sessions),
-                sub: L10n.fmt("rhythm.covering_days_fmt", report.insights.activeDays),
-                tappable: false
-            )
-        }
-    }
-
-    private func milestoneCard(icon: String, color: Color, title: String, value: String, sub: String, tappable: Bool) -> some View {
-        SculptedBentoCard(padding: 16, cornerRadius: 24, spacing: 7) {
-            HStack(spacing: 6) {
-                Image(systemName: icon)
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(color)
-                Text(title)
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(Palette.muted)
-                    .lineLimit(1)
-                Spacer(minLength: 2)
-                if tappable {
-                    Image(systemName: "arrow.up.right")
-                        .font(.system(size: 9.5, weight: .bold))
-                        .foregroundStyle(Palette.accent)
-                }
-            }
-            Text(value)
-                .font(.system(size: 21, weight: .bold, design: .rounded))
-                .tracking(-0.4)
-                .monospacedDigit()
-                .foregroundStyle(.primary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
-            Text(sub)
-                .font(.caption2)
-                .monospacedDigit()
-                .foregroundStyle(Palette.subtleInk)
-                .lineLimit(1)
-        }
-    }
-
-    // MARK: - Listening Awards & Fun Data Facts (All-Headphones Editorial Highlights)
+    // MARK: - Listening Superlatives & Records ("聆听趣闻", Peak Single Day Tappable)
 
     @ViewBuilder
-    private var listeningHighlightsSection: some View {
-        if !highlights.awards.isEmpty || !highlights.facts.isEmpty {
-            VStack(alignment: .leading, spacing: 14) {
-                if !highlights.awards.isEmpty {
-                    VStack(alignment: .leading, spacing: 10) {
-                        HStack(alignment: .firstTextBaseline) {
-                            Text(L10n.tr("highlights.awards_title"))
-                                .font(.headline.weight(.semibold))
-                                .tracking(-0.2)
-                                .accessibilityAddTraits(.isHeader)
-                                .accessibilityIdentifier("highlights-awards-title")
-                            Spacer()
-                            Text(L10n.fmt("gear.count_hint_fmt", devices.count))
-                                .font(.caption)
-                                .foregroundStyle(Palette.muted)
-                        }
-                        .padding(.horizontal, 2)
+    private var listeningFactsSection: some View {
+        if !highlights.facts.isEmpty {
+            SculptedBentoCard(padding: 18, cornerRadius: 26, spacing: 0) {
+                Text(L10n.tr("highlights.facts_title"))
+                    .font(.headline.weight(.semibold))
+                    .tracking(-0.2)
+                    .padding(.bottom, 10)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("highlights-facts-title")
 
-                        let cols = typeSize.isAccessibilitySize
-                            ? [GridItem(.flexible())]
-                            : [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
-
-                        LazyVGrid(columns: cols, spacing: 12) {
-                            ForEach(highlights.awards) { award in
-                                Button {
-                                    TactileEngine.shared.faderDetent(accent: true)
-                                    onInspectDevice(award.device)
-                                } label: {
-                                    awardCard(award)
-                                }
-                                .buttonStyle(TactileCardPressStyle(reduceMotion: reduceMotion, scale: 0.96))
-                                .accessibilityIdentifier("highlight-award-\(award.id)")
+                ForEach(Array(highlights.facts.enumerated()), id: \.element.id) { idx, fact in
+                    let peakTarget = (fact.id == "peakSingleDay") ? report.insights.peak : nil
+                    Group {
+                        if let peak = peakTarget {
+                            Button {
+                                TactileEngine.shared.faderDetent(accent: true)
+                                onInspectDay(peak)
+                            } label: {
+                                factRow(fact, tappable: true)
                             }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("charts-peak-day")
+                        } else {
+                            factRow(fact, tappable: false)
                         }
                     }
-                }
 
-                if !highlights.facts.isEmpty {
-                    SculptedBentoCard(padding: 18, cornerRadius: 26, spacing: 0) {
-                        Text(L10n.tr("highlights.facts_title"))
-                            .font(.headline.weight(.semibold))
-                            .tracking(-0.2)
-                            .padding(.bottom, 10)
-                            .accessibilityAddTraits(.isHeader)
-
-                        ForEach(Array(highlights.facts.enumerated()), id: \.element.id) { idx, fact in
-                            HStack(alignment: .center, spacing: 12) {
-                                Image(systemName: fact.icon)
-                                    .font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(fact.accent.color)
-                                    .frame(width: 34, height: 34)
-                                    .background(fact.accent.color.opacity(0.13), in: Circle())
-                                    .accessibilityHidden(true)
-
-                                VStack(alignment: .leading, spacing: 2.5) {
-                                    Text(fact.title)
-                                        .font(.caption.weight(.medium))
-                                        .foregroundStyle(Palette.muted)
-                                    Text(fact.detail)
-                                        .font(.caption2)
-                                        .monospacedDigit()
-                                        .foregroundStyle(Palette.subtleInk)
-                                        .lineLimit(2)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                }
-                                .layoutPriority(0)
-
-                                Spacer(minLength: 8)
-
-                                Text(fact.value)
-                                    .font(.subheadline.weight(.bold))
-                                    .monospacedDigit()
-                                    .foregroundStyle(.primary)
-                                    .lineLimit(1)
-                                    .fixedSize(horizontal: true, vertical: false)
-                            }
-                            .padding(.vertical, 10)
-
-                            if idx + 1 < highlights.facts.count {
-                                EditorialRule()
-                            }
-                        }
+                    if idx + 1 < highlights.facts.count {
+                        EditorialRule()
                     }
                 }
             }
         }
     }
 
-    private func awardCard(_ award: HeadphoneAward) -> some View {
-        SculptedBentoCard(padding: 15, cornerRadius: 24, spacing: 10) {
-            HStack(spacing: 5) {
-                Image(systemName: award.icon)
-                    .font(.caption2.weight(.bold))
-                    .foregroundStyle(award.accent.color)
-                Text(award.badgeTitle)
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(award.accent.color)
-                    .lineLimit(1)
-                Spacer(minLength: 2)
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 9, weight: .bold))
-                    .foregroundStyle(Palette.subtleInk)
-            }
+    private func factRow(_ fact: ListeningFunFact, tappable: Bool) -> some View {
+        HStack(alignment: .center, spacing: 12) {
+            Image(systemName: fact.icon)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(fact.accent.color)
+                .frame(width: 34, height: 34)
+                .background(fact.accent.color.opacity(0.13), in: Circle())
+                .accessibilityHidden(true)
 
-            HStack(alignment: .center, spacing: 10) {
-                HardwareProductView(kind: award.device.headphone.visualKind, size: 46)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(award.deviceName)
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                    Text(award.metric)
-                        .font(.system(size: 16, weight: .bold, design: .rounded))
-                        .monospacedDigit()
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.75)
-                    Text(award.detail)
-                        .font(.caption2)
-                        .monospacedDigit()
-                        .foregroundStyle(Palette.muted)
-                        .lineLimit(1)
+            VStack(alignment: .leading, spacing: 2.5) {
+                Text(fact.title)
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(Palette.muted)
+                Text(fact.detail)
+                    .font(.caption2)
+                    .monospacedDigit()
+                    .foregroundStyle(Palette.subtleInk)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .layoutPriority(0)
+
+            Spacer(minLength: 8)
+
+            HStack(spacing: 5) {
+                Text(fact.value)
+                    .font(.subheadline.weight(.bold))
+                    .monospacedDigit()
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+                if tappable {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(Palette.subtleInk)
                 }
-                Spacer(minLength: 0)
             }
         }
+        .padding(.vertical, 10)
+        .contentShape(Rectangle())
     }
 
     // MARK: - Redesigned Monthly Calendar Card (1-Tap Month Ribbon + Year×Month Grid Picker + Airy Day Circles)
@@ -347,7 +192,7 @@ struct ChartsStudioStage: View {
             HStack(alignment: .center, spacing: 10) {
                 Button {
                     TactileEngine.shared.faderDetent()
-                    showMonthJumpSheet = true
+                    onOpenMonthJump(month)
                 } label: {
                     HStack(spacing: 6) {
                         Text(month.formatted(Date.FormatStyle().year().month().locale(L10n.activeLocale)))
@@ -437,7 +282,7 @@ struct ChartsStudioStage: View {
                 Button {
                     guard selected.seconds > 0 else { return }
                     TactileEngine.shared.faderDetent(accent: true)
-                    inspectedDay = selected
+                    onInspectDay(selected)
                 } label: {
                     HStack(alignment: .center) {
                         VStack(alignment: .leading, spacing: 2) {
@@ -493,7 +338,7 @@ struct ChartsStudioStage: View {
                     onOpenDetail: { day in
                         guard day.seconds > 0 else { return }
                         TactileEngine.shared.lockConfirm()
-                        inspectedDay = day
+                        onInspectDay(day)
                     }
                 )
             }
@@ -939,7 +784,7 @@ private struct LuminousCalendarGrid: View {
     }
 }
 
-private struct TimelineDaySheet: View {
+struct TimelineDaySheet: View {
     let day: ListeningDay
     let averageDaySeconds: Double
     let duration: (Double) -> String
@@ -1001,13 +846,12 @@ private struct TimelineDaySheet: View {
         }
         .presentationDetents([.medium])
         .presentationDragIndicator(.visible)
-        .presentationCornerRadius(32)
     }
 }
 
 // MARK: - Compact Year × 12-Month Grid Jump Picker Sheet
 
-private struct MonthJumpSheet: View {
+struct MonthJumpSheet: View {
     let months: [ListeningPeriod]
     let selectedMonth: Date
     let calendar: Calendar
@@ -1054,105 +898,105 @@ private struct MonthJumpSheet: View {
         let yearIdx = years.firstIndex(of: activeYear) ?? max(0, years.count - 1)
         let currentYear = years.indices.contains(yearIdx) ? years[yearIdx] : activeYear
 
-        NavigationStack {
-            VStack(spacing: 18) {
-                HStack {
-                    Button {
-                        guard yearIdx > 0 else { return }
-                        TactileEngine.shared.faderDetent()
-                        activeYear = years[yearIdx - 1]
-                    } label: {
-                        Image(systemName: "chevron.left")
-                            .font(.subheadline.weight(.bold))
-                            .frame(width: 36, height: 36)
-                            .background(Palette.innerWell, in: Circle())
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(yearIdx > 0 ? Color.primary : Palette.subtleInk.opacity(0.32))
-                    .disabled(yearIdx <= 0)
+        VStack(spacing: 16) {
+            HStack {
+                Text(L10n.tr("calendar.jump_month_title"))
+                    .font(.headline.weight(.bold))
+                Spacer()
+                Button(L10n.tr("common.done")) { dismiss() }
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Palette.accent)
+            }
+            .padding(.top, 8)
 
-                    Spacer()
-
-                    Text(String(currentYear))
-                        .font(.title2.weight(.bold))
-                        .monospacedDigit()
-
-                    Spacer()
-
-                    Button {
-                        guard yearIdx + 1 < years.count else { return }
-                        TactileEngine.shared.faderDetent()
-                        activeYear = years[yearIdx + 1]
-                    } label: {
-                        Image(systemName: "chevron.right")
-                            .font(.subheadline.weight(.bold))
-                            .frame(width: 36, height: 36)
-                            .background(Palette.innerWell, in: Circle())
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(yearIdx + 1 < years.count ? Color.primary : Palette.subtleInk.opacity(0.32))
-                    .disabled(yearIdx + 1 >= years.count)
+            HStack {
+                Button {
+                    guard yearIdx > 0 else { return }
+                    TactileEngine.shared.faderDetent()
+                    activeYear = years[yearIdx - 1]
+                } label: {
+                    Image(systemName: "chevron.left")
+                        .font(.subheadline.weight(.bold))
+                        .frame(width: 36, height: 36)
+                        .background(Palette.innerWell, in: Circle())
                 }
-                .padding(.horizontal, 6)
+                .buttonStyle(.plain)
+                .foregroundStyle(yearIdx > 0 ? Color.primary : Palette.subtleInk.opacity(0.32))
+                .disabled(yearIdx <= 0)
 
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 10) {
-                    ForEach(1...12, id: \.self) { m in
-                        let entry = periodFor(year: currentYear, month: m)
-                        let isSelected = entry.map { calendar.isDate($0.date, equalTo: selectedMonth, toGranularity: .month) } ?? false
-                        let sec = entry?.seconds ?? 0
-                        let ratio = sec / maxSeconds
+                Spacer()
 
-                        Button {
-                            guard let target = entry?.date else { return }
-                            TactileEngine.shared.lockConfirm()
-                            onSelect(target)
-                            dismiss()
-                        } label: {
-                            VStack(spacing: 4) {
-                                Text(L10n.monthNumber(m, year: currentYear, calendar: calendar))
-                                    .font(.subheadline.weight(isSelected ? .bold : .semibold))
-                                    .foregroundStyle(
-                                        isSelected ? .white : (entry != nil ? Color.primary : Palette.subtleInk.opacity(0.4))
-                                    )
-                                Text(sec > 0 ? duration(sec) : "—")
-                                    .font(.caption2.weight(.medium))
-                                    .monospacedDigit()
-                                    .foregroundStyle(
-                                        isSelected ? Color.white.opacity(0.88) : (sec > 0 ? Palette.muted : Palette.subtleInk.opacity(0.35))
-                                    )
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.75)
-                            }
-                            .frame(maxWidth: .infinity, minHeight: 58)
-                            .padding(.horizontal, 6)
-                            .background(
-                                isSelected
-                                    ? Palette.accent
-                                    : (sec > 0
-                                        ? Palette.accent.opacity(scheme == .dark ? (0.12 + 0.28 * ratio) : (0.07 + 0.22 * ratio))
-                                        : Palette.innerWell.opacity(0.55)),
-                                in: RoundedRectangle(cornerRadius: 16)
-                            )
+                Text(String(currentYear))
+                    .font(.title2.weight(.bold))
+                    .monospacedDigit()
+
+                Spacer()
+
+                Button {
+                    guard yearIdx + 1 < years.count else { return }
+                    TactileEngine.shared.faderDetent()
+                    activeYear = years[yearIdx + 1]
+                } label: {
+                    Image(systemName: "chevron.right")
+                        .font(.subheadline.weight(.bold))
+                        .frame(width: 36, height: 36)
+                        .background(Palette.innerWell, in: Circle())
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(yearIdx + 1 < years.count ? Color.primary : Palette.subtleInk.opacity(0.32))
+                .disabled(yearIdx + 1 >= years.count)
+            }
+            .padding(.horizontal, 6)
+
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 10) {
+                ForEach(1...12, id: \.self) { m in
+                    let entry = periodFor(year: currentYear, month: m)
+                    let isSelected = entry.map { calendar.isDate($0.date, equalTo: selectedMonth, toGranularity: .month) } ?? false
+                    let sec = entry?.seconds ?? 0
+                    let ratio = sec / maxSeconds
+
+                    Button {
+                        guard let target = entry?.date else { return }
+                        TactileEngine.shared.lockConfirm()
+                        onSelect(target)
+                        dismiss()
+                    } label: {
+                        VStack(spacing: 4) {
+                            Text(L10n.monthNumber(m, year: currentYear, calendar: calendar))
+                                .font(.subheadline.weight(isSelected ? .bold : .semibold))
+                                .foregroundStyle(
+                                    isSelected ? .white : (entry != nil ? Color.primary : Palette.subtleInk.opacity(0.4))
+                                )
+                            Text(sec > 0 ? duration(sec) : "—")
+                                .font(.caption2.weight(.medium))
+                                .monospacedDigit()
+                                .foregroundStyle(
+                                    isSelected ? Color.white.opacity(0.88) : (sec > 0 ? Palette.muted : Palette.subtleInk.opacity(0.35))
+                                )
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.75)
                         }
-                        .buttonStyle(.plain)
-                        .disabled(entry == nil)
+                        .frame(maxWidth: .infinity, minHeight: 58)
+                        .padding(.horizontal, 6)
+                        .background(
+                            isSelected
+                                ? Palette.accent
+                                : (sec > 0
+                                    ? Palette.accent.opacity(scheme == .dark ? (0.12 + 0.28 * ratio) : (0.07 + 0.22 * ratio))
+                                    : Palette.innerWell.opacity(0.55)),
+                            in: RoundedRectangle(cornerRadius: 16)
+                        )
                     }
-                }
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, 20)
-            .padding(.top, 12)
-            .background(Palette.canvas)
-            .navigationTitle(L10n.tr("calendar.jump_month_title"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(L10n.tr("common.done")) { dismiss() }
+                    .buttonStyle(.plain)
+                    .disabled(entry == nil)
                 }
             }
+            Spacer(minLength: 0)
         }
+        .padding(.horizontal, 20)
+        .padding(.top, 12)
+        .background(Palette.canvas)
         .presentationDetents([.medium])
         .presentationDragIndicator(.visible)
-        .presentationCornerRadius(32)
     }
 }

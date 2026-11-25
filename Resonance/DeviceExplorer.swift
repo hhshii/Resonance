@@ -18,6 +18,7 @@ private enum HardwareStageMode: String, CaseIterable, Identifiable {
 
 struct HeadphonesStudioStage: View {
     let devices: [DeviceListeningTotal]
+    let awards: [HeadphoneAward]
     let allHeadphones: [Headphones]
     let duration: (Double) -> String
     let onInspectDevice: (DeviceListeningTotal) -> Void
@@ -25,7 +26,6 @@ struct HeadphonesStudioStage: View {
 
     @State private var mode: HardwareStageMode = .gallery
     @State private var focusedDeviceID: String?
-    @State private var inspectedShareID: String?
     @State private var compareA: String = ""
     @State private var compareB: String = ""
     @Environment(\.calendar) private var calendar
@@ -52,6 +52,7 @@ struct HeadphonesStudioStage: View {
                         title: L10n.tr("tab.headphones"),
                         options: HardwareStageMode.allCases,
                         selection: $mode,
+                        usesGlass: false,
                         accessibilityId: "hardware-mode-picker",
                         label: \.localizedTitle,
                         optionId: { "hardware-mode-\($0.rawValue)" }
@@ -165,78 +166,17 @@ struct HeadphonesStudioStage: View {
         }
 
         if devices.count > 1 {
-            let focusedItem = devices.first { $0.id == inspectedShareID }
-            let focusedRank = focusedItem.flatMap { item in devices.firstIndex(where: { $0.id == item.id }) } ?? 0
-
             SculptedBentoCard(padding: 20, cornerRadius: 28, spacing: 14) {
-                HStack(alignment: .center, spacing: 8) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(L10n.tr("gear.share_title"))
-                            .font(.headline.weight(.semibold))
-                            .tracking(-0.2)
-                        if focusedItem == nil, let insight = timeDistributionInsight {
-                            Text(insight)
-                                .font(.caption)
-                                .foregroundStyle(Palette.muted)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(L10n.tr("gear.share_title"))
+                        .font(.headline.weight(.semibold))
+                        .tracking(-0.2)
+                    if let insight = timeDistributionInsight {
+                        Text(insight)
+                            .font(.caption)
+                            .foregroundStyle(Palette.muted)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
-                    Spacer()
-                    if focusedItem != nil {
-                        Button {
-                            TactileEngine.shared.faderDetent()
-                            withAnimation(reduceMotion ? nil : Motion.snappy) {
-                                inspectedShareID = nil
-                            }
-                        } label: {
-                            Image(systemName: "xmark.circle.fill")
-                                .font(.subheadline)
-                                .foregroundStyle(Palette.subtleInk)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-
-                // Interactive Share Spotlight Pill when user taps a bar segment or headphone row
-                if let focused = focusedItem {
-                    let shareText = L10n.sharePercent(focused.seconds / totalSeconds)
-                    HStack(spacing: 10) {
-                        Circle()
-                            .fill(segmentColor(rank: focusedRank))
-                            .frame(width: 9, height: 9)
-                        VStack(alignment: .leading, spacing: 1.5) {
-                            Text(focused.headphone.disambiguatedName(among: allHeadphones))
-                                .font(.caption.weight(.bold))
-                                .foregroundStyle(.primary)
-                                .lineLimit(1)
-                            Text("\(duration(focused.seconds)) · \(L10n.fmt("hero.share_fmt", shareText)) · \(L10n.days(focused.activeDays))")
-                                .font(.caption2.weight(.medium))
-                                .monospacedDigit()
-                                .foregroundStyle(Palette.muted)
-                                .lineLimit(1)
-                        }
-                        Spacer(minLength: 4)
-                        Button {
-                            TactileEngine.shared.shockwavePulse()
-                            onInspectDevice(focused)
-                        } label: {
-                            HStack(spacing: 3) {
-                                Text(L10n.tr("hero.profile_link"))
-                                Image(systemName: "arrow.up.right")
-                                    .font(.system(size: 9.5, weight: .bold))
-                            }
-                            .font(.caption.weight(.bold))
-                            .foregroundStyle(Palette.accent)
-                            .padding(.horizontal, 10).padding(.vertical, 5)
-                            .background(Palette.accent.opacity(0.13), in: Capsule())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier("share-spotlight-open-detail")
-                    }
-                    .padding(.horizontal, 12).padding(.vertical, 9)
-                    .background(Palette.innerWell, in: RoundedRectangle(cornerRadius: 15))
-                    .transition(.opacity.combined(with: .scale(scale: 0.98)))
-                    .accessibilityIdentifier("share-spotlight-banner")
                 }
 
                 proportionStrip
@@ -249,6 +189,82 @@ struct HeadphonesStudioStage: View {
                 }
             }
             .padding(.horizontal, 18)
+        }
+
+        if !awards.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(L10n.tr("highlights.awards_title"))
+                        .font(.headline.weight(.semibold))
+                        .tracking(-0.2)
+                        .accessibilityAddTraits(.isHeader)
+                        .accessibilityIdentifier("highlights-awards-title")
+                    Spacer()
+                    Text(L10n.fmt("gear.count_hint_fmt", devices.count))
+                        .font(.caption)
+                        .foregroundStyle(Palette.muted)
+                }
+                .padding(.horizontal, 2)
+
+                let cols = typeSize.isAccessibilitySize
+                    ? [GridItem(.flexible())]
+                    : [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
+
+                LazyVGrid(columns: cols, spacing: 12) {
+                    ForEach(awards) { award in
+                        Button {
+                            TactileEngine.shared.faderDetent(accent: true)
+                            onInspectDevice(award.device)
+                        } label: {
+                            awardCard(award)
+                        }
+                        .buttonStyle(TactileCardPressStyle(reduceMotion: reduceMotion, scale: 0.96))
+                        .accessibilityIdentifier("highlight-award-\(award.id)")
+                    }
+                }
+            }
+            .padding(.horizontal, 18)
+        }
+    }
+
+    private func awardCard(_ award: HeadphoneAward) -> some View {
+        SculptedBentoCard(padding: 15, cornerRadius: 24, spacing: 10) {
+            HStack(spacing: 5) {
+                Image(systemName: award.icon)
+                    .font(.caption2.weight(.bold))
+                    .foregroundStyle(award.accent.color)
+                Text(award.badgeTitle)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(award.accent.color)
+                    .lineLimit(1)
+                Spacer(minLength: 2)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(Palette.subtleInk)
+            }
+
+            HStack(alignment: .center, spacing: 10) {
+                HardwareProductView(kind: award.device.headphone.visualKind, size: 46)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(award.deviceName)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                    Text(award.metric)
+                        .font(.system(size: 16, weight: .bold, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                    Text(award.detail)
+                        .font(.caption2)
+                        .monospacedDigit()
+                        .foregroundStyle(Palette.muted)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 0)
+            }
         }
     }
 
@@ -401,14 +417,14 @@ struct HeadphonesStudioStage: View {
 
     private func compactHardwareRow(_ item: DeviceListeningTotal, rank: Int) -> some View {
         let share = item.seconds / totalSeconds
-        let isFocused = inspectedShareID == item.id
+        let isFocused = (focusedDeviceID ?? devices.first?.id) == item.id
         let segColor = segmentColor(rank: rank)
 
         return HStack(spacing: 11) {
             Button {
                 TactileEngine.shared.faderDetent(accent: !isFocused)
-                withAnimation(reduceMotion ? nil : Motion.snappy) {
-                    inspectedShareID = isFocused ? nil : item.id
+                withAnimation(reduceMotion ? nil : Motion.fluid) {
+                    focusedDeviceID = item.id
                 }
             } label: {
                 HStack(spacing: 11) {
@@ -434,7 +450,7 @@ struct HeadphonesStudioStage: View {
                             ZStack(alignment: .leading) {
                                 Capsule().fill(Palette.innerWell)
                                 Capsule()
-                                    .fill(segColor.opacity(inspectedShareID == nil || isFocused ? 0.92 : 0.32))
+                                    .fill(segColor.opacity(isFocused ? 0.95 : 0.62))
                                     .frame(width: min(geo.size.width, fillW))
                             }
                         }
@@ -538,15 +554,15 @@ struct HeadphonesStudioStage: View {
             let scale = usable / rawSum
 
             HStack(spacing: gap) {
+                let activeID = focusedDeviceID ?? devices.first?.id
                 ForEach(Array(segments.enumerated()), id: \.element.id) { index, seg in
-                    let isSelected = inspectedShareID != nil && inspectedShareID == seg.deviceID
-                    let isDimmed = inspectedShareID != nil && !isSelected
+                    let isSelected = seg.deviceID != nil && activeID == seg.deviceID
                     let w = max(6, rawWidths[index] * scale)
                     Button {
                         guard let target = seg.deviceID else { return }
                         TactileEngine.shared.faderDetent(accent: !isSelected)
-                        withAnimation(reduceMotion ? nil : Motion.snappy) {
-                            inspectedShareID = isSelected ? nil : target
+                        withAnimation(reduceMotion ? nil : Motion.fluid) {
+                            focusedDeviceID = target
                         }
                     } label: {
                         RoundedRectangle(cornerRadius: 6)
@@ -559,10 +575,10 @@ struct HeadphonesStudioStage: View {
                             )
                             .overlay {
                                 RoundedRectangle(cornerRadius: 6)
-                                    .strokeBorder(Color.white.opacity(isSelected ? 0.55 : 0.16), lineWidth: isSelected ? 1.2 : 0.5)
+                                    .strokeBorder(Color.white.opacity(isSelected ? 0.65 : 0.16), lineWidth: isSelected ? 1.3 : 0.5)
                             }
-                            .opacity(isDimmed ? 0.25 : 1.0)
-                            .scaleEffect(y: isSelected ? 1.16 : 1.0)
+                            .opacity(isSelected ? 1.0 : 0.52)
+                            .scaleEffect(y: isSelected ? 1.15 : 1.0)
                             .frame(width: w, height: 18)
                     }
                     .buttonStyle(.plain)

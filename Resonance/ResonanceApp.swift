@@ -62,7 +62,7 @@ private struct ReportSnapshot: Sendable {
 }
 
 private enum AppModal: String, Identifiable {
-    case hourly, poster, methodology, customDate, settings
+    case poster, methodology, customDate, settings, monthJump
     var id: Self { self }
 }
 
@@ -78,6 +78,10 @@ struct ListeningView: View {
 
     @State private var today = Date.now
     @State private var space: ResonanceSpace = .overview
+    @State private var chartSection: ChartStudioSection = .trend
+    @State private var chosenCalendarDate: Date?
+    @State private var monthJumpAnchor: Date?
+    @State private var inspectedDay: ListeningDay?
     @State private var modal: AppModal?
     @State private var customStart = Calendar.current.date(byAdding: .day, value: -29, to: .now) ?? .now
     @State private var customEnd = Date.now
@@ -179,10 +183,14 @@ struct ListeningView: View {
                                 devices: snapshot.devices,
                                 periodLabel: period(snapshot.report),
                                 duration: L10n.duration,
-                                onOpenHourly: { modal = .hourly },
+                                onOpenHourly: {
+                                    chartSection = .clock
+                                    space = .charts
+                                },
                                 onOpenPoster: { modal = .poster },
                                 onJumpSpace: { target in
-                                    withAnimation(reduceMotion ? nil : Motion.fluid) { space = target }
+                                    if target == .charts { chartSection = .trend }
+                                    space = target
                                 },
                                 onRefresh: { await store.refresh() }
                             )
@@ -192,13 +200,19 @@ struct ListeningView: View {
                     Tab(L10n.tr("tab.rhythm"), systemImage: "clock.fill", value: ResonanceSpace.charts) {
                         tabCanvas(for: .charts, expectedKey: allKey, snapshot: displayedAllSnapshot, spotlight: nil) { snapshot in
                             ChartsStudioStage(
+                                section: $chartSection,
+                                chosenCalendarDate: $chosenCalendarDate,
                                 report: snapshot.report,
                                 signature: snapshot.signature,
                                 highlights: snapshot.highlights,
-                                devices: snapshot.devices,
-                                allHeadphones: store.headphones,
                                 duration: L10n.duration,
-                                onInspectDevice: { openDeviceDetail($0) },
+                                onInspectDay: { day in
+                                    inspectedDay = day
+                                },
+                                onOpenMonthJump: { month in
+                                    monthJumpAnchor = month
+                                    modal = .monthJump
+                                },
                                 onRefresh: { await store.refresh() }
                             )
                         }
@@ -208,6 +222,7 @@ struct ListeningView: View {
                         tabCanvas(for: .headphones, expectedKey: allKey, snapshot: displayedAllSnapshot, spotlight: nil, allowEmptyDeviceReport: true) { snapshot in
                             HeadphonesStudioStage(
                                 devices: snapshot.devices,
+                                awards: snapshot.highlights.awards,
                                 allHeadphones: store.headphones,
                                 duration: L10n.duration,
                                 onInspectDevice: { openDeviceDetail($0) },
@@ -264,15 +279,15 @@ struct ListeningView: View {
                 }
             )
         }
+        .sheet(item: $inspectedDay) { day in
+            TimelineDaySheet(
+                day: day,
+                averageDaySeconds: displayedAllSnapshot?.report.insights.activeDayAverage ?? 0,
+                duration: L10n.duration
+            )
+        }
         .sheet(item: $modal) { route in
             switch route {
-            case .hourly:
-                if let snap = displayedOverviewSnapshot {
-                    let scope = [period(snap.report), overviewDeviceDisplayName].filter { !$0.isEmpty }.joined(separator: " · ")
-                    HourlyBreakdownSheet(signature: snap.signature, context: scope, duration: L10n.duration)
-                } else {
-                    ProgressView()
-                }
             case .poster:
                 let useOverviewDevice = (space == .overview && store.selectedDevice != "all")
                 if let snap = (useOverviewDevice ? displayedOverviewSnapshot : displayedAllSnapshot) {
@@ -307,6 +322,25 @@ struct ListeningView: View {
                 }
             case .methodology:
                 MethodologySheet()
+            case .monthJump:
+                if let rep = displayedAllSnapshot?.report {
+                    let months = rep.periods(.month)
+                    let activeMonth = monthJumpAnchor ?? chosenCalendarDate ?? rep.days.last?.date ?? .now
+                    MonthJumpSheet(
+                        months: months,
+                        selectedMonth: activeMonth,
+                        calendar: calendar,
+                        duration: L10n.duration
+                    ) { picked in
+                        let startIdx = rep.days.firstIndex(where: { $0.date >= picked }) ?? 0
+                        let nextMonthStart = calendar.date(byAdding: .month, value: 1, to: picked) ?? picked
+                        let endIdx = rep.days.firstIndex(where: { $0.date >= nextMonthStart }) ?? rep.days.count
+                        let slice = startIdx < endIdx ? Array(rep.days[startIdx..<endIdx]) : []
+                        chosenCalendarDate = slice.last(where: { $0.seconds > 0 })?.date ?? slice.first?.date ?? picked
+                    }
+                } else {
+                    ProgressView()
+                }
             case .settings:
                 SettingsSheet(
                     store: store,

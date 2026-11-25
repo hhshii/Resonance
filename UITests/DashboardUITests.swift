@@ -54,13 +54,14 @@ import XCTest
             if rAll.waitForExistence(timeout: 3) { rAll.tap() }
         }
 
-        // 3. Tap persona tag -> opens 24-Hour Breakdown sheet cleanly
+        // 3. Tap hero button -> jumps directly to Stats -> Clock (360° Chronometer, no redundant hourly sheet!)
         let personaBtn = app.buttons["overview-persona-button"]
         if personaBtn.waitForExistence(timeout: 3) {
             personaBtn.tap()
-            XCTAssertTrue(element("signature-block-range", in: app).waitForExistence(timeout: 5))
-            screenshot("03-24小时明细")
-            app.buttons["完成"].firstMatch.tap()
+            XCTAssertTrue(element("chronometer-active-reading", in: app).waitForExistence(timeout: 5))
+            screenshot("03-24小时表盘直达")
+            tapNativeTab("总览", in: app)
+            XCTAssertTrue(element("overview-total-duration", in: app).waitForExistence(timeout: 5))
         }
 
         // 4. Overview is dedicated to All Headphones (carousel removed; headphone browsing lives in Gear tab)
@@ -109,30 +110,16 @@ import XCTest
         }
         app.buttons["完成"].firstMatch.tap()
 
-        // 6. Stats -> ALWAYS All Headphones, Trend + Highlights Awards
+        // 6. Stats -> Trend (unique multi-scale trend + Listening Fun Facts, redundant 2x2 milestones & awards removed)
         tapNativeTab("统计", in: app)
+        if app.buttons["charts-section-趋势"].waitForExistence(timeout: 3) {
+            app.buttons["charts-section-趋势"].tap()
+        }
         XCTAssertTrue(element("charts-trend-readout", in: app).waitForExistence(timeout: 6))
         XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS '当前仅看'")).firstMatch.exists, "统计页不应再受单耳机筛选影响")
         app.swipeUp()
-        XCTAssertTrue(element("highlights-awards-title", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(element("highlights-facts-title", in: app).waitForExistence(timeout: 5))
         screenshot("06-统计-趣味洞察")
-
-        // Tapping a headphone award opens native swipe-down dismissible Detail Sheet
-        let awardBtn = app.buttons["highlight-award-mostDuration"]
-        if awardBtn.waitForExistence(timeout: 3) {
-            awardBtn.tap()
-            XCTAssertTrue(element("detail-device-name", in: app).waitForExistence(timeout: 5))
-            XCTAssertFalse(app.buttons["detail-toggle-global-filter"].exists, "耳机详情页不应再有「只看这副耳机」按钮")
-            XCTAssertTrue(app.buttons["detail-share-button"].exists)
-            screenshot("07-耳机详情-原生底部抽屉")
-            // Pull down from top to verify native threshold swipe-to-dismiss works smoothly!
-            let top = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25))
-            let bottom = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.90))
-            top.press(forDuration: 0.05, thenDragTo: bottom)
-            if app.buttons["detail-dismiss-button"].waitForExistence(timeout: 1.5) {
-                app.buttons["detail-dismiss-button"].tap()
-            }
-        }
 
         // 7. Stats -> 日历 (Sapphire Heatmap + real L->R gradient reveal + Month Ribbon + Year×Month Grid)
         app.swipeDown()
@@ -162,11 +149,12 @@ import XCTest
         screenshot("08-统计-日历")
         if app.buttons["calendar-month-jump-button"].waitForExistence(timeout: 2) {
             app.buttons["calendar-month-jump-button"].tap()
+            XCTAssertTrue(app.buttons["完成"].firstMatch.waitForExistence(timeout: 4))
             screenshot("08b-日历-选月网格")
             app.buttons["完成"].firstMatch.tap()
         }
 
-        // 8. Gear -> 我的耳机 (redesigned subtle detail button + interactive share bar spotlight + <1%) + 100% Split Compare
+        // 8. Gear -> 我的耳机 (carousel synced bidirectionally with share list + <1% + Headphone Awards moved here!)
         tapNativeTab("耳机", in: app)
         let inspectButton = app.buttons["device-inspect-0"]
         XCTAssertTrue(inspectButton.waitForExistence(timeout: 6))
@@ -174,13 +162,32 @@ import XCTest
         screenshot("09-耳机-我的耳机")
         app.swipeUp()
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS '<1%'")).firstMatch.waitForExistence(timeout: 4), "极小占比耳机应显示 <1% 而非 0%")
-        // Tap row 1 -> should highlight share spotlight WITHOUT jumping straight to Detail!
+        // Tap row 1 -> focuses carousel without spawning redundant spotlight banner
         if app.buttons["gear-list-row-1"].waitForExistence(timeout: 2) {
             app.buttons["gear-list-row-1"].tap()
-            XCTAssertTrue(element("share-spotlight-banner", in: app).waitForExistence(timeout: 3))
+            XCTAssertFalse(element("share-spotlight-banner", in: app).exists, "应直接联动轮播而非弹出重复横幅")
         }
-        screenshot("10-耳机-占比聚焦与小于1%")
+        screenshot("10-耳机-占比联动与小于1%")
 
+        // Headphone awards now live in Gear tab -> tap opens Detail Sheet
+        app.swipeUp()
+        XCTAssertTrue(element("highlights-awards-title", in: app).waitForExistence(timeout: 5))
+        let awardBtn = app.buttons["highlight-award-mostDuration"]
+        if awardBtn.waitForExistence(timeout: 3) {
+            awardBtn.tap()
+            XCTAssertTrue(element("detail-device-name", in: app).waitForExistence(timeout: 5))
+            XCTAssertFalse(app.buttons["detail-toggle-global-filter"].exists, "耳机详情页不应再有「只看这副耳机」按钮")
+            XCTAssertTrue(app.buttons["detail-share-button"].exists)
+            screenshot("07-耳机详情-原生底部抽屉")
+            let top = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25))
+            let bottom = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.90))
+            top.press(forDuration: 0.05, thenDragTo: bottom)
+            if app.buttons["detail-dismiss-button"].waitForExistence(timeout: 1.5) {
+                app.buttons["detail-dismiss-button"].tap()
+            }
+        }
+
+        app.swipeDown()
         app.swipeDown()
         app.buttons["hardware-mode-对比"].tap()
         screenshot("11-耳机-100%占比对比")
@@ -203,7 +210,7 @@ import XCTest
         tapNativeTab("Stats", in: app)
         XCTAssertTrue(element("charts-trend-readout", in: app).waitForExistence(timeout: 6))
         app.swipeUp()
-        XCTAssertTrue(element("highlights-awards-title", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(element("highlights-facts-title", in: app).waitForExistence(timeout: 5))
         screenshot("EN-Dark-02-Highlights")
 
         app.swipeDown()
