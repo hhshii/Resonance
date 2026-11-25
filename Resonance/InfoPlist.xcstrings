@@ -130,6 +130,71 @@
           }
         }
       }
+    },
+    "NSHealthUpdateUsageDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resonance only reads headphone audio records on-device and never writes or modifies any data in Apple Health."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resonance は端末内でヘッドフォン音量記録を読み取るのみで、Apple ヘルスケアへの書き込みは行いません。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本应用仅在本机读取耳机音频记录用于统计展示，不会向 Apple 健康写入或修改任何数据。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本 App 僅於本機讀取耳機音訊記錄用於統計展示，不會向 Apple 健康寫入或修改任何資料。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resonance는 기기 내에서 헤드폰 오디오 기록만 읽으며 Apple 건강에 데이터를 쓰거나 수정하지 않습니다."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resonance solo lee registros de audio de auriculares en tu dispositivo y nunca escribe ni modifica datos en Apple Salud."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resonance lit uniquement les données audio sur l'appareil et n'écrit ni ne modifie jamais de données dans Apple Santé."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resonance liest Kopfhörer-Audiodaten nur lokal auf dem Gerät und schreibt oder ändert keine Daten in Apple Health."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O Resonance apenas lê registros de áudio de fones localmente e nunca grava ou altera dados no Apple Saúde."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resonance только читает записи звука наушников локально и никогда не записывает и не изменяет данные в Apple «Здоровье»."
+          }
+        }
+      }
     }
   },
   "version": "1.0"
