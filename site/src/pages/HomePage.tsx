@@ -6,7 +6,6 @@ import {
   HeadphonesIcon,
   LockIcon,
   ShieldCheckIcon,
-  SmartphoneIcon,
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import type { Locale } from "@/components/Layout";
@@ -107,12 +106,12 @@ export function HomePage({ locale }: { locale: Locale }) {
     ? [
         { label: "数据来源", value: "Apple 健康 · 只读" },
         { label: "运行方式", value: "100% 本机离线" },
-        { label: "适配设备", value: "iPhone · iPad · Duo" },
+        { label: "核心维度", value: "时长 · 节律 · 耳机" },
       ]
     : [
         { label: "Data Source", value: "Apple Health · Read-Only" },
         { label: "Architecture", value: "100% On-Device" },
-        { label: "Platforms", value: "iPhone · iPad · Duo" },
+        { label: "Insights", value: "Time · Rhythm · Gear" },
       ];
 
   return (
@@ -127,13 +126,6 @@ export function HomePage({ locale }: { locale: Locale }) {
                 alt="Resonance App Icon"
                 className="mb-5 size-16 rounded-[16px] shadow-md ring-1 ring-black/5 sm:size-20 sm:rounded-[20px] dark:ring-white/10"
               />
-
-              <Badge variant="info" size="lg" className="mb-4">
-                <SmartphoneIcon className="size-3.5" />
-                {isZh
-                  ? "iPhone · iPad · iPhone Duo 原生应用"
-                  : "Native for iPhone · iPad · iPhone Duo"}
-              </Badge>
 
               <h1 className="font-heading text-2xl font-semibold tracking-tight sm:text-4xl">
                 {isZh ? "听见习惯，看见回声" : "See the rhythm of your listening"}
