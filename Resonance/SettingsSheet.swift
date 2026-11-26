@@ -127,12 +127,8 @@ enum AppIconOption: String, CaseIterable, Identifiable {
 }
 
 struct SettingsSheet: View {
-    @ObservedObject var store: ListeningStore
+    let store: ListeningStore
     let hasActiveFilter: Bool
-    var previewReport: ListeningReport = ListeningReport()
-    var previewSignature: ListeningSignature = ListeningSignature(report: ListeningReport())
-    var previewPersona: AcousticPersona = AcousticPersona(report: ListeningReport())
-    var previewDevices: [DeviceListeningTotal] = []
     let onResetFilters: () -> Void
     let onApplyDefaultRange: (ListeningRange) -> Void
 
@@ -141,22 +137,28 @@ struct SettingsSheet: View {
     @AppStorage("appColorScheme") private var appearanceRaw: Int = AppAppearancePreference.system.rawValue
     @AppStorage("appThemeColor") private var themeColorRaw: String = AppThemeColor.sapphire.rawValue
     @AppStorage("defaultListeningRange") private var defaultRangeRaw: Int = ListeningRange.all.rawValue
-    @AppStorage("appLanguage") private var appLanguageRaw: String = AppLanguagePreference.system.rawValue
-    @AppStorage("allHeadphonesHeroStyle") private var heroStyleRaw: String = LiquidHeroStyle.cleanGlassIsland.rawValue
     @State private var activeAppIcon: AppIconOption = .from(alternateIconName: UIApplication.shared.alternateIconName)
 
     private var activeThemeColor: AppThemeColor {
         AppThemeColor.resolved(rawValue: themeColorRaw)
     }
 
-    private var activeHeroStyle: LiquidHeroStyle {
-        LiquidHeroStyle(rawValue: heroStyleRaw) ?? .cleanGlassIsland
-    }
-
     private let selectableDefaultRanges: [ListeningRange] = [.all, .year, .quarter, .month, .week]
 
     private var appVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—"
+        let info = Bundle.main.infoDictionary
+        let version = info?["CFBundleShortVersionString"] as? String
+        let build = info?["CFBundleVersion"] as? String
+        switch (version, build) {
+        case let (v?, b?) where !v.isEmpty && !b.isEmpty:
+            return "\(v) (\(b))"
+        case let (v?, _) where !v.isEmpty:
+            return v
+        case let (_, b?) where !b.isEmpty:
+            return b
+        default:
+            return "—"
+        }
     }
 
     private var manageHeadphonesSummary: String {
@@ -171,151 +173,66 @@ struct SettingsSheet: View {
         return L10n.tr("settings.manage_headphones.none")
     }
 
-    private var isHealthConnectedWithData: Bool {
-        store.healthAvailable && store.hasDisplayableData
-    }
-
-    private var healthStatusColor: Color {
-        if !store.healthAvailable { return Palette.volume }
-        if isHealthConnectedWithData { return Palette.teal }
-        if store.didRequest { return Palette.amber }
-        return Palette.subtleInk
-    }
-
-    private var healthStatusTitle: String {
+    private var healthRowSummary: String {
         if !store.healthAvailable { return L10n.tr("settings.health.unavailable") }
-        if !store.samples.isEmpty || store.allHeadphonesExcluded { return L10n.tr("settings.health.connected") }
+        if store.totalSampleCount > 0 {
+            return L10n.fmt("settings.health.records_count_fmt", store.totalSampleCount.formatted())
+        }
         if store.cachedLaunch != nil { return L10n.tr("settings.health.cached") }
         if store.didRequest { return L10n.tr("settings.health.no_records") }
         return L10n.tr("settings.health.not_connected")
     }
 
-    private var healthStatusDetail: String? {
-        if !store.samples.isEmpty {
-            return L10n.fmt("settings.health.summary_fmt", store.samples.count.formatted(), store.headphones.count)
-        }
-        if store.allHeadphonesExcluded {
-            return L10n.tr("empty.all_excluded_title")
-        }
-        if let cached = store.cachedLaunch {
-            return L10n.fmt("settings.health.cached_fmt", cached.headphones.count)
-        }
-        return nil
-    }
-
     var body: some View {
-        let _ = appLanguageRaw // ensure SwiftUI refreshes labels live when language changes
         let activeTheme = activeThemeColor
-        let _ = Palette.setTheme(activeTheme)
         NavigationStack {
             Form {
-                // Section 1: Apple Health Connection Status & Direct Authorization Guidance
+                // Section 1: Apple Health Data & Detail Drill-down
                 Section(L10n.tr("settings.section.health")) {
-                    HStack(spacing: 12) {
-                        Circle()
-                            .fill(healthStatusColor)
-                            .frame(width: 10, height: 10)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(healthStatusTitle)
-                                .font(.subheadline.weight(.semibold))
-                                .accessibilityIdentifier("settings-health-status")
-                            if let detail = healthStatusDetail {
-                                Text(detail)
-                                    .font(.caption)
+                    NavigationLink {
+                        AppleHealthDetailView(
+                            store: store,
+                            activeIcon: activeAppIcon,
+                            onDone: { dismiss() }
+                        )
+                    } label: {
+                        LabeledContent {
+                            if store.isLoading && store.totalSampleCount == 0 {
+                                ProgressView()
+                            } else {
+                                Text(healthRowSummary)
                                     .monospacedDigit()
-                                    .foregroundStyle(Palette.muted)
+                                    .lineLimit(1)
+                                    .padding(.trailing, -6)
                             }
-                            if let lastRead = store.lastRead, isHealthConnectedWithData {
-                                Text(L10n.fmt("menu.last_sync_fmt", L10n.timeHM(lastRead)))
-                                    .font(.caption2)
-                                    .monospacedDigit()
-                                    .foregroundStyle(Palette.subtleInk)
+                        } label: {
+                            Label {
+                                Text(L10n.tr("settings.health.nav_title"))
+                            } icon: {
+                                AppleHealthIconBadge(size: 29)
                             }
-                        }
-                        Spacer()
-                        if store.isLoading {
-                            ProgressView()
                         }
                     }
-                    .padding(.vertical, 2)
+                    .accessibilityIdentifier("settings-health-status")
 
-                    if isHealthConnectedWithData {
+                    if hasActiveFilter {
                         Button {
-                            TactileEngine.shared.faderDetent()
-                            Task { await store.refresh() }
+                            TactileEngine.shared.lockConfirm()
+                            onResetFilters()
+                            dismiss()
                         } label: {
-                            Label(L10n.tr("menu.refresh"), systemImage: "arrow.clockwise")
-                        }
-                        .disabled(store.isLoading)
-                        .accessibilityIdentifier("settings-refresh-health")
-
-                        Button {
-                            if let url = URL(string: "x-apple-health://") { openURL(url) }
-                        } label: {
-                            HStack {
-                                Label(L10n.tr("onboarding.open_health"), systemImage: "heart.fill")
-                                Spacer()
-                                Image(systemName: "arrow.up.right")
-                                    .font(.caption2.weight(.semibold))
-                                    .foregroundStyle(Palette.subtleInk)
-                            }
-                        }
-                        .accessibilityIdentifier("settings-open-health-app")
-
-                        if hasActiveFilter {
-                            Button {
-                                TactileEngine.shared.lockConfirm()
-                                onResetFilters()
-                                dismiss()
-                            } label: {
-                                Label(L10n.tr("menu.reset_filters"), systemImage: "arrow.uturn.backward")
-                            }
-                        }
-                    } else {
-                        // Not authorized or 0 readable samples -> Clear guided steps + 1-tap connect / open Apple Health
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text(L10n.tr("settings.health.guide_title"))
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.primary)
-                            authStepRow("1", L10n.tr("settings.health.guide_step1"))
-                            authStepRow("2", L10n.tr("settings.health.guide_step2"))
-                            authStepRow("3", L10n.tr("settings.health.guide_step3"))
-                        }
-                        .padding(.vertical, 4)
-                        .accessibilityIdentifier("settings-health-guide")
-
-                        if store.healthAvailable {
-                            Button {
-                                TactileEngine.shared.lockConfirm()
-                                Task {
-                                    if store.needsHealthAuthPrompt {
-                                        await store.request()
-                                    } else {
-                                        await store.refresh()
-                                    }
-                                }
-                            } label: {
-                                Label(
-                                    store.needsHealthAuthPrompt ? L10n.tr("menu.connect") : L10n.tr("onboarding.retry_read"),
-                                    systemImage: store.needsHealthAuthPrompt ? "heart.text.square" : "arrow.clockwise"
+                            Label {
+                                Text(L10n.tr("menu.reset_filters"))
+                            } icon: {
+                                SettingsRowIconBadge(
+                                    symbol: "arrow.uturn.backward",
+                                    colors: [
+                                        Color(red: 1.00, green: 0.64, blue: 0.14),
+                                        Color(red: 0.96, green: 0.42, blue: 0.08)
+                                    ]
                                 )
                             }
-                            .disabled(store.isLoading)
-                            .accessibilityIdentifier("settings-connect-health")
                         }
-
-                        Button {
-                            if let url = URL(string: "x-apple-health://") { openURL(url) }
-                        } label: {
-                            HStack {
-                                Label(L10n.tr("settings.health.open_to_enable"), systemImage: "heart.fill")
-                                Spacer()
-                                Image(systemName: "arrow.up.right")
-                                    .font(.caption2.weight(.semibold))
-                                    .foregroundStyle(Palette.subtleInk)
-                            }
-                        }
-                        .accessibilityIdentifier("settings-open-health-app")
                     }
                 }
 
@@ -326,7 +243,17 @@ struct SettingsSheet: View {
                             Text(item.label).tag(item.rawValue)
                         }
                     } label: {
-                        Label(L10n.tr("settings.default_range"), systemImage: "calendar")
+                        Label {
+                            Text(L10n.tr("settings.default_range"))
+                        } icon: {
+                            SettingsRowIconBadge(
+                                symbol: "calendar",
+                                colors: [
+                                    Color(red: 1.00, green: 0.39, blue: 0.36),
+                                    Color(red: 0.90, green: 0.18, blue: 0.25)
+                                ]
+                            )
+                        }
                     }
                     .onChange(of: defaultRangeRaw) { _, newVal in
                         TactileEngine.shared.faderDetent()
@@ -344,7 +271,17 @@ struct SettingsSheet: View {
                                 .lineLimit(1)
                                 .padding(.trailing, -6)
                         } label: {
-                            Label(L10n.tr("settings.manage_headphones.title"), systemImage: "headphones")
+                            Label {
+                                Text(L10n.tr("settings.manage_headphones.title"))
+                            } icon: {
+                                SettingsRowIconBadge(
+                                    symbol: "headphones",
+                                    colors: [
+                                        Color(red: 0.24, green: 0.62, blue: 1.00),
+                                        Color(red: 0.03, green: 0.40, blue: 0.96)
+                                    ]
+                                )
+                            }
                         }
                     }
                     .accessibilityIdentifier("settings-manage-headphones-link")
@@ -354,7 +291,17 @@ struct SettingsSheet: View {
                             Text(mode.title).tag(mode.rawValue)
                         }
                     } label: {
-                        Label(L10n.tr("settings.appearance"), systemImage: "circle.lefthalf.filled")
+                        Label {
+                            Text(L10n.tr("settings.appearance"))
+                        } icon: {
+                            SettingsRowIconBadge(
+                                symbol: "circle.lefthalf.filled",
+                                colors: [
+                                    Color(red: 0.49, green: 0.42, blue: 0.99),
+                                    Color(red: 0.32, green: 0.25, blue: 0.88)
+                                ]
+                            )
+                        }
                     }
                     .onChange(of: appearanceRaw) { _, newVal in
                         let pref = AppAppearancePreference.resolved(rawValue: newVal)
@@ -386,58 +333,44 @@ struct SettingsSheet: View {
                             }
                             .padding(.trailing, -6)
                         } label: {
-                            Label(L10n.tr("settings.theme_color"), systemImage: "paintpalette")
+                            Label {
+                                Text(L10n.tr("settings.theme_color"))
+                            } icon: {
+                                SettingsRowIconBadge(
+                                    symbol: "paintpalette.fill",
+                                    colors: [
+                                        Color(red: 1.00, green: 0.34, blue: 0.56),
+                                        Color(red: 1.00, green: 0.62, blue: 0.18),
+                                        Color(red: 0.18, green: 0.78, blue: 0.56),
+                                        Color(red: 0.18, green: 0.54, blue: 0.99)
+                                    ],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                )
+                            }
                         }
                     }
                     .accessibilityIdentifier("settings-theme-color-link")
 
                     NavigationLink {
-                        HeroStyleGalleryView(
-                            selectedRaw: $heroStyleRaw,
-                            previewReport: previewReport,
-                            previewSignature: previewSignature,
-                            previewPersona: previewPersona,
-                            previewDevices: previewDevices,
-                            duration: L10n.duration
-                        )
-                    } label: {
-                        LabeledContent {
-                            Text(activeHeroStyle.title)
-                                .lineLimit(1)
-                                .padding(.trailing, -6)
-                        } label: {
-                            Label(L10n.tr("settings.hero_style"), systemImage: "sparkles.rectangle.stack")
-                        }
-                    }
-                    .accessibilityIdentifier("settings-hero-style-link")
-
-                    NavigationLink {
-                        AppIconGalleryView(activeIcon: $activeAppIcon)
+                        AppIconGalleryView(activeIcon: $activeAppIcon, onDone: { dismiss() })
                     } label: {
                         LabeledContent {
                             Text(activeAppIcon.localizedTitle)
                                 .lineLimit(1)
                                 .padding(.trailing, -6)
                         } label: {
-                            Label(L10n.tr("settings.app_icon"), systemImage: "app.grid")
+                            Label {
+                                Text(L10n.tr("settings.app_icon"))
+                            } icon: {
+                                SettingsActiveAppIconBadge(assetName: activeAppIcon.previewAssetName)
+                            }
                         }
                     }
                     .accessibilityIdentifier("settings-app-icon-link")
-
-                    Picker(selection: $appLanguageRaw) {
-                        ForEach(AppLanguagePreference.allCases) { lang in
-                            Text(lang.nativeTitle).tag(lang.rawValue)
-                        }
-                    } label: {
-                        Label(L10n.tr("settings.language"), systemImage: "globe")
-                    }
-                    .onChange(of: appLanguageRaw) { _, _ in
-                        TactileEngine.shared.faderDetent()
-                    }
-                    .accessibilityIdentifier("settings-language-picker")
                 }
 
-                // Section 3: Methodology & About (Single concise offline note!)
+                // Section 3: Methodology & About
                 Section {
                     NavigationLink {
                         ScrollView {
@@ -457,7 +390,17 @@ struct SettingsSheet: View {
                             }
                         }
                     } label: {
-                        Label(L10n.tr("menu.methodology"), systemImage: "info.circle")
+                        Label {
+                            Text(L10n.tr("menu.methodology"))
+                        } icon: {
+                            SettingsRowIconBadge(
+                                symbol: "info.circle.fill",
+                                colors: [
+                                    Color(red: 0.22, green: 0.84, blue: 0.52),
+                                    Color(red: 0.06, green: 0.64, blue: 0.38)
+                                ]
+                            )
+                        }
                     }
                     .accessibilityIdentifier("settings-methodology-link")
 
@@ -465,12 +408,20 @@ struct SettingsSheet: View {
                         Text(appVersion)
                             .monospacedDigit()
                     } label: {
-                        Label(L10n.tr("settings.version"), systemImage: "app.badge.checkmark")
+                        Label {
+                            Text(L10n.tr("settings.version"))
+                        } icon: {
+                            SettingsRowIconBadge(
+                                symbol: "app.badge.checkmark.fill",
+                                colors: [
+                                    Color(red: 0.58, green: 0.62, blue: 0.70),
+                                    Color(red: 0.38, green: 0.42, blue: 0.50)
+                                ]
+                            )
+                        }
                     }
                 } header: {
                     Text(L10n.tr("settings.section.about"))
-                } footer: {
-                    Text(L10n.tr("settings.offline_footer"))
                 }
             }
             .navigationTitle(L10n.tr("settings.title"))
@@ -484,7 +435,6 @@ struct SettingsSheet: View {
         }
         .tint(activeTheme.accent)
         .environment(\.appThemeColor, activeTheme)
-        .presentationDragIndicator(.visible)
         .presentationCornerRadius(32)
         .onAppear {
             AppAppearancePreference.applyToWindows(AppAppearancePreference.resolved(rawValue: appearanceRaw))
@@ -494,19 +444,728 @@ struct SettingsSheet: View {
             await store.checkAuthorizationRequestStatus()
         }
     }
+}
 
-    private func authStepRow(_ step: String, _ text: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(step)
-                .font(.caption2.weight(.bold))
-                .monospacedDigit()
-                .foregroundStyle(Palette.accent)
-                .frame(width: 18, height: 18)
-                .background(Palette.accent.opacity(0.13), in: Circle())
-            Text(text)
-                .font(.caption)
+// MARK: - Dedicated Apple Health Data & Sync Detail View
+
+private struct AppleHealthDetailView: View {
+    let store: ListeningStore
+    let activeIcon: AppIconOption
+    var onDone: (() -> Void)? = nil
+
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.locale) private var locale
+
+    private var actionTitle: String {
+        store.needsHealthAuthPrompt && store.healthAvailable
+            ? L10n.tr("menu.connect")
+            : L10n.tr("settings.health.reauthorize")
+    }
+
+    private var actionIcon: String {
+        store.needsHealthAuthPrompt && store.healthAvailable
+            ? "heart.text.square"
+            : "arrow.clockwise"
+    }
+
+    var body: some View {
+        let _ = locale
+        ScrollView(showsIndicators: false) {
+            VStack(spacing: 22) {
+                // Header Lockup: Apple Health Icon → Resonance Active App Icon
+                VStack(spacing: 18) {
+                    HStack(spacing: 18) {
+                        AppleHealthIconBadge(size: 64)
+
+                        Image(systemName: "arrow.right")
+                            .font(.title3.weight(.semibold))
+                            .foregroundStyle(Palette.subtleInk)
+                            .accessibilityHidden(true)
+
+                        Image(activeIcon.previewAssetName)
+                            .resizable()
+                            .interpolation(.high)
+                            .scaledToFill()
+                            .frame(width: 64, height: 64)
+                            .clipShape(RoundedRectangle(cornerRadius: 15.5, style: .continuous))
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 15.5, style: .continuous)
+                                    .strokeBorder(
+                                        Color.primary.opacity(scheme == .dark ? 0.16 : 0.08),
+                                        lineWidth: 0.7
+                                    )
+                            }
+                            .shadow(
+                                color: Color.black.opacity(scheme == .dark ? 0.35 : 0.10),
+                                radius: 10,
+                                y: 4
+                            )
+                    }
+                    .padding(.top, 10)
+
+                    Text(L10n.tr("settings.health.detail_desc"))
+                        .font(.subheadline)
+                        .foregroundStyle(Palette.muted)
+                        .multilineTextAlignment(.center)
+                        .lineSpacing(3)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 8)
+                }
+
+                // Two Full-Width Action Buttons (Sync / Authorize + Visual Guide)
+                VStack(spacing: 10) {
+                    if store.healthAvailable {
+                        Button {
+                            TactileEngine.shared.lockConfirm()
+                            Task {
+                                if store.needsHealthAuthPrompt {
+                                    await store.request()
+                                } else {
+                                    await store.refresh()
+                                }
+                            }
+                        } label: {
+                            HStack(spacing: 8) {
+                                if store.isLoading {
+                                    ProgressView()
+                                        .controlSize(.small)
+                                } else {
+                                    Image(systemName: actionIcon)
+                                        .font(.subheadline.weight(.semibold))
+                                }
+                                Text(actionTitle)
+                                    .font(.subheadline.weight(.semibold))
+                            }
+                            .foregroundStyle(Palette.accent)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 15)
+                            .background(Palette.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                    .strokeBorder(Palette.hairline, lineWidth: 0.6)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(store.isLoading)
+                        .accessibilityIdentifier(store.needsHealthAuthPrompt ? "settings-connect-health" : "settings-refresh-health")
+                    }
+
+                    NavigationLink {
+                        HealthAuthGuideView(activeIcon: activeIcon, onDone: onDone)
+                    } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: "book.pages")
+                                .font(.subheadline.weight(.semibold))
+                            Text(L10n.tr("settings.health.view_guide"))
+                                .font(.subheadline.weight(.semibold))
+                        }
+                        .foregroundStyle(Palette.accent)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 15)
+                        .background(Palette.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                .strokeBorder(Palette.hairline, lineWidth: 0.6)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("settings-health-guide")
+                }
+
+                if let error = store.error {
+                    Label(error, systemImage: "exclamationmark.triangle")
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(Palette.volume)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(12)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Palette.volume.opacity(0.10), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                }
+
+                // Single-Type Authorized Data Card (Tailored to Resonance's sole read-only HealthKit type)
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(L10n.tr("settings.health.data_section"))
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(Palette.muted)
+                        .padding(.horizontal, 6)
+
+                    SculptedBentoCard(padding: 18, cornerRadius: 24, spacing: 14) {
+                        HStack(alignment: .center, spacing: 12) {
+                            Image(systemName: "waveform")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(Palette.accent)
+                                .frame(width: 36, height: 36)
+                                .background(Palette.accent.opacity(0.12), in: Circle())
+                                .accessibilityHidden(true)
+
+                            VStack(alignment: .leading, spacing: 2.5) {
+                                Text(L10n.tr("settings.health.metric_exposure"))
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(.primary)
+                                Text(
+                                    store.managedHeadphones.isEmpty
+                                        ? L10n.tr("settings.health.local_readonly_sub")
+                                        : "\(L10n.fmt("gear.count_hint_fmt", store.managedHeadphones.count)) · \(L10n.tr("settings.health.local_readonly_sub"))"
+                                )
+                                .font(.caption)
+                                .foregroundStyle(Palette.muted)
+                                .lineLimit(2)
+                            }
+
+                            Spacer(minLength: 8)
+
+                            Text(L10n.fmt("settings.health.records_count_fmt", store.totalSampleCount.formatted()))
+                                .font(.subheadline.weight(.bold))
+                                .monospacedDigit()
+                                .foregroundStyle(store.totalSampleCount > 0 ? .primary : Palette.muted)
+                                .fixedSize()
+                        }
+                        .accessibilityElement(children: .combine)
+
+                        if let earliest = store.earliestSampleDate, let latest = store.latestSampleDate {
+                            EditorialRule()
+
+                            HStack(alignment: .top, spacing: 0) {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(L10n.tr("settings.health.earliest_record"))
+                                        .font(.caption2.weight(.medium))
+                                        .foregroundStyle(Palette.subtleInk)
+                                    Text(L10n.dateYMD(earliest))
+                                        .font(.caption.weight(.semibold))
+                                        .monospacedDigit()
+                                        .foregroundStyle(.primary)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.trailing, 10)
+                                .accessibilityElement(children: .combine)
+
+                                Rectangle()
+                                    .fill(Palette.hairline)
+                                    .frame(width: 0.6)
+                                    .padding(.vertical, 2)
+
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(L10n.tr("settings.health.latest_record"))
+                                        .font(.caption2.weight(.medium))
+                                        .foregroundStyle(Palette.subtleInk)
+                                    Text("\(L10n.dateYMD(latest)) \(L10n.timeHM(latest))")
+                                        .font(.caption.weight(.semibold))
+                                        .monospacedDigit()
+                                        .foregroundStyle(.primary)
+                                        .lineLimit(1)
+                                        .minimumScaleFactor(0.84)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.leading, 12)
+                                .accessibilityElement(children: .combine)
+                            }
+                        }
+                    }
+
+                    if let lastRead = store.lastRead {
+                        Text(L10n.fmt("menu.last_sync_fmt", L10n.timeHM(lastRead)))
+                            .font(.caption2)
+                            .monospacedDigit()
+                            .foregroundStyle(Palette.subtleInk)
+                            .frame(maxWidth: .infinity, alignment: .center)
+                            .padding(.top, 2)
+                    }
+                }
+            }
+            .padding(.horizontal, 18)
+            .padding(.top, 10)
+            .padding(.bottom, 34)
+            .frame(maxWidth: 600)
+            .frame(maxWidth: .infinity)
+        }
+        .background(Palette.canvas)
+        .navigationTitle(L10n.tr("settings.health.nav_title"))
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if let onDone {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(L10n.tr("common.done")) { onDone() }
+                        .accessibilityIdentifier("settings-done-button")
+                }
+            }
+        }
+        .task {
+            await store.checkAuthorizationRequestStatus()
+        }
+    }
+}
+
+// MARK: - Native iOS Settings Colorful Squircle Icon Badges
+
+private struct SettingsRowIconBadge: View {
+    let symbol: String
+    let colors: [Color]
+    var startPoint: UnitPoint = .top
+    var endPoint: UnitPoint = .bottom
+    var size: CGFloat = 29
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: size * 0.26, style: .continuous)
+        ZStack {
+            shape
+                .fill(
+                    LinearGradient(
+                        colors: colors,
+                        startPoint: startPoint,
+                        endPoint: endPoint
+                    )
+                )
+                .overlay {
+                    shape.strokeBorder(
+                        LinearGradient(
+                            colors: [.white.opacity(0.32), .white.opacity(0.04)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        ),
+                        lineWidth: 0.6
+                    )
+                }
+
+            Image(systemName: symbol)
+                .font(.system(size: size * 0.50, weight: .semibold))
+                .foregroundStyle(.white)
+                .shadow(color: .black.opacity(0.14), radius: 1, y: 0.5)
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+    }
+}
+
+private struct SettingsActiveAppIconBadge: View {
+    let assetName: String
+    var size: CGFloat = 29
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: size * 0.26, style: .continuous)
+        Image(assetName)
+            .resizable()
+            .interpolation(.high)
+            .scaledToFill()
+            .frame(width: size, height: size)
+            .clipShape(shape)
+            .overlay {
+                shape.strokeBorder(
+                    Color.primary.opacity(scheme == .dark ? 0.18 : 0.08),
+                    lineWidth: 0.6
+                )
+            }
+            .accessibilityHidden(true)
+    }
+}
+
+// MARK: - Authentic Apple Health Squircle Icon Tile
+
+private struct AppleHealthIconBadge: View {
+    let size: CGFloat
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let r = size > 40 ? size * 0.24 : size * 0.26
+        ZStack(alignment: .topTrailing) {
+            RoundedRectangle(cornerRadius: r, style: .continuous)
+                .fill(Color.white)
+                .overlay {
+                    RoundedRectangle(cornerRadius: r, style: .continuous)
+                        .strokeBorder(Color.black.opacity(scheme == .dark ? 0.14 : 0.07), lineWidth: 0.7)
+                }
+                .shadow(
+                    color: Color.black.opacity(scheme == .dark ? 0.35 : (size > 40 ? 0.10 : 0.05)),
+                    radius: size > 40 ? 10 : 2,
+                    y: size > 40 ? 4 : 1
+                )
+
+            Image(systemName: "heart.fill")
+                .resizable()
+                .scaledToFit()
+                .frame(width: size * 0.40, height: size * 0.38)
+                .foregroundStyle(
+                    LinearGradient(
+                        colors: [
+                            Color(red: 1.0, green: 0.36, blue: 0.49),
+                            Color(red: 0.98, green: 0.14, blue: 0.33)
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
+                .padding(.top, size * 0.13)
+                .padding(.trailing, size * 0.12)
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+    }
+}
+
+// MARK: - Visual Step-by-Step Apple Health Authorization Guide View (Shared by Settings Push & Onboarding Sheet)
+
+struct HealthAuthGuideModalSheet: View {
+    let activeIcon: AppIconOption
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            HealthAuthGuideView(activeIcon: activeIcon)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button(L10n.tr("common.done")) { dismiss() }
+                            .accessibilityIdentifier("health-guide-done-button")
+                    }
+                }
+        }
+        .presentationCornerRadius(32)
+    }
+}
+
+struct HealthAuthGuideView: View {
+    let activeIcon: AppIconOption
+    var onDone: (() -> Void)? = nil
+
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.openURL) private var openURL
+    @Environment(\.locale) private var locale
+
+    private var isDark: Bool { scheme == .dark }
+
+    var body: some View {
+        let _ = locale
+        ScrollView(showsIndicators: false) {
+            VStack(spacing: 14) {
+                guideCard(step: 1, title: L10n.tr("settings.health.visual_step1")) {
+                    mockPhoneFrame {
+                        step1HealthAppHomeMock
+                    }
+                }
+
+                guideCard(step: 2, title: L10n.tr("settings.health.visual_step2")) {
+                    mockPhoneFrame {
+                        step2HealthAvatarMock
+                    }
+                }
+
+                guideCard(step: 3, title: L10n.tr("settings.health.visual_step3")) {
+                    mockPhoneFrame {
+                        step3PrivacyAppsMock
+                    }
+                }
+
+                guideCard(step: 4, title: L10n.tr("settings.health.visual_step4")) {
+                    mockPhoneFrame {
+                        step4AppRowMock
+                    }
+                }
+
+                guideCard(step: 5, title: L10n.tr("settings.health.visual_step5")) {
+                    mockPhoneFrame {
+                        step5FullAccessMock
+                    }
+                }
+
+                Button {
+                    if let url = URL(string: "x-apple-health://") {
+                        openURL(url)
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "heart.fill")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Color(red: 1.0, green: 0.22, blue: 0.37))
+                        Text(L10n.tr("onboarding.open_health"))
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.primary)
+                        Image(systemName: "arrow.up.right")
+                            .font(.caption2.weight(.bold))
+                            .foregroundStyle(Palette.subtleInk)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 15)
+                    .background(Palette.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .strokeBorder(Palette.hairline, lineWidth: 0.6)
+                    }
+                }
+                .buttonStyle(.plain)
+                .padding(.top, 4)
+                .accessibilityIdentifier("settings-open-health-app")
+            }
+            .padding(.horizontal, 18)
+            .padding(.top, 10)
+            .padding(.bottom, 30)
+            .frame(maxWidth: 560)
+            .frame(maxWidth: .infinity)
+        }
+        .background(Palette.canvas)
+        .navigationTitle(L10n.tr("settings.health.guide_nav_title"))
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if let onDone {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(L10n.tr("common.done")) { onDone() }
+                        .accessibilityIdentifier("settings-done-button")
+                }
+            }
+        }
+    }
+
+    private func guideCard<Content: View>(
+        step: Int,
+        title: String,
+        @ViewBuilder illustration: () -> Content
+    ) -> some View {
+        SculptedBentoCard(padding: 18, cornerRadius: 24, spacing: 14) {
+            HStack(alignment: .center, spacing: 9) {
+                Text("\(step)")
+                    .font(.caption.weight(.bold))
+                    .monospacedDigit()
+                    .foregroundStyle(.white)
+                    .frame(width: 22, height: 22)
+                    .background(Palette.accent, in: Circle())
+                Text(title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.primary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            illustration()
+                .frame(maxWidth: .infinity)
+        }
+    }
+
+    // Miniature iPhone Bezel Container (adapts cleanly to Light & Dark Mode)
+    private func mockPhoneFrame<Content: View>(@ViewBuilder screen: () -> Content) -> some View {
+        let bezelFill = isDark ? Color.white.opacity(0.06) : Color.black.opacity(0.045)
+        let bezelStroke = isDark ? Color.white.opacity(0.20) : Color.black.opacity(0.16)
+        let islandFill = isDark ? Color.white.opacity(0.22) : Color.black.opacity(0.22)
+
+        return ZStack(alignment: .top) {
+            VStack(spacing: 12) {
+                Capsule()
+                    .fill(islandFill)
+                    .frame(width: 44, height: 11)
+                    .padding(.top, 10)
+
+                screen()
+                    .padding(.horizontal, 14)
+                    .padding(.bottom, 16)
+            }
+            .frame(width: 214)
+            .background(bezelFill)
+            .clipShape(UnevenRoundedRectangle(topLeadingRadius: 30, topTrailingRadius: 30))
+            .overlay {
+                UnevenRoundedRectangle(topLeadingRadius: 30, topTrailingRadius: 30)
+                    .strokeBorder(bezelStroke, lineWidth: 3.5)
+            }
+            .mask {
+                LinearGradient(
+                    stops: [
+                        .init(color: .black, location: 0.0),
+                        .init(color: .black, location: 0.78),
+                        .init(color: .clear, location: 1.0)
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            }
+        }
+        .accessibilityHidden(true)
+    }
+
+    private var skeletonFill: Color {
+        isDark ? Color.white.opacity(0.08) : Color.black.opacity(0.06)
+    }
+
+    private var step1HealthAppHomeMock: some View {
+        let cols = Array(repeating: GridItem(.flexible(), spacing: 10), count: 4)
+        return LazyVGrid(columns: cols, spacing: 10) {
+            // Highlighted Apple Health App Icon on Home Screen
+            AppleHealthIconBadge(size: 34)
+                .padding(3)
+                .overlay {
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .strokeBorder(Palette.accent, lineWidth: 2)
+                }
+
+            ForEach(0..<7, id: \.self) { _ in
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .fill(skeletonFill)
+                    .frame(width: 34, height: 34)
+            }
+        }
+        .padding(.vertical, 6)
+    }
+
+    private var step2HealthAvatarMock: some View {
+        VStack(spacing: 10) {
+            HStack(alignment: .center) {
+                Text(L10n.tr("settings.health.mock_summary"))
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(.primary)
+                Spacer()
+                // Highlighted top-right profile avatar button in Apple Health
+                ZStack {
+                    Circle()
+                        .fill(Palette.accent.opacity(isDark ? 0.25 : 0.14))
+                        .frame(width: 24, height: 24)
+                    Image(systemName: "person.crop.circle.fill")
+                        .font(.system(size: 18))
+                        .foregroundStyle(Palette.accent)
+                }
+                .padding(3)
+                .overlay {
+                    Circle()
+                        .strokeBorder(Palette.accent, lineWidth: 1.8)
+                }
+            }
+            .padding(.horizontal, 2)
+
+            // Subtle Health summary card placeholders below
+            VStack(spacing: 7) {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(skeletonFill)
+                    .frame(height: 36)
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(skeletonFill.opacity(0.7))
+                    .frame(height: 26)
+            }
+        }
+    }
+
+    private var step3PrivacyAppsMock: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Text(L10n.tr("settings.health.mock_privacy_section"))
+                .font(.system(size: 10.5, weight: .bold))
                 .foregroundStyle(Palette.muted)
-                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 4)
+
+            mockHighlightedRow(
+                icon: {
+                    Image(systemName: "square.grid.2x2.fill")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(Palette.accent)
+                        .frame(width: 18, height: 18)
+                },
+                label: L10n.tr("settings.health.mock_apps")
+            )
+            mockSkeletonRow
+            mockSkeletonRow
+        }
+    }
+
+    private var step4AppRowMock: some View {
+        VStack(spacing: 8) {
+            HStack(spacing: 3) {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 8, weight: .bold))
+                Text(L10n.tr("settings.health.mock_apps"))
+                    .font(.system(size: 9, weight: .medium))
+                Spacer()
+            }
+            .foregroundStyle(Palette.muted)
+
+            mockSkeletonRow
+            mockHighlightedRow(
+                icon: {
+                    Image(activeIcon.previewAssetName)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: 18, height: 18)
+                        .clipShape(RoundedRectangle(cornerRadius: 4.5, style: .continuous))
+                },
+                label: L10n.tr("app.title")
+            )
+            mockSkeletonRow
+        }
+    }
+
+    private var step5FullAccessMock: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ZStack {
+                HStack(spacing: 3) {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 8, weight: .bold))
+                    Spacer()
+                }
+                Text(L10n.tr("app.title"))
+                    .font(.system(size: 9.5, weight: .semibold))
+            }
+            .foregroundStyle(Palette.muted)
+
+            Text(L10n.tr("settings.health.mock_hearing"))
+                .font(.system(size: 9, weight: .semibold))
+                .foregroundStyle(Palette.subtleInk)
+                .padding(.top, 4)
+                .padding(.horizontal, 4)
+
+            HStack(spacing: 6) {
+                Image(systemName: "ear")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(Color.blue)
+                Text(L10n.tr("settings.health.metric_exposure"))
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                Spacer(minLength: 4)
+                Text(L10n.tr("settings.health.mock_full_access"))
+                    .font(.system(size: 9.5, weight: .semibold))
+                    .foregroundStyle(Palette.accent)
+                    .lineLimit(1)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 8, weight: .bold))
+                    .foregroundStyle(Palette.subtleInk)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 9)
+            .background(Palette.surface, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    .strokeBorder(Palette.accent, lineWidth: 1.6)
+            }
+            .padding(.bottom, 10)
+        }
+    }
+
+    private var mockSkeletonRow: some View {
+        HStack(spacing: 8) {
+            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                .fill(skeletonFill)
+                .frame(width: 14, height: 14)
+            Capsule()
+                .fill(skeletonFill)
+                .frame(width: 72, height: 7)
+            Spacer()
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .background(skeletonFill.opacity(0.65), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+    }
+
+    private func mockHighlightedRow<Icon: View>(
+        @ViewBuilder icon: () -> Icon,
+        label: String
+    ) -> some View {
+        HStack(spacing: 8) {
+            icon()
+            Text(label)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+            Spacer(minLength: 4)
+            Image(systemName: "chevron.right")
+                .font(.system(size: 8.5, weight: .bold))
+                .foregroundStyle(Palette.subtleInk)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .background(Palette.surface, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 11, style: .continuous)
+                .strokeBorder(Palette.accent, lineWidth: 1.6)
         }
     }
 }
@@ -515,6 +1174,7 @@ struct SettingsSheet: View {
 
 struct AppIconGalleryView: View {
     @Binding var activeIcon: AppIconOption
+    var onDone: (() -> Void)? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var scheme
     @Environment(\.locale) private var locale
@@ -551,14 +1211,15 @@ struct AppIconGalleryView: View {
                                 Text(L10n.tr("settings.app_icon.current"))
                                     .font(.caption2.weight(.semibold))
                                     .foregroundStyle(Palette.accent)
-                                if activeIcon == .sapphireWave {
-                                    Text(L10n.tr("settings.app_icon.default_badge"))
-                                        .font(.caption2.weight(.semibold))
-                                        .foregroundStyle(Palette.muted)
-                                        .padding(.horizontal, 6)
-                                        .padding(.vertical, 1.5)
-                                        .background(Palette.innerWell, in: Capsule())
-                                }
+                                let isDefaultIcon = activeIcon == .sapphireWave
+                                Text(L10n.tr("settings.app_icon.default_badge"))
+                                    .font(.caption2.weight(.semibold))
+                                    .foregroundStyle(Palette.muted)
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 1.5)
+                                    .background(Palette.innerWell, in: Capsule())
+                                    .opacity(isDefaultIcon ? 1 : 0)
+                                    .accessibilityHidden(!isDefaultIcon)
                             }
                             Text(activeIcon.localizedTitle)
                                 .font(.title3.weight(.bold))
@@ -595,6 +1256,14 @@ struct AppIconGalleryView: View {
         .background(Palette.canvas)
         .navigationTitle(L10n.tr("settings.app_icon"))
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if let onDone {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(L10n.tr("common.done")) { onDone() }
+                        .accessibilityIdentifier("settings-done-button")
+                }
+            }
+        }
         .onAppear {
             activeIcon = .from(alternateIconName: UIApplication.shared.alternateIconName)
         }
@@ -798,14 +1467,15 @@ struct ThemeColorGalleryView: View {
                             Text(L10n.tr("settings.theme_color.current"))
                                 .font(.caption2.weight(.semibold))
                                 .foregroundStyle(theme.accent)
-                            if theme == .sapphire {
-                                Text(L10n.tr("settings.app_icon.default_badge"))
-                                    .font(.caption2.weight(.semibold))
-                                    .foregroundStyle(Palette.muted)
-                                    .padding(.horizontal, 6)
-                                    .padding(.vertical, 1.5)
-                                    .background(Palette.innerWell, in: Capsule())
-                            }
+                            let isDefaultTheme = theme == .sapphire
+                            Text(L10n.tr("settings.app_icon.default_badge"))
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(Palette.muted)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 1.5)
+                                .background(Palette.innerWell, in: Capsule())
+                                .opacity(isDefaultTheme ? 1 : 0)
+                                .accessibilityHidden(!isDefaultTheme)
                         }
                         Text(theme.localizedTitle)
                             .font(.title3.weight(.bold))
@@ -967,7 +1637,7 @@ struct ThemeColorGalleryView: View {
                         Image(systemName: "checkmark")
                             .font(.system(size: 16, weight: .bold))
                             .foregroundStyle(.white)
-                            .transition(.scale.combined(with: .opacity))
+                            .transition(.scale(scale: 0.92).combined(with: .opacity))
                     }
                 }
                 .padding(4)
@@ -997,7 +1667,7 @@ struct ThemeColorGalleryView: View {
 // MARK: - Manage Headphones Studio (All Devices Toggle & Batch Control)
 
 struct ManageHeadphonesView: View {
-    @ObservedObject var store: ListeningStore
+    let store: ListeningStore
     var onDone: (() -> Void)? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.locale) private var locale
@@ -1005,7 +1675,6 @@ struct ManageHeadphonesView: View {
     var body: some View {
         let _ = locale
         let allDevices = store.managedHeadphones
-        let includedCount = allDevices.filter { !store.isHeadphoneExcluded($0.id) }.count
 
         Group {
             if allDevices.isEmpty {
@@ -1029,36 +1698,27 @@ struct ManageHeadphonesView: View {
                         ForEach(Array(allDevices.enumerated()), id: \.element.id) { idx, headphone in
                             let isIncluded = !store.isHeadphoneExcluded(headphone.id)
                             let seconds = store.managedDeviceSeconds[headphone.id] ?? 0
-                            HStack(spacing: 12) {
-                                HardwareProductView(kind: headphone.visualKind, size: 42)
-                                    .frame(width: 44, height: 44)
-                                    .opacity(isIncluded ? 1.0 : 0.42)
+                            let metaParts = [
+                                headphone.displaySubtitle,
+                                seconds > 0 ? L10n.duration(seconds) : nil
+                            ].compactMap { $0 }
 
-                                VStack(alignment: .leading, spacing: 2) {
-                                    HStack(spacing: 6) {
-                                        Text(headphone.disambiguatedName(among: allDevices))
-                                            .font(.subheadline.weight(.semibold))
-                                            .foregroundStyle(isIncluded ? .primary : Palette.muted)
-                                            .lineLimit(1)
-                                        if !isIncluded {
-                                            Text(L10n.tr("settings.manage_headphones.excluded_badge"))
-                                                .font(.caption2.weight(.semibold))
-                                                .foregroundStyle(Palette.volume)
-                                                .padding(.horizontal, 6)
-                                                .padding(.vertical, 1.5)
-                                                .background(Palette.volume.opacity(0.11), in: Capsule())
-                                        }
-                                    }
+                            HStack(spacing: 11) {
+                                HardwareProductView(kind: headphone.visualKind, assetName: headphone.productAssetName, size: 34)
+                                    .frame(width: 36, height: 36)
+                                    .opacity(isIncluded ? 1.0 : 0.38)
 
-                                    let metaParts = [
-                                        headphone.displaySubtitle,
-                                        seconds > 0 ? L10n.duration(seconds) : nil
-                                    ].compactMap { $0 }
+                                VStack(alignment: .leading, spacing: 1.5) {
+                                    Text(headphone.disambiguatedName(among: allDevices))
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundStyle(isIncluded ? .primary : Palette.muted)
+                                        .lineLimit(1)
+
                                     if !metaParts.isEmpty {
                                         Text(metaParts.joined(separator: " · "))
                                             .font(.caption)
                                             .monospacedDigit()
-                                            .foregroundStyle(Palette.muted)
+                                            .foregroundStyle(isIncluded ? Palette.muted : Palette.subtleInk)
                                             .lineLimit(1)
                                     }
                                 }
@@ -1081,13 +1741,14 @@ struct ManageHeadphonesView: View {
                                 .tint(Palette.accent)
                                 .accessibilityIdentifier("manage-headphone-toggle-\(idx)")
                             }
-                            .padding(.vertical, 2)
+                            .listRowInsets(EdgeInsets(top: 7, leading: 16, bottom: 7, trailing: 16))
+                            .listRowBackground(Palette.surface)
+                            .listRowSeparatorTint(Palette.hairline)
                         }
-                    } header: {
-                        Text(L10n.fmt("settings.manage_headphones.section_header_fmt", includedCount, allDevices.count))
-                            .monospacedDigit()
                     } footer: {
                         Text(L10n.tr("settings.manage_headphones.footer"))
+                            .font(.caption)
+                            .foregroundStyle(Palette.muted)
                     }
 
                     if !store.excludedDeviceIDs.isEmpty {
@@ -1103,10 +1764,16 @@ struct ManageHeadphonesView: View {
                                     .foregroundStyle(Palette.accent)
                                     .frame(maxWidth: .infinity)
                             }
+                            .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16))
+                            .listRowBackground(Palette.surface)
                             .accessibilityIdentifier("manage-headphones-enable-all")
                         }
                     }
                 }
+                .listStyle(.insetGrouped)
+                .scrollContentBackground(.hidden)
+                .background(Palette.canvas)
+                .contentMargins(.top, 10, for: .scrollContent)
             }
         }
         .navigationTitle(L10n.tr("settings.manage_headphones.title"))

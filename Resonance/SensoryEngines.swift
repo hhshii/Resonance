@@ -60,4 +60,11 @@ import UIKit
         notificationGen.notificationOccurred(.success)
         notificationGen.prepare()
     }
+
+    /// Subtle warning haptic when a retry yields no records.
+    func warningFeedback() {
+        guard isEnabled else { return }
+        notificationGen.notificationOccurred(.warning)
+        notificationGen.prepare()
+    }
 }

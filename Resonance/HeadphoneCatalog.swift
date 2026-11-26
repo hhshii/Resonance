@@ -1,4 +1,72 @@
 import Foundation
+import os
+
+/// Thread-safe, lock-cached localization state shared by `HeadphoneCatalog` and `ListeningReport`
+/// so standalone report tests compile without UI dependencies while avoiding per-call UserDefaults
+/// and filesystem `Bundle(path:)` lookups.
+enum ReportLocalizationCache {
+    private struct State {
+        var resolved = false
+        var locale: Locale = .autoupdatingCurrent
+        var isCJK: Bool = true
+        var observerInstalled = false
+    }
+
+    private static let lock = OSAllocatedUnfairLock<State>(initialState: State())
+
+    static func invalidate() {
+        lock.withLock { $0.resolved = false }
+    }
+
+    private static func resolved() -> (locale: Locale, isCJK: Bool) {
+        let shouldInstallObserver = lock.withLock { state -> Bool in
+            if !state.observerInstalled {
+                state.observerInstalled = true
+                return true
+            }
+            return false
+        }
+        if shouldInstallObserver {
+            NotificationCenter.default.addObserver(
+                forName: NSLocale.currentLocaleDidChangeNotification,
+                object: nil,
+                queue: nil
+            ) { _ in
+                invalidate()
+            }
+        }
+
+        if let cached = lock.withLock({ state -> (Locale, Bool)? in
+            guard state.resolved else { return nil }
+            return (state.locale, state.isCJK)
+        }) {
+            return cached
+        }
+
+        let locale = Locale.autoupdatingCurrent
+        let langPrefix = (Bundle.main.preferredLocalizations.first ?? Locale.preferredLanguages.first ?? "zh").lowercased()
+        let isCJK = langPrefix.hasPrefix("zh") || langPrefix.hasPrefix("ja")
+
+        lock.withLock { state in
+            state.resolved = true
+            state.locale = locale
+            state.isCJK = isCJK
+        }
+        return (locale, isCJK)
+    }
+
+    static func localized(_ key: String, value: String) -> String {
+        NSLocalizedString(key, value: value, comment: "")
+    }
+
+    static var activeLocale: Locale {
+        resolved().locale
+    }
+
+    static var usesCJKPunctuation: Bool {
+        resolved().isCJK
+    }
+}
 
 enum HeadphoneVisualKind: String, Sendable, Hashable, CaseIterable, Codable {
     case airPodsProCase   // AirPods Pro 2 (USB-C) / AirPods Pro 3
@@ -11,7 +79,7 @@ enum HeadphoneVisualKind: String, Sendable, Hashable, CaseIterable, Codable {
 
     var assetName: String {
         switch self {
-        case .airPodsProCase: "HardwareAirPodsPro"
+        case .airPodsProCase: "HardwareAirPodsPro2"
         case .airPodsPro: "HardwareAirPodsPro"
         case .airPodsMax: "HardwareAirPodsMax"
         case .airPodsOpen: "HardwareAirPodsOpen"
@@ -29,6 +97,42 @@ enum HeadphoneVisualKind: String, Sendable, Hashable, CaseIterable, Codable {
         case .airPodsClassic: "airpods"
         case .studioOverEar: "headphones"
         case .unknown: "headphones"
+        }
+    }
+}
+
+extension Headphones {
+    /// Generation-specific no-case studio hardware asset name (falls back cleanly to `visualKind.assetName`).
+    var productAssetName: String {
+        // Headphones.id format is "headphone|<name>|<brand>|<canonicalKey>"
+        let canonicalKey = id.split(separator: "|").last.map(String.init) ?? id
+        switch canonicalKey {
+        case "airpods-pro-3":
+            return "HardwareAirPodsPro3"
+        case "airpods-pro-2", "airpods-pro-2-usbc", "airpods-pro-2-rev1":
+            return "HardwareAirPodsPro2"
+        case "airpods-pro-1":
+            return "HardwareAirPodsPro"
+        case "airpods-5", "airpods-5-wireless":
+            return "HardwareAirPods5"
+        case "airpods-4", "airpods-4-anc":
+            return "HardwareAirPodsOpen"
+        case "airpods-3":
+            return "HardwareAirPods3"
+        case "airpods-2":
+            return "HardwareAirPodsClassic"
+        case "airpods-1":
+            return "HardwareAirPods1"
+        case "airpods-max-1", "airpods-max-usbc", "airpods-max-2":
+            return "HardwareAirPodsMax"
+        case "earpods-usbc", "earpods-wired", "earpods-lightning":
+            return "HardwareEarPods"
+        case "beats-fit-pro", "powerbeats-fit", "powerbeats-pro", "powerbeats-pro-2",
+             "beats-solo-buds", "beats-studio-buds", "beats-studio-buds-plus",
+             "beats-flex", "powerbeats-4", "beats-x", "powerbeats-3", "beats-powerbeats-3":
+            return "HardwareBeatsInEar"
+        default:
+            return visualKind.assetName
         }
     }
 }
@@ -56,13 +160,7 @@ struct HeadphoneCatalog {
 
         var generationLabel: String {
             guard let generationKey else { return fallbackGeneration }
-            let raw = UserDefaults.standard.string(forKey: "appLanguage") ?? "system"
-            if raw != "system",
-               let path = Bundle.main.path(forResource: raw, ofType: "lproj") ?? Bundle.main.path(forResource: raw.lowercased(), ofType: "lproj"),
-               let b = Bundle(path: path) {
-                return b.localizedString(forKey: generationKey, value: fallbackGeneration, table: nil)
-            }
-            return NSLocalizedString(generationKey, value: fallbackGeneration, comment: "")
+            return ReportLocalizationCache.localized(generationKey, value: fallbackGeneration)
         }
 
         var canonicalCode: String? { modelCodes.first }

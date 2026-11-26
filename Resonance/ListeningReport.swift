@@ -1,29 +1,11 @@
 import Foundation
 
 private func reportLocalized(_ key: String, value: String) -> String {
-    let raw = UserDefaults.standard.string(forKey: "appLanguage") ?? "system"
-    if raw != "system" {
-        if let path = Bundle.main.path(forResource: raw, ofType: "lproj"),
-           let b = Bundle(path: path) {
-            return b.localizedString(forKey: key, value: value, table: nil)
-        }
-        let lower = raw.lowercased()
-        if let path = Bundle.main.path(forResource: lower, ofType: "lproj"),
-           let b = Bundle(path: path) {
-            return b.localizedString(forKey: key, value: value, table: nil)
-        }
-        let prefix = String(lower.prefix(2))
-        if let path = Bundle.main.path(forResource: prefix, ofType: "lproj"),
-           let b = Bundle(path: path) {
-            return b.localizedString(forKey: key, value: value, table: nil)
-        }
-    }
-    return NSLocalizedString(key, value: value, comment: "")
+    ReportLocalizationCache.localized(key, value: value)
 }
 
 private var reportActiveLocale: Locale {
-    let raw = UserDefaults.standard.string(forKey: "appLanguage") ?? "system"
-    return raw == "system" ? .autoupdatingCurrent : Locale(identifier: raw)
+    ReportLocalizationCache.activeLocale
 }
 
 struct ListeningSample: Sendable, Equatable {
@@ -76,11 +58,15 @@ struct Headphones: Identifiable, Sendable, Hashable, Codable {
 
     func disambiguatedName(among all: [Headphones]) -> String {
         let baseName = localizedName
-        let sameNameCount = all.filter { $0.localizedName == baseName }.count
+        var sameNameCount = 0
+        for candidate in all {
+            if candidate.localizedName == baseName {
+                sameNameCount += 1
+                if sameNameCount > 1 { break }
+            }
+        }
         guard sameNameCount > 1 else { return baseName }
-        let rawLang = UserDefaults.standard.string(forKey: "appLanguage") ?? "system"
-        let lang = (rawLang == "system" ? (Locale.preferredLanguages.first ?? "zh") : rawLang).lowercased()
-        let useCJK = lang.hasPrefix("zh") || lang.hasPrefix("ja")
+        let useCJK = ReportLocalizationCache.usesCJKPunctuation
         let resolvedLabel = localizedModelLabel
         let suffix: String? = (resolvedLabel?.isEmpty == false ? resolvedLabel : nil) ?? (modelCode?.isEmpty == false ? modelCode : nil)
         guard let suffix else { return baseName }
@@ -89,7 +75,13 @@ struct Headphones: Identifiable, Sendable, Hashable, Codable {
 
     func shortDisambiguatedName(among all: [Headphones]) -> String {
         let baseName = localizedName
-        let sameNameCount = all.filter { $0.localizedName == baseName }.count
+        var sameNameCount = 0
+        for candidate in all {
+            if candidate.localizedName == baseName {
+                sameNameCount += 1
+                if sameNameCount > 1 { break }
+            }
+        }
         guard sameNameCount > 1 else { return baseName }
         if let code = modelCode, !code.isEmpty { return "\(baseName) \(code)" }
         if let label = localizedModelLabel, !label.isEmpty { return "\(baseName) · \(label)" }
@@ -130,7 +122,7 @@ struct ListeningPeriod: Identifiable, Sendable, Codable {
     var loudSeconds = 0.0
     var energy = 0.0
     var activeDays = 0
-    var decibels: Double? { seconds > 0 ? 10 * log10(energy / seconds) : nil }
+    var decibels: Double? { seconds > 0 && energy > 0 ? 10 * log10(energy / seconds) : nil }
     var loudShare: Double { seconds > 0 ? loudSeconds / seconds : 0 }
 }
 
@@ -641,7 +633,7 @@ struct ListeningReport: Sendable, Codable {
 
     /// Disjoint time segment produced by sweeping overlapping samples with deterministic max-dB attribution.
     /// Ensures duration, equivalent dB(A), loud share, and volume bands are 100% invariant to sample fragmentation.
-    private struct AcousticSegment {
+    fileprivate struct AcousticSegment {
         let start: Date
         let end: Date
         let decibels: Double
@@ -649,7 +641,7 @@ struct ListeningReport: Sendable, Codable {
 
     /// Converts start-sorted, clipped, valid samples into disjoint contiguous segments using max active dB(A).
     /// Non-overlapping samples take an O(1) fast path without extra allocations.
-    private static func resolveDisjointSegments(_ sortedClipped: [(start: Date, end: Date, decibels: Double)]) -> [AcousticSegment] {
+    fileprivate static func resolveDisjointSegments(_ sortedClipped: [(start: Date, end: Date, decibels: Double)]) -> [AcousticSegment] {
         guard !sortedClipped.isEmpty else { return [] }
         var result: [AcousticSegment] = []
         result.reserveCapacity(sortedClipped.count)
@@ -794,13 +786,32 @@ struct ListeningReport: Sendable, Codable {
         sample.end.timeIntervalSinceReferenceDate.isFinite && (0...200).contains(sample.decibels)
     }
 
-    private static func orderedSamples(_ samples: [ListeningSample], in window: DateInterval) -> [ListeningSample] {
-        samples.filter { $0.end > window.start && $0.start < window.end && isValid($0) }
-            .sorted { a, b in
-                if a.start != b.start { return a.start < b.start }
-                if a.end != b.end { return a.end < b.end }
-                return a.decibels > b.decibels
+    fileprivate static func orderedSamples(_ samples: [ListeningSample], in window: DateInterval) -> [ListeningSample] {
+        var filtered: [ListeningSample] = []
+        filtered.reserveCapacity(min(samples.count, 4096))
+        var isSorted = true
+        var previous: ListeningSample?
+
+        for sample in samples {
+            guard sample.end > window.start && sample.start < window.end && isValid(sample) else { continue }
+            if isSorted, let prev = previous {
+                if sample.start < prev.start
+                    || (sample.start == prev.start && (sample.end < prev.end || (sample.end == prev.end && sample.decibels > prev.decibels))) {
+                    isSorted = false
+                }
             }
+            filtered.append(sample)
+            previous = sample
+        }
+
+        if isSorted {
+            return filtered
+        }
+        return filtered.sorted { a, b in
+            if a.start != b.start { return a.start < b.start }
+            if a.end != b.end { return a.end < b.end }
+            return a.decibels > b.decibels
+        }
     }
 
     private struct DayBucket {
@@ -813,14 +824,26 @@ struct ListeningReport: Sendable, Codable {
         _ samples: [ListeningSample], range: ListeningRange, device: String,
         today: Date = .now, calendar: Calendar = .current, custom: ClosedRange<Date>? = nil
     ) -> Self {
-        analyze(samples, range: range, device: device, today: today, calendar: calendar, custom: custom).report
+        analyze(
+            samples,
+            range: range,
+            device: device,
+            today: today,
+            calendar: calendar,
+            custom: custom,
+            includeAllDeviceSummaries: device == "all"
+        ).report
     }
 
     static func analyze(
         _ samples: [ListeningSample], range: ListeningRange, device: String,
-        today: Date = .now, calendar: Calendar = .current, custom: ClosedRange<Date>? = nil
+        today: Date = .now, calendar: Calendar = .current, custom: ClosedRange<Date>? = nil,
+        includeAllDeviceSummaries: Bool = true
     ) -> (report: Self, devices: [String: Double]) {
-        let first = range == .all ? samples.lazy.filter(isValid).map(\.start).min() : nil
+        let filterFirstByDevice = (device != "all" && !includeAllDeviceSummaries)
+        let first: Date? = range == .all
+            ? samples.lazy.filter { isValid($0) && (!filterFirstByDevice || $0.device == device) }.map(\.start).min()
+            : nil
         let offsets = dayBounds(range, today: today, calendar: calendar, firstRecord: first, custom: custom)
         guard let lower = offsets.first, let upper = offsets.last, upper > lower else { return (.init(), [:]) }
         let interval = DateInterval(start: lower, end: upper)
@@ -829,7 +852,7 @@ struct ListeningReport: Sendable, Codable {
 
         var perDeviceClipped: [String: [(start: Date, end: Date, decibels: Double)]] = [:]
         var targetClipped: [(start: Date, end: Date, decibels: Double)] = []
-        targetClipped.reserveCapacity(ordered.count)
+        targetClipped.reserveCapacity(device == "all" ? ordered.count : min(ordered.count, 1024))
 
         for (index, sample) in ordered.enumerated() {
             if index.isMultiple(of: 1024), Task.isCancelled { return (.init(), [:]) }
@@ -837,7 +860,9 @@ struct ListeningReport: Sendable, Codable {
             let end = min(interval.end, sample.end)
             guard end > start else { continue }
             let clipped = (start: start, end: end, decibels: sample.decibels)
-            perDeviceClipped[sample.device, default: []].append(clipped)
+            if includeAllDeviceSummaries {
+                perDeviceClipped[sample.device, default: []].append(clipped)
+            }
             if device == "all" || sample.device == device {
                 targetClipped.append(clipped)
             }
@@ -918,7 +943,7 @@ struct ListeningReport: Sendable, Codable {
         report.days = zip(offsets, buckets).map { date, bucket in
             let loud = bucket.byVolume[VolumeBand.loud.rawValue] + bucket.byVolume[VolumeBand.veryLoud.rawValue]
             return .init(date: date, seconds: bucket.seconds,
-                         decibels: bucket.seconds > 0 ? 10 * log10(bucket.energy / bucket.seconds) : nil,
+                         decibels: bucket.seconds > 0 && bucket.energy > 0 ? 10 * log10(bucket.energy / bucket.seconds) : nil,
                          loudShare: bucket.seconds > 0 ? loud / bucket.seconds : 0,
                          byVolume: bucket.byVolume)
         }
@@ -934,5 +959,203 @@ struct ListeningReport: Sendable, Codable {
         report.years = report.periods(.year, calendar: calendar)
         report.deviceSummaries = deviceSummaries
         return (report, deviceTotals)
+    }
+}
+
+// MARK: - Per-Day Headphone & Chronological Session Breakdown (Pure Logic, DST & Overlap Safe)
+
+struct ListeningDaySession: Identifiable, Sendable, Equatable {
+    let id: String
+    let deviceID: String
+    let deviceName: String
+    let start: Date
+    let end: Date
+    let seconds: Double
+    let decibels: Double?
+}
+
+struct ListeningDayDeviceUsage: Identifiable, Sendable, Equatable {
+    var id: String { deviceID }
+    let deviceID: String
+    let deviceName: String
+    let seconds: Double
+    let decibels: Double?
+    let sessionCount: Int
+    let firstStart: Date
+    let lastEnd: Date
+}
+
+struct ListeningDayBreakdown: Sendable, Equatable {
+    let dayInterval: DateInterval
+    let totalSeconds: Double
+    let devices: [ListeningDayDeviceUsage]
+    let sessions: [ListeningDaySession]
+    let hourlySeconds: [Double]
+
+    /// Denominator for per-device shares (sum of each device's deduplicated play time on this day).
+    var deviceSumSeconds: Double {
+        devices.reduce(0) { $0 + $1.seconds }
+    }
+
+    static func make(
+        for date: Date,
+        samples: [ListeningSample],
+        calendar: Calendar = .current
+    ) -> ListeningDayBreakdown? {
+        guard let dayInterval = calendar.dateInterval(of: .day, for: date), dayInterval.duration > 0 else {
+            return nil
+        }
+        let ordered = ListeningReport.orderedSamples(samples, in: dayInterval)
+        guard !ordered.isEmpty else {
+            return ListeningDayBreakdown(
+                dayInterval: dayInterval,
+                totalSeconds: 0,
+                devices: [],
+                sessions: [],
+                hourlySeconds: Array(repeating: 0.0, count: 24)
+            )
+        }
+
+        var allClipped: [(start: Date, end: Date, decibels: Double)] = []
+        allClipped.reserveCapacity(ordered.count)
+        var perDeviceClipped: [String: [(start: Date, end: Date, decibels: Double)]] = [:]
+        var deviceNames: [String: String] = [:]
+
+        for sample in ordered {
+            let start = max(dayInterval.start, sample.start)
+            let end = min(dayInterval.end, sample.end)
+            guard end > start else { continue }
+            let clipped = (start: start, end: end, decibels: sample.decibels)
+            allClipped.append(clipped)
+            perDeviceClipped[sample.device, default: []].append(clipped)
+            if deviceNames[sample.device] == nil || (deviceNames[sample.device]?.isEmpty ?? true) {
+                deviceNames[sample.device] = sample.name
+            }
+        }
+
+        guard !allClipped.isEmpty else {
+            return ListeningDayBreakdown(
+                dayInterval: dayInterval,
+                totalSeconds: 0,
+                devices: [],
+                sessions: [],
+                hourlySeconds: Array(repeating: 0.0, count: 24)
+            )
+        }
+
+        // Cross-device deduplicated total & DST-safe hourly distribution
+        let mergedAll = ListeningReport.resolveDisjointSegments(allClipped)
+        var totalSeconds = 0.0
+        var hourly = Array(repeating: 0.0, count: 24)
+        let isStandard24h = dayInterval.duration == 86400
+
+        for seg in mergedAll {
+            totalSeconds += seg.end.timeIntervalSince(seg.start)
+            var cursor = seg.start
+            while cursor < seg.end {
+                let hour: Int
+                let nextHour: Date
+                if isStandard24h {
+                    hour = min(max(0, Int(cursor.timeIntervalSince(dayInterval.start) / 3600)), 23)
+                    nextHour = dayInterval.start.addingTimeInterval(Double(hour + 1) * 3600)
+                } else {
+                    hour = calendar.component(.hour, from: cursor)
+                    guard let interval = calendar.dateInterval(of: .hour, for: cursor), interval.end > cursor else {
+                        break
+                    }
+                    nextHour = min(interval.end, dayInterval.end)
+                }
+                let stop = min(seg.end, nextHour)
+                hourly[hour] += stop.timeIntervalSince(cursor)
+                cursor = stop
+            }
+        }
+
+        // Per-device deduplication & session grouping (gap <= 180s merges; gap itself not counted; >=60s preferred with fallback)
+        var deviceUsages: [ListeningDayDeviceUsage] = []
+        var allSessions: [ListeningDaySession] = []
+
+        for (devID, rows) in perDeviceClipped {
+            let devSegments = ListeningReport.resolveDisjointSegments(rows)
+            guard !devSegments.isEmpty else { continue }
+
+            var devSeconds = 0.0
+            var devEnergy = 0.0
+            let firstStart = devSegments[0].start
+            let lastEnd = devSegments[devSegments.count - 1].end
+            let fallbackName = deviceNames[devID] ?? ""
+
+            struct RawSession {
+                var start: Date
+                var end: Date
+                var seconds: Double
+                var energy: Double
+            }
+
+            var rawSessions: [RawSession] = []
+            for seg in devSegments {
+                let added = seg.end.timeIntervalSince(seg.start)
+                guard added > 0 else { continue }
+                let segEnergy = added * pow(10, seg.decibels / 10)
+                devSeconds += added
+                devEnergy += segEnergy
+
+                if var last = rawSessions.last, seg.start.timeIntervalSince(last.end) <= 180 {
+                    last.end = max(last.end, seg.end)
+                    last.seconds += added
+                    last.energy += segEnergy
+                    rawSessions[rawSessions.count - 1] = last
+                } else {
+                    rawSessions.append(RawSession(start: seg.start, end: seg.end, seconds: added, energy: segEnergy))
+                }
+            }
+
+            guard devSeconds > 0 else { continue }
+            let significant = rawSessions.filter { $0.seconds >= 60 }
+            let keptSessions = significant.isEmpty ? rawSessions : significant
+
+            for (idx, sess) in keptSessions.enumerated() {
+                let sessDB: Double? = sess.seconds > 0 && sess.energy > 0 ? 10 * log10(sess.energy / sess.seconds) : nil
+                allSessions.append(ListeningDaySession(
+                    id: "\(devID)-\(Int(sess.start.timeIntervalSinceReferenceDate))-\(idx)",
+                    deviceID: devID,
+                    deviceName: fallbackName,
+                    start: sess.start,
+                    end: sess.end,
+                    seconds: sess.seconds,
+                    decibels: sessDB
+                ))
+            }
+
+            let devDB: Double? = devEnergy > 0 ? 10 * log10(devEnergy / devSeconds) : nil
+            deviceUsages.append(ListeningDayDeviceUsage(
+                deviceID: devID,
+                deviceName: fallbackName,
+                seconds: devSeconds,
+                decibels: devDB,
+                sessionCount: keptSessions.count,
+                firstStart: firstStart,
+                lastEnd: lastEnd
+            ))
+        }
+
+        deviceUsages.sort { a, b in
+            if a.seconds != b.seconds { return a.seconds > b.seconds }
+            return a.deviceID < b.deviceID
+        }
+
+        allSessions.sort { a, b in
+            if a.start != b.start { return a.start < b.start }
+            if a.end != b.end { return a.end < b.end }
+            return a.deviceID < b.deviceID
+        }
+
+        return ListeningDayBreakdown(
+            dayInterval: dayInterval,
+            totalSeconds: totalSeconds,
+            devices: deviceUsages,
+            sessions: allSessions,
+            hourlySeconds: hourly
+        )
     }
 }

@@ -1,7 +1,7 @@
 import XCTest
 
 @MainActor final class DashboardUITests: XCTestCase {
-    private let launchSettings = ["-healthRequestShown", "NO", "-ResonanceResetLanguage", "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
+    private let launchSettings = ["-healthRequestShown", "NO", "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
 
     func testOnboardingAndMethodology() {
         continueAfterFailure = false
@@ -16,9 +16,19 @@ import XCTest
         screenshot("00-8.2启动页")
 
         app.buttons["onboarding-settings-button"].tap()
-        XCTAssertTrue(element("settings-health-status", in: app).waitForExistence(timeout: 5))
-        XCTAssertTrue(element("settings-health-guide", in: app).exists, "未授权时设置页应展示清晰的 Apple 健康开启指引")
+        let healthRow = element("settings-health-status", in: app)
+        XCTAssertTrue(healthRow.waitForExistence(timeout: 5))
         screenshot("01-9.2未授权设置页")
+        healthRow.tap()
+        let guideBtn = element("settings-health-guide", in: app)
+        XCTAssertTrue(guideBtn.waitForExistence(timeout: 5), "进入 Apple 健康详情页后应提供查看指南入口")
+        screenshot("01b-Apple健康详情页")
+        guideBtn.tap()
+        if element("settings-open-health-app", in: app).waitForExistence(timeout: 4) {
+            screenshot("01c-健康授权指南")
+            app.navigationBars.buttons.element(boundBy: 0).tap()
+        }
+        app.navigationBars.buttons.element(boundBy: 0).tap()
         if app.buttons["settings-app-icon-link"].waitForExistence(timeout: 3) {
             app.buttons["settings-app-icon-link"].tap()
             XCTAssertTrue(element("app-icon-active-title", in: app).waitForExistence(timeout: 5))
@@ -196,7 +206,7 @@ import XCTest
     func testResonance82DarkAndEnglish() {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments = ["-healthRequestShown", "NO", "-ResonanceResetLanguage", "-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-ResonanceUITestSeed", "-ResonanceForceDark"]
+        app.launchArguments = ["-healthRequestShown", "NO", "-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-ResonanceUITestSeed", "-ResonanceForceDark"]
         app.launch()
 
         XCTAssertTrue(element("overview-total-duration", in: app).waitForExistence(timeout: 15))
@@ -279,62 +289,19 @@ import XCTest
         XCUIDevice.shared.orientation = .portrait
     }
 
-    func testLiveLanguageSwitchingUpdatesOuterUI() {
+    func testLanguageManagedBySystemSettings() {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = launchSettings + ["-ResonanceUITestSeed", "-ResonanceForceLight"]
         app.launch()
 
-        // 1. Starts in Simplified Chinese
         XCTAssertTrue(element("overview-total-duration", in: app).waitForExistence(timeout: 15))
         XCTAssertTrue(app.staticTexts["耳机回声"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["累计收听"].exists)
-        XCTAssertTrue(app.staticTexts["日均时长"].exists)
 
-        // 2. Open Settings and switch language to English
         app.buttons["open-settings-button"].tap()
-        let picker = element("settings-language-picker", in: app)
-        XCTAssertTrue(picker.waitForExistence(timeout: 5))
-        picker.tap()
-        let englishOption = app.buttons["English"].firstMatch
-        XCTAssertTrue(englishOption.waitForExistence(timeout: 5))
-        englishOption.tap()
-
-        // Settings sheet itself updates to English and stays open
-        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 5))
-        app.buttons["settings-done-button"].tap()
-
-        // 3. Outer Overview UI must update immediately to English (top bar, Hero card, Bento, Tab bar)
-        XCTAssertTrue(app.staticTexts["Resonance"].waitForExistence(timeout: 5), "外层顶部标题应立即切换为英文")
-        XCTAssertTrue(app.staticTexts["Total Listening"].waitForExistence(timeout: 5), "总览主卡应立即切换为英文")
-        XCTAssertTrue(app.staticTexts["Avg Volume"].exists, "总览主卡音量标签应立即切换为英文")
-        XCTAssertTrue(app.staticTexts["Daily Avg"].exists, "总览 Bento 卡片应立即切换为英文")
-        XCTAssertFalse(app.staticTexts["累计收听"].exists, "不应残留旧语言文案")
-
-        // 4. Native Tab Bar & Stats tab update to English
-        tapNativeTab("Stats", in: app)
-        XCTAssertTrue(app.staticTexts["Stats"].waitForExistence(timeout: 5))
-        XCTAssertTrue(element("charts-trend-readout", in: app).waitForExistence(timeout: 6))
-
-        // 5. Gear tab updates to English (including headphone edition subtitle)
-        tapNativeTab("Gear", in: app)
-        XCTAssertTrue(app.staticTexts["Gear"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["device-inspect-0"].waitForExistence(timeout: 6))
-
-        // 6. Switch back to Simplified Chinese and verify live round-trip
-        app.buttons["open-settings-button"].tap()
-        XCTAssertTrue(picker.waitForExistence(timeout: 5))
-        picker.tap()
-        let zhOption = app.buttons["简体中文"].firstMatch
-        XCTAssertTrue(zhOption.waitForExistence(timeout: 5))
-        zhOption.tap()
         XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 5))
+        XCTAssertFalse(element("settings-language-picker", in: app).exists, "应用内语言选择器应已移除，由 iOS 系统设置接管")
         app.buttons["settings-done-button"].tap()
-
-        tapNativeTab("总览", in: app)
-        XCTAssertTrue(app.staticTexts["耳机回声"].waitForExistence(timeout: 5), "切回中文后外层标题应立即更新")
-        XCTAssertTrue(app.staticTexts["累计收听"].waitForExistence(timeout: 5), "切回中文后总览主卡应立即更新")
     }
 
     @MainActor
@@ -411,7 +378,8 @@ import XCTest
         XCTAssertTrue(element("overview-total-duration", in: app).waitForExistence(timeout: 15))
 
         tapNativeTab("耳机", in: app)
-        XCTAssertTrue(element("gear-count-badge", in: app).waitForExistence(timeout: 8))
+        XCTAssertTrue(element("gear-share-title", in: app).waitForExistence(timeout: 8))
+        XCTAssertFalse(element("gear-count-badge", in: app).exists)
         screenshot("Many14-Portrait-Gear")
 
         // On compact width (iPhone portrait), test expanding the 14-device list
@@ -423,7 +391,8 @@ import XCTest
 
         // Switch to Landscape: verify NO sidebar on iPad & height-matched scrollable 14-device pane
         XCUIDevice.shared.orientation = .landscapeLeft
-        XCTAssertTrue(element("gear-count-badge", in: app).waitForExistence(timeout: 8))
+        XCTAssertTrue(element("gear-share-title", in: app).waitForExistence(timeout: 8))
+        XCTAssertFalse(element("gear-count-badge", in: app).exists)
         screenshot("Many14-Landscape-Gear")
 
         tapNativeTab("总览", in: app)
@@ -457,9 +426,11 @@ import XCTest
         XCTAssertTrue(toggle1.exists)
         screenshot("Manage-01-All-Enabled")
 
-        // 2. Batch toggle OFF first two headphones (zero modal alerts!)
+        // 2. Batch toggle OFF first two headphones (zero modal alerts, zero redundant "参与统计" / "已排除" tags!)
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS '参与统计'")).firstMatch.exists, "管理耳机页不应显示多余的「参与统计」表头文案")
         toggle0.switches.firstMatch.exists ? toggle0.switches.firstMatch.tap() : toggle0.tap()
         toggle1.switches.firstMatch.exists ? toggle1.switches.firstMatch.tap() : toggle1.tap()
+        XCTAssertFalse(app.staticTexts["已排除"].exists, "关闭开关后不应显示「已排除」Tag")
 
         let enableAllBtn = element("manage-headphones-enable-all", in: app)
         XCTAssertTrue(enableAllBtn.waitForExistence(timeout: 5), "关闭部分耳机后应出现全部计入统计按钮")
@@ -548,6 +519,122 @@ import XCTest
             || app.buttons["拷贝"].waitForExistence(timeout: 2)
         XCTAssertTrue(shareOpened, "点击分享按钮后应弹出原生系统分享菜单")
         screenshot("Dark-05-Native-Share-Sheet")
+    }
+
+    @MainActor
+    func testTimeSwipeGesturesOnTrendAndCalendar() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = launchSettings + ["-ResonanceUITestSeed", "-ResonanceForceLight"]
+        app.launch()
+
+        XCTAssertTrue(element("overview-total-duration", in: app).waitForExistence(timeout: 15))
+        tapNativeTab("统计", in: app)
+
+        // 1. Trend chart (Month view - Apple Health continuous month-by-month scrolling!)
+        if app.buttons["charts-section-趋势"].waitForExistence(timeout: 4) {
+            app.buttons["charts-section-趋势"].tap()
+        }
+        let headingEl = element("charts-trend-heading", in: app)
+        let spanEl = element("charts-trend-span", in: app)
+        let plotEl = element("charts-trend-plot", in: app)
+        XCTAssertTrue(headingEl.waitForExistence(timeout: 5))
+        XCTAssertTrue(plotEl.waitForExistence(timeout: 5))
+
+        // Default on full history is Month granularity: verify tapping `<` steps by 1 single month!
+        let monthUnit = app.buttons["charts-trend-unit-月"]
+        if monthUnit.waitForExistence(timeout: 3) {
+            monthUnit.tap()
+            RunLoop.current.run(until: Date().addingTimeInterval(0.35))
+        }
+        let initialMonthHeading = headingEl.label
+        let earlierBtn = app.buttons["charts-trend-page-earlier"]
+        XCTAssertTrue(earlierBtn.waitForExistence(timeout: 4))
+        earlierBtn.tap()
+        RunLoop.current.run(until: Date().addingTimeInterval(0.6))
+        let oneMonthBackHeading = headingEl.label
+        XCTAssertNotEqual(oneMonthBackHeading, initialMonthHeading, "月视图点按左箭头应向左滑动 1 个月")
+        screenshot("Swipe-00-Trend-MonthByMonth-1Step")
+
+        // Gentle horizontal drag on Month chart -> continuously scrolls month-by-month!
+        let dragStart = plotEl.coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: 0.5))
+        let dragEnd = plotEl.coordinate(withNormalizedOffset: CGVector(dx: 0.58, dy: 0.5))
+        dragStart.press(forDuration: 0.02, thenDragTo: dragEnd)
+        RunLoop.current.run(until: Date().addingTimeInterval(0.7))
+        let draggedMonthHeading = headingEl.label
+        XCTAssertNotEqual(draggedMonthHeading, oneMonthBackHeading, "月视图手势轻滑应按月连续平滑滑动")
+        XCTAssertTrue(spanEl.exists)
+        screenshot("Swipe-01-Trend-MonthByMonth-Drag")
+
+        // Day granularity: swipe right -> scrolls earlier days smoothly, swipe left -> returns
+        let dayUnit = app.buttons["charts-trend-unit-日"]
+        XCTAssertTrue(dayUnit.waitForExistence(timeout: 5))
+        dayUnit.tap()
+        RunLoop.current.run(until: Date().addingTimeInterval(0.4))
+        let initialDayHeading = headingEl.label
+        plotEl.swipeRight()
+        RunLoop.current.run(until: Date().addingTimeInterval(0.8))
+        let earlierDayHeading = headingEl.label
+        XCTAssertNotEqual(earlierDayHeading, initialDayHeading, "日视图向右滑动应连续滑向更早日期")
+        screenshot("Swipe-01b-Trend-Day-Earlier")
+
+        // 2. Calendar card: swipe right -> previous month, swipe left -> next month
+        let calBtn = app.buttons["charts-section-足迹"]
+        XCTAssertTrue(calBtn.waitForExistence(timeout: 5))
+        calBtn.tap()
+
+        let monthTitleEl = element("calendar-month-title", in: app)
+        let calPagerEl = element("calendar-month-pager", in: app)
+        XCTAssertTrue(monthTitleEl.waitForExistence(timeout: 6))
+        XCTAssertTrue(calPagerEl.waitForExistence(timeout: 6))
+        RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+
+        // Scroll slightly so the calendar grid is fully centered on screen
+        if !calPagerEl.isHittable {
+            app.swipeUp()
+            RunLoop.current.run(until: Date().addingTimeInterval(0.4))
+        }
+        let initialMonthTitle = monthTitleEl.label
+
+        calPagerEl.swipeRight()
+        RunLoop.current.run(until: Date().addingTimeInterval(0.6))
+        let prevMonthTitle = monthTitleEl.label
+        XCTAssertNotEqual(prevMonthTitle, initialMonthTitle, "向右滑动月历应切换到上一个月")
+        screenshot("Swipe-02-Calendar-PrevMonth")
+
+        calPagerEl.swipeLeft()
+        RunLoop.current.run(until: Date().addingTimeInterval(0.6))
+        XCTAssertEqual(monthTitleEl.label, initialMonthTitle, "向左滑动月历应切回当前月")
+    }
+
+    @MainActor
+    func testDayDetailBreakdown() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = launchSettings + ["-ResonanceUITestSeed", "-ResonanceForceLight"]
+        app.launch()
+
+        XCTAssertTrue(element("overview-total-duration", in: app).waitForExistence(timeout: 15))
+        tapNativeTab("统计", in: app)
+
+        let calBtn = app.buttons["charts-section-足迹"]
+        XCTAssertTrue(calBtn.waitForExistence(timeout: 5))
+        calBtn.tap()
+
+        let reading = element("calendar-day-reading", in: app)
+        XCTAssertTrue(reading.waitForExistence(timeout: 6))
+        reading.tap()
+
+        XCTAssertTrue(element("day-detail-devices-title", in: app).waitForExistence(timeout: 5), "当日详情应展示当日使用耳机")
+        XCTAssertTrue(element("day-detail-timeline-title", in: app).waitForExistence(timeout: 5), "当日详情应展示使用时段")
+        XCTAssertTrue(element("day-detail-device-0", in: app).exists, "当日详情应列出至少一副耳机")
+        XCTAssertTrue(element("day-detail-session-0", in: app).exists, "当日详情应列出至少一条时段记录")
+        screenshot("DayDetail-01-Overview")
+
+        if element("day-detail-device-1", in: app).exists {
+            element("day-detail-device-0", in: app).tap()
+            screenshot("DayDetail-02-Filtered")
+        }
     }
 
     private func tapNativeTab(_ title: String, in app: XCUIApplication) {

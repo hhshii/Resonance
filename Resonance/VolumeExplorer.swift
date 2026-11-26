@@ -1,7 +1,8 @@
 import SwiftUI
 
-// MARK: - SIGNATURE AUTHORED MOMENT: Luminous Apple Watch-Caliber 24-Hour Listening Chronometer
-// Built with SwiftUI @Animatable macro, luminous radial glow, 1:1 360° finger scrub & CoreHaptics crown detents.
+// MARK: - SIGNATURE AUTHORED MOMENT: Clean Horological 24-Hour Listening Chronometer
+// Restrained Apple Watch clarity: open uncaged silhouette, vibrant default overview,
+// crisp dim-to-focus active state, pure shortest-arc pointer motion & CoreHaptics crown detents.
 
 struct CircadianChronometerSection: View {
     let signature: ListeningSignature
@@ -10,22 +11,67 @@ struct CircadianChronometerSection: View {
     @State private var focusedHour: Int?
     @State private var isScrubbing = false
     @State private var entranceProgress: Double = 0
+    @State private var dialPosition: Double
+
     @Environment(\.colorScheme) private var scheme
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.locale) private var locale
+    @Environment(\.appThemeColor) private var themeColor
 
     private let blockRanges = ["00–06", "06–12", "12–18", "18–24"]
     private let blockIcons = ["moon.stars.fill", "sunrise.fill", "sun.max.fill", "sunset.fill"]
+
+    init(signature: ListeningSignature, duration: @escaping (Double) -> String) {
+        self.signature = signature
+        self.duration = duration
+        self._dialPosition = State(initialValue: Double(signature.peakHour))
+    }
 
     private var activeHour: Int {
         focusedHour ?? signature.peakHour
     }
 
+    private var isInspecting: Bool {
+        focusedHour != nil || isScrubbing
+    }
+
+    private var canResetPeak: Bool {
+        guard let focusedHour else { return false }
+        return focusedHour != signature.peakHour
+    }
+
+    private func shortestHourDelta(from current: Double, to target: Double) -> Double {
+        let modCurrent = ((current.truncatingRemainder(dividingBy: 24.0)) + 24.0).truncatingRemainder(dividingBy: 24.0)
+        var delta = target - modCurrent
+        if delta > 12.0 { delta -= 24.0 }
+        if delta < -12.0 { delta += 24.0 }
+        return delta
+    }
+
+    private func animateDial(to targetHour: Int, duration: Double = 0.32, bounce: Double = 0.08) {
+        let delta = shortestHourDelta(from: dialPosition, to: Double(targetHour))
+        if reduceMotion {
+            dialPosition += delta
+        } else {
+            withAnimation(.spring(duration: duration, bounce: bounce)) {
+                dialPosition += delta
+            }
+        }
+    }
+
     var body: some View {
         let _ = locale
+        let _ = themeColor
         let hourSec = signature.hours.indices.contains(activeHour) ? signature.hours[activeHour] : 0
         let hourShare = signature.total > 0 ? hourSec / signature.total : 0
+        let peakHourSec = max(signature.hours.max() ?? 1, 1)
+        let activeBlock = activeHour / 6
+        let isRestingPeak = !isInspecting && activeHour == signature.peakHour && hourSec > 0
+
+        // Dim intensity for non-active bars: 0.0 in vibrant default overview, 0.44 when inspecting, 0.66 while actively dragging
+        let dimLevel: Double = isScrubbing ? 0.66 : (focusedHour != nil ? 0.44 : 0.0)
+        let activeEmphasis: Double = isScrubbing ? 1.0 : (focusedHour != nil ? 0.65 : 0.0)
 
         VStack(alignment: .leading, spacing: 16) {
             SculptedBentoCard(padding: 20, cornerRadius: 30, spacing: 14) {
@@ -34,30 +80,40 @@ struct CircadianChronometerSection: View {
                         .font(.headline.weight(.semibold))
                         .tracking(-0.2)
                     Spacer()
-                    if focusedHour != nil {
-                        Button(L10n.tr("dial.reset_peak")) {
-                            TactileEngine.shared.faderDetent()
-                            withAnimation(reduceMotion ? nil : Motion.fluid) {
+                    Button(L10n.tr("dial.reset_peak")) {
+                        TactileEngine.shared.faderDetent()
+                        let peak = signature.peakHour
+                        if reduceMotion {
+                            focusedHour = nil
+                            dialPosition += shortestHourDelta(from: dialPosition, to: Double(peak))
+                        } else {
+                            withAnimation(.spring(duration: 0.30, bounce: 0.06)) {
                                 focusedHour = nil
+                                dialPosition += shortestHourDelta(from: dialPosition, to: Double(peak))
                             }
                         }
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(Palette.accent)
-                        .padding(.horizontal, 10).padding(.vertical, 5)
-                        .background(Palette.accent.opacity(0.12), in: Capsule())
-                        .buttonStyle(.plain)
                     }
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Palette.accent)
+                    .padding(.horizontal, 10).padding(.vertical, 5)
+                    .background(Palette.accent.opacity(0.12), in: Capsule())
+                    .buttonStyle(TactileCardPressStyle(reduceMotion: reduceMotion, scale: 0.95))
+                    .opacity(canResetPeak ? 1 : 0)
+                    .scaleEffect(canResetPeak ? 1.0 : 0.94)
+                    .allowsHitTesting(canResetPeak)
+                    .accessibilityHidden(!canResetPeak)
+                    .animation(reduceMotion ? nil : .spring(duration: 0.22, bounce: 0.0), value: canResetPeak)
                 }
 
                 if !typeSize.isAccessibilitySize {
                     ZStack {
-                        // Subtle radial sapphire studio bloom behind the watch bezel
+                        // Soft, restrained studio bloom behind the open bezel (same calm depth as original, gently breathes on touch)
                         Circle()
                             .fill(
                                 RadialGradient(
                                     colors: [
-                                        Palette.accent.opacity(scheme == .dark ? 0.20 : 0.12),
-                                        Palette.accentBright.opacity(scheme == .dark ? 0.06 : 0.04),
+                                        Palette.accent.opacity(scheme == .dark ? 0.19 : 0.11),
+                                        Palette.accentBright.opacity(scheme == .dark ? 0.055 : 0.035),
                                         .clear
                                     ],
                                     center: .center,
@@ -66,44 +122,73 @@ struct CircadianChronometerSection: View {
                                 )
                             )
                             .frame(width: 276, height: 276)
+                            .scaleEffect(isScrubbing && !reduceMotion ? 1.03 : 1.0)
+                            .animation(reduceMotion ? nil : .spring(duration: 0.22, bounce: 0.0), value: isScrubbing)
                             .allowsHitTesting(false)
 
                         ChronometerDialCanvas(
                             hours: signature.hours,
                             activeHour: activeHour,
-                            progress: entranceProgress,
+                            peakHour: signature.peakHour,
                             isDark: scheme == .dark,
-                            isScrubbing: isScrubbing
+                            accent: Palette.accent,
+                            accentBright: Palette.accentBright,
+                            amber: Palette.amber,
+                            dialPosition: dialPosition,
+                            progress: entranceProgress,
+                            dimProgress: dimLevel,
+                            activeProgress: activeEmphasis,
+                            scrubProgress: isScrubbing ? 1.0 : 0.0
                         )
+                        .animation(
+                            reduceMotion ? nil : .spring(duration: isScrubbing ? 0.14 : 0.28, bounce: 0.0),
+                            value: dimLevel
+                        )
+                        .animation(
+                            reduceMotion ? nil : .spring(duration: isScrubbing ? 0.14 : 0.26, bounce: isScrubbing ? 0.0 : 0.06),
+                            value: isScrubbing
+                        )
+                        .accessibilityHidden(true)
 
-                        // Center Luminous Horological Readout
+                        // Center Luminous Horological Readout — clean, zero extra chrome
                         VStack(spacing: 3) {
                             Text(String(format: "%02d:00–%02d:00", activeHour, activeHour + 1))
                                 .font(.caption.weight(.semibold))
                                 .monospacedDigit()
-                                .foregroundStyle(Palette.accent)
-                                .contentTransition(.numericText())
+                                .foregroundStyle(isInspecting ? Palette.amber : Palette.accent)
+                                .contentTransition(.numericText(value: Double(activeHour)))
                                 .animation(reduceMotion ? nil : Motion.snappy, value: activeHour)
+                                .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: isInspecting)
 
                             Text(hourSec > 0 ? L10n.compactCenterDuration(hourSec) : L10n.tr("common.no_record"))
-                                .font(.system(size: 25, weight: .bold, design: .rounded))
+                                .font(.system(size: 26, weight: .bold, design: .rounded))
                                 .tracking(-0.6)
                                 .monospacedDigit()
                                 .foregroundStyle(hourSec > 0 ? Color.primary : Palette.muted)
-                                .contentTransition(.numericText())
+                                .contentTransition(.numericText(value: hourSec))
                                 .animation(reduceMotion ? nil : Motion.snappy, value: activeHour)
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.72)
                                 .accessibilityIdentifier("chronometer-active-reading")
 
-                            Text(hourSec > 0
-                                 ? L10n.fmt("chart.day_share_fmt", L10n.sharePercent(hourShare))
-                                 : L10n.tr("dial.no_hour_playback"))
-                                .font(.caption2.weight(.medium))
-                                .monospacedDigit()
-                                .foregroundStyle(Palette.muted)
+                            Text(
+                                hourSec > 0
+                                    ? (isRestingPeak
+                                       ? "\(L10n.tr("common.peak")) · \(L10n.sharePercent(hourShare))"
+                                       : L10n.fmt("chart.day_share_fmt", L10n.sharePercent(hourShare)))
+                                    : L10n.tr("dial.no_hour_playback")
+                            )
+                            .font(.caption2.weight(.medium))
+                            .monospacedDigit()
+                            .foregroundStyle(Palette.muted)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.82)
+                            .contentTransition(.numericText(value: hourShare))
+                            .animation(reduceMotion ? nil : Motion.snappy, value: activeHour)
                         }
-                        .frame(maxWidth: 130)
+                        .frame(maxWidth: 134)
+                        .scaleEffect(isScrubbing && !reduceMotion ? 1.025 : 1.0)
+                        .animation(reduceMotion ? nil : .spring(duration: 0.16, bounce: 0.0), value: isScrubbing)
                         .allowsHitTesting(false)
                     }
                     .frame(maxWidth: .infinity)
@@ -111,7 +196,7 @@ struct CircadianChronometerSection: View {
                     .overlay {
                         GeometryReader { geo in
                             Color.clear
-                                .contentShape(Rectangle())
+                                .contentShape(Circle())
                                 .gesture(
                                     DragGesture(minimumDistance: 0)
                                         .onChanged { value in
@@ -120,36 +205,74 @@ struct CircadianChronometerSection: View {
                                             let dx = value.location.x - cx
                                             let dy = value.location.y - cy
                                             guard hypot(dx, dy) > 22 else { return }
+
                                             var angle = atan2(dy, dx) + .pi / 2.0
                                             if angle < 0 { angle += .pi * 2.0 }
-                                            let rawHour = Int(round(angle / (.pi * 2.0) * 24.0)) % 24
-                                            if focusedHour != rawHour || !isScrubbing {
-                                                if focusedHour != rawHour {
-                                                    let peak = max(signature.hours.max() ?? 1, 1)
-                                                    let norm = Float(min(max(signature.hours[rawHour] / peak, 0.2), 1.0))
-                                                    TactileEngine.shared.dialTick(intensityNormalized: norm)
+                                            let continuousHour = (angle / (.pi * 2.0)) * 24.0
+                                            let rawHour = Int(round(continuousHour)) % 24
+
+                                            let entering = !isScrubbing
+                                            if focusedHour != rawHour {
+                                                let norm = Float(min(max(signature.hours[rawHour] / peakHourSec, 0.22), 1.0))
+                                                TactileEngine.shared.dialTick(intensityNormalized: norm)
+                                            }
+
+                                            if entering {
+                                                // Instant touch-down: glide smoothly to tapped hour
+                                                isScrubbing = true
+                                                focusedHour = rawHour
+                                                let delta = shortestHourDelta(from: dialPosition, to: Double(rawHour))
+                                                if reduceMotion {
+                                                    dialPosition += delta
+                                                } else {
+                                                    withAnimation(.spring(duration: 0.20, bounce: 0.04)) {
+                                                        dialPosition += delta
+                                                    }
                                                 }
-                                                withAnimation(reduceMotion ? nil : Motion.snappy) {
-                                                    isScrubbing = true
-                                                    focusedHour = rawHour
-                                                }
+                                            } else {
+                                                // True 1:1 continuous tracking under finger during 120Hz drag
+                                                focusedHour = rawHour
+                                                let delta = shortestHourDelta(from: dialPosition, to: continuousHour)
+                                                dialPosition += delta
                                             }
                                         }
                                         .onEnded { _ in
-                                            withAnimation(reduceMotion ? nil : Motion.fluid) {
+                                            let target = Double(activeHour)
+                                            let delta = shortestHourDelta(from: dialPosition, to: target)
+                                            if reduceMotion {
                                                 isScrubbing = false
+                                                dialPosition += delta
+                                            } else {
+                                                withAnimation(.spring(duration: 0.22, bounce: 0.08)) {
+                                                    isScrubbing = false
+                                                    dialPosition += delta
+                                                }
                                             }
                                         }
                                 )
                         }
                     }
+                    .accessibilityElement(children: .contain)
+                    .accessibilityAdjustableAction { direction in
+                        let step = (direction == .increment) ? 1 : -1
+                        let nextHour = (activeHour + step + 24) % 24
+                        TactileEngine.shared.dialTick(intensityNormalized: 0.6)
+                        focusedHour = nextHour
+                        animateDial(to: nextHour, duration: 0.24, bounce: 0.04)
+                    }
                     .onAppear {
+                        dialPosition = Double(activeHour)
                         if reduceMotion {
                             entranceProgress = 1.0
-                        } else {
-                            withAnimation(.spring(response: 0.55, dampingFraction: 0.90)) {
+                        } else if entranceProgress < 1.0 {
+                            withAnimation(.spring(duration: 0.44, bounce: 0.06)) {
                                 entranceProgress = 1.0
                             }
+                        }
+                    }
+                    .onChange(of: signature.peakHour) { _, newPeak in
+                        if focusedHour == nil {
+                            animateDial(to: newPeak, duration: 0.30, bounce: 0.06)
                         }
                     }
                 } else {
@@ -164,7 +287,6 @@ struct CircadianChronometerSection: View {
                 }
             }
 
-            let activeBlock = activeHour / 6
             let maxBlock = max(signature.blockSeconds.max() ?? 1, 1)
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
                 ForEach(0..<4, id: \.self) { idx in
@@ -176,8 +298,14 @@ struct CircadianChronometerSection: View {
                         let slice = sliceStart..<(sliceStart + 6)
                         let bestInBlock = slice.max(by: { signature.hours[$0] < signature.hours[$1] }) ?? sliceStart
                         TactileEngine.shared.faderDetent(accent: true)
-                        withAnimation(reduceMotion ? nil : Motion.fluid) {
+                        if reduceMotion {
                             focusedHour = bestInBlock
+                            dialPosition += shortestHourDelta(from: dialPosition, to: Double(bestInBlock))
+                        } else {
+                            withAnimation(.spring(duration: 0.34, bounce: 0.10)) {
+                                focusedHour = bestInBlock
+                                dialPosition += shortestHourDelta(from: dialPosition, to: Double(bestInBlock))
+                            }
                         }
                     } label: {
                         SculptedBentoCard(padding: 15, cornerRadius: 22, spacing: 8) {
@@ -185,6 +313,8 @@ struct CircadianChronometerSection: View {
                                 Image(systemName: blockIcons[idx])
                                     .font(.caption.weight(.semibold))
                                     .foregroundStyle(selected ? Palette.accent : Palette.muted)
+                                    .symbolEffect(.bounce.up.byLayer, value: selected)
+                                    .symbolEffectsRemoved(reduceMotion)
                                 Text(L10n.daypart(idx))
                                     .font(.subheadline.weight(.bold))
                                     .foregroundStyle(.primary)
@@ -204,7 +334,7 @@ struct CircadianChronometerSection: View {
 
                             AcousticProgressBar(
                                 fraction: sec / maxBlock,
-                                color: selected ? Palette.accent : Palette.accentBright.opacity(0.65),
+                                color: selected ? Palette.accent : Palette.accentBright.opacity(0.58),
                                 height: 5
                             )
 
@@ -214,13 +344,19 @@ struct CircadianChronometerSection: View {
                                 .foregroundStyle(Palette.subtleInk)
                         }
                         .overlay {
-                            if selected {
-                                RoundedRectangle(cornerRadius: 22)
-                                    .strokeBorder(Palette.accent.opacity(0.75), lineWidth: 1.5)
-                            }
+                            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                                .fill(Palette.accent.opacity(selected ? (scheme == .dark ? 0.09 : 0.04) : 0))
+                                .allowsHitTesting(false)
                         }
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                                .strokeBorder(Palette.accent.opacity(selected ? 0.72 : 0), lineWidth: 1.5)
+                                .allowsHitTesting(false)
+                        }
+                        .animation(reduceMotion ? nil : .spring(duration: 0.24, bounce: 0.0), value: selected)
                     }
                     .buttonStyle(TactileCardPressStyle(reduceMotion: reduceMotion, scale: 0.96))
+                    .accessibilityAddTraits(selected ? .isSelected : [])
                     .accessibilityIdentifier("chronometer-block-\(idx)")
                 }
             }
@@ -228,115 +364,190 @@ struct CircadianChronometerSection: View {
     }
 }
 
-// MARK: - @Animatable Luminous 360° 24-Hour Chronometer Dial Canvas
+// MARK: - @Animatable Clean 360° 24-Hour Chronometer Dial Canvas
 
 @Animatable
 private struct ChronometerDialCanvas: View {
     @AnimatableIgnored let hours: [Double]
     @AnimatableIgnored let activeHour: Int
-    var progress: Double
+    @AnimatableIgnored let peakHour: Int
     @AnimatableIgnored let isDark: Bool
-    @AnimatableIgnored let isScrubbing: Bool
+    @AnimatableIgnored let accent: Color
+    @AnimatableIgnored let accentBright: Color
+    @AnimatableIgnored let amber: Color
+
+    var dialPosition: Double
+    var progress: Double
+    var dimProgress: Double
+    var activeProgress: Double
+    var scrubProgress: Double
+
+    private static let unit48: [(cos: Double, sin: Double)] = (0..<48).map { t in
+        let rad = (Double(t) / 48.0) * (.pi * 2.0) - .pi / 2.0
+        return (cos(rad), sin(rad))
+    }
+
+    private static let unit24: [(cos: Double, sin: Double)] = (0..<24).map { h in
+        let rad = (Double(h) / 24.0) * (.pi * 2.0) - .pi / 2.0
+        return (cos(rad), sin(rad))
+    }
+
+    private static let cardinals: [(hour: Int, text: String, cos: Double, sin: Double)] = [(0, "00"), (6, "06"), (12, "12"), (18, "18")].map { hr, txt in
+        let rad = (Double(hr) / 24.0) * (.pi * 2.0) - .pi / 2.0
+        return (hr, txt, cos(rad), sin(rad))
+    }
 
     var body: some View {
+        let maxVal = max(hours.max() ?? 1, 1)
+
         Canvas { context, size in
             let center = CGPoint(x: size.width / 2, y: size.height / 2)
             let outerR = min(size.width, size.height) * 0.405
             let innerR = outerR * 0.67
-            let maxBarLen = outerR - innerR - 4
-            let maxVal = max(hours.max() ?? 1, 1)
+            let maxBarLen = outerR - innerR - 4.0
+            let r0 = innerR + 4.5
 
-            // Crisp translucent sapphire watch bezel ring
+            let wrappedDial = ((dialPosition.truncatingRemainder(dividingBy: 24.0)) + 24.0).truncatingRemainder(dividingBy: 24.0)
+            let dialRad = (wrappedDial / 24.0) * (.pi * 2.0) - .pi / 2.0
+            let dialCos = cos(dialRad)
+            let dialSin = sin(dialRad)
+            let bezelInk = isDark ? Color.white : Color(red: 0.04, green: 0.14, blue: 0.34)
+
+            // 1. Crisp, open single watch bezel ring (zero outer cage, zero muddy fill)
             let baseRingRect = CGRect(
                 x: center.x - innerR, y: center.y - innerR,
                 width: innerR * 2, height: innerR * 2
             )
             context.stroke(
                 Path(ellipseIn: baseRingRect),
-                with: .color(isDark ? Color.white.opacity(0.14) : Color(red: 0.04, green: 0.14, blue: 0.34).opacity(0.10)),
+                with: .color(bezelInk.opacity(isDark ? (0.14 + 0.07 * scrubProgress) : (0.10 + 0.06 * scrubProgress))),
                 lineWidth: 1.0
             )
 
-            // 48 horological half-hour ticks inside the dial bezel
+            // 2. Batched 48 half-hour bezel ticks (2 stroke calls for 120Hz fluidity)
+            var minorTicks = Path()
+            var cardinalTicks = Path()
             for t in 0..<48 {
-                let rad = (Double(t) / 48.0) * (.pi * 2.0) - .pi / 2.0
+                let u = Self.unit48[t]
                 let isCardinal = t.isMultiple(of: 12)
                 let tickStart = innerR - (isCardinal ? 7.5 : 3.5)
-                var p = Path()
-                p.move(to: CGPoint(x: center.x + cos(rad) * tickStart, y: center.y + sin(rad) * tickStart))
-                p.addLine(to: CGPoint(x: center.x + cos(rad) * innerR, y: center.y + sin(rad) * innerR))
-                context.stroke(
-                    p,
-                    with: .color(isDark
-                        ? Color.white.opacity(isCardinal ? 0.55 : 0.18)
-                        : Color(red: 0.04, green: 0.14, blue: 0.34).opacity(isCardinal ? 0.45 : 0.14)),
-                    lineWidth: isCardinal ? 1.6 : 0.85
-                )
+                let p0 = CGPoint(x: center.x + u.cos * tickStart, y: center.y + u.sin * tickStart)
+                let p1 = CGPoint(x: center.x + u.cos * innerR, y: center.y + u.sin * innerR)
+                if isCardinal {
+                    cardinalTicks.move(to: p0)
+                    cardinalTicks.addLine(to: p1)
+                } else {
+                    minorTicks.move(to: p0)
+                    minorTicks.addLine(to: p1)
+                }
             }
+            context.stroke(
+                minorTicks,
+                with: .color(bezelInk.opacity(isDark ? 0.18 : 0.14)),
+                lineWidth: 0.85
+            )
+            context.stroke(
+                cardinalTicks,
+                with: .color(bezelInk.opacity(isDark ? 0.55 : 0.45)),
+                lineWidth: 1.6
+            )
 
-            // 24 luminous graduated radial time capsules around the bezel
+            // 3. 24 crisp luminous radial bars — pure jewel colors (zero muddy blue+amber mix)
+            let emptyBarColor = bezelInk.opacity(isDark ? 0.11 : 0.09)
+            let peakVal = hours.indices.contains(peakHour) ? hours[peakHour] : 0
+
             for h in 0..<24 {
-                let rad = (Double(h) / 24.0) * (.pi * 2.0) - .pi / 2.0
-                let ratio = (hours.indices.contains(h) ? hours[h] / maxVal : 0) * progress
-                let isActive = h == activeHour
-                let barLen = ratio > 0 ? max(6.0, maxBarLen * ratio) : 3.5
-                let r0 = innerR + 4.5
-                let r1 = r0 + barLen
+                let u = Self.unit24[h]
 
+                // Crisp gentle clockwise wave bloom on entrance (completes cleanly within 0.44s)
+                let localP = min(max((progress * 1.24) - (Double(h) / 24.0) * 0.24, 0.0), 1.0)
+                let easedP = 1.0 - pow(1.0 - localP, 3.0)
+
+                let rawRatio = hours.indices.contains(h) ? hours[h] / maxVal : 0.0
+                let ratio = rawRatio * easedP
+                let isActive = (h == activeHour)
+                let isPeakRef = (h == peakHour && peakVal > 0 && !isActive)
+
+                // Active bar lifts physically outward as you focus/scrub; default peak stays crisp & balanced
+                let extraLift = isActive ? (2.4 * activeProgress + 1.4 * scrubProgress) : 0.0
+                let barLen = rawRatio > 0 ? max(6.0, maxBarLen * ratio) : (isActive ? 5.5 : 3.5)
+                let r1 = r0 + barLen + extraLift
+
+                let pStart = CGPoint(x: center.x + u.cos * r0, y: center.y + u.sin * r0)
+                let pEnd = CGPoint(x: center.x + u.cos * r1, y: center.y + u.sin * r1)
                 var bar = Path()
-                bar.move(to: CGPoint(x: center.x + cos(rad) * r0, y: center.y + sin(rad) * r0))
-                bar.addLine(to: CGPoint(x: center.x + cos(rad) * r1, y: center.y + sin(rad) * r1))
-
-                let color: Color = {
-                    if isActive { return Palette.amber }
-                    if ratio <= 0.001 {
-                        return isDark ? Color.white.opacity(0.11) : Color(red: 0.04, green: 0.14, blue: 0.34).opacity(0.09)
-                    }
-                    let baseAlpha = isScrubbing ? 0.30 : (0.34 + 0.66 * ratio)
-                    return (ratio > 0.72 ? Palette.accentBright : Palette.accent).opacity(baseAlpha)
-                }()
+                bar.move(to: pStart)
+                bar.addLine(to: pEnd)
 
                 if isActive {
-                    // Subtle optical glow around the active hour capsule
+                    // Clean two-layer luminous amber glow: tighter in calm default state, fuller when actively inspecting/scrubbing
+                    let haloWidth = 10.5 + 3.0 * activeProgress + 2.0 * scrubProgress
+                    let haloAlpha = (isDark ? 0.26 : 0.20) + 0.14 * activeProgress + 0.08 * scrubProgress
                     context.stroke(
                         bar,
-                        with: .color(Palette.amber.opacity(0.32)),
-                        style: StrokeStyle(lineWidth: 13.0, lineCap: .round)
+                        with: .color(amber.opacity(haloAlpha)),
+                        style: StrokeStyle(lineWidth: haloWidth, lineCap: .round)
                     )
-                }
+                    context.stroke(
+                        bar,
+                        with: .color(amber),
+                        style: StrokeStyle(lineWidth: 6.4 + 1.0 * activeProgress + 0.5 * scrubProgress, lineCap: .round)
+                    )
+                } else if rawRatio <= 0.001 {
+                    context.stroke(
+                        bar,
+                        with: .color(emptyBarColor),
+                        style: StrokeStyle(lineWidth: 5.2, lineCap: .round)
+                    )
+                } else {
+                    // Pure theme color with smooth Dim-to-Focus recession; adjacent ±1 bars keep slight presence
+                    let dist = min(abs(Double(h) - wrappedDial), 24.0 - abs(Double(h) - wrappedDial))
+                    let neighborBoost = max(0.0, 1.0 - dist / 2.0) * 0.18 * dimProgress
+                    let baseAlpha = 0.38 + 0.62 * rawRatio
+                    let dimmedAlpha = isPeakRef ? max(0.55, baseAlpha * (1.0 - 0.30 * dimProgress)) : baseAlpha * (1.0 - dimProgress)
+                    let finalAlpha = min(1.0, max(0.20, dimmedAlpha + neighborBoost))
 
-                context.stroke(
-                    bar,
-                    with: .color(color),
-                    style: StrokeStyle(lineWidth: isActive ? 7.2 : 5.6, lineCap: .round)
-                )
-
-                // Precision glowing indicator bead inside the bezel for the selected hour
-                if isActive {
-                    let tipR = innerR - 12.5
-                    let tx = center.x + cos(rad) * tipR
-                    let ty = center.y + sin(rad) * tipR
-                    let halo = CGRect(x: tx - 6.5, y: ty - 6.5, width: 13, height: 13)
-                    context.fill(Path(ellipseIn: halo), with: .color(Palette.amber.opacity(0.28)))
-                    let bead = CGRect(x: tx - 4.0, y: ty - 4.0, width: 8.0, height: 8.0)
-                    context.fill(Path(ellipseIn: bead), with: .color(Palette.amber))
+                    let barColor = (rawRatio > 0.72 || isPeakRef) ? accentBright : accent
+                    context.stroke(
+                        bar,
+                        with: .linearGradient(
+                            Gradient(colors: [accent.opacity(finalAlpha * 0.85), barColor.opacity(finalAlpha)]),
+                            startPoint: pStart,
+                            endPoint: pEnd
+                        ),
+                        style: StrokeStyle(lineWidth: 5.6, lineCap: .round)
+                    )
                 }
             }
 
-            // Cardinal 24h horology labels (00 / 06 / 12 / 18) with generous margin
-            let cardinals: [(Int, String)] = [(0, "00"), (6, "06"), (12, "12"), (18, "18")]
+            // 4. Smoothly orbiting inner horological jewel bead (glides along shortest arc & tracks 1:1 on drag)
+            let tipR = innerR - 12.0
+            let tx = center.x + dialCos * tipR
+            let ty = center.y + dialSin * tipR
+
+            let haloR = 5.6 + 1.4 * activeProgress + 1.6 * scrubProgress
+            let beadR = 3.5 + 0.5 * activeProgress + 0.5 * scrubProgress
+
+            context.fill(
+                Path(ellipseIn: CGRect(x: tx - haloR, y: ty - haloR, width: haloR * 2, height: haloR * 2)),
+                with: .color(amber.opacity(0.24 + 0.12 * activeProgress + 0.12 * scrubProgress))
+            )
+            context.fill(
+                Path(ellipseIn: CGRect(x: tx - beadR, y: ty - beadR, width: beadR * 2, height: beadR * 2)),
+                with: .color(amber)
+            )
+
+            // 5. Crisp cardinal 24h horology labels (00 / 06 / 12 / 18)
             let labelR = outerR + 15.0
-            for (hr, text) in cardinals {
-                let rad = (Double(hr) / 24.0) * (.pi * 2.0) - .pi / 2.0
-                let pt = CGPoint(x: center.x + cos(rad) * labelR, y: center.y + sin(rad) * labelR)
-                let labelColor = (activeHour == hr)
-                    ? Palette.amber
-                    : (isDark ? Color.white.opacity(0.52) : Color(red: 0.22, green: 0.27, blue: 0.36).opacity(0.65))
+            let mutedLabel = isDark ? Color.white.opacity(0.52) : Color(red: 0.22, green: 0.27, blue: 0.36).opacity(0.65)
+            for item in Self.cardinals {
+                let pt = CGPoint(x: center.x + item.cos * labelR, y: center.y + item.sin * labelR)
+                let isCardinalActive = (activeHour == item.hour)
                 let resolved = context.resolve(
-                    Text(text)
-                        .font(.system(size: 11, weight: activeHour == hr ? .bold : .semibold, design: .rounded))
+                    Text(item.text)
+                        .font(.system(size: 11, weight: isCardinalActive ? .bold : .semibold, design: .rounded))
                         .monospacedDigit()
-                        .foregroundStyle(labelColor)
+                        .foregroundStyle(isCardinalActive ? amber : mutedLabel)
                 )
                 context.draw(resolved, at: pt, anchor: .center)
             }

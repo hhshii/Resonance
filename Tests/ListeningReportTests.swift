@@ -333,6 +333,41 @@ import Foundation
         precondition(pro3AltPID.id == pro3.id)
         precondition(beatsSolo4.modelCode == "A3140" && powerbeatsPro2.modelCode == "A3157" && beatsBudsPlus.modelCode == "A2871")
 
+        // Every AirPods generation must resolve to its own unique productAssetName (no accidental fallback collisions!)
+        let genAssetSamples = [
+            HeadphoneCatalog.resolve(name: "AirPods", manufacturer: "Apple Inc.", model: "A1523", hardwareVersion: nil)!,
+            HeadphoneCatalog.resolve(name: "AirPods 2", manufacturer: "Apple Inc.", model: "A2032", hardwareVersion: nil)!,
+            HeadphoneCatalog.resolve(name: "AirPods 3", manufacturer: "Apple Inc.", model: "A2564", hardwareVersion: nil)!,
+            HeadphoneCatalog.resolve(name: "AirPods 4", manufacturer: "Apple Inc.", model: "A3053", hardwareVersion: nil)!,
+            HeadphoneCatalog.resolve(name: "AirPods 5", manufacturer: "Apple Inc.", model: "A3531", hardwareVersion: nil)!,
+            HeadphoneCatalog.resolve(name: "AirPods Pro", manufacturer: "Apple Inc.", model: "A2084", hardwareVersion: nil)!,
+            HeadphoneCatalog.resolve(name: "AirPods Pro 2", manufacturer: "Apple Inc.", model: "A3048", hardwareVersion: nil)!,
+            HeadphoneCatalog.resolve(name: "AirPods Pro 3", manufacturer: "Apple Inc.", model: "A3063", hardwareVersion: nil)!,
+            HeadphoneCatalog.resolve(name: "AirPods Max", manufacturer: "Apple Inc.", model: "A3184", hardwareVersion: nil)!,
+        ]
+        let uniqueAssets = Set(genAssetSamples.map(\.productAssetName))
+        precondition(uniqueAssets.count == genAssetSamples.count,
+                     "Each AirPods generation must map to a unique asset, got: \(genAssetSamples.map { "\($0.name)=\($0.productAssetName)" })")
+
+        // Regression: wired EarPods & Powerbeats3 canonicalKeys map to their dedicated hardware assets
+        let wiredEarPods = HeadphoneCatalog.resolve(name: "EarPods", manufacturer: "Apple Inc.", model: "A1748", hardwareVersion: nil)!
+        let pb3 = HeadphoneCatalog.resolve(name: "Powerbeats3 Wireless", manufacturer: "Beats", model: "0x2003", hardwareVersion: nil)!
+        precondition(wiredEarPods.productAssetName == "HardwareEarPods", "earpods-wired must map to HardwareEarPods, got \(wiredEarPods.productAssetName)")
+        precondition(pb3.productAssetName == "HardwareBeatsInEar", "powerbeats-3 must map to HardwareBeatsInEar, got \(pb3.productAssetName)")
+
+        // Regression: single-device .all report starts on that device's own earliest sample rather than an older unrelated headphone
+        let singleDeviceHistory = ListeningReport.make(historyRows, range: .all, device: "b", today: midnight, calendar: calendar)
+        precondition(singleDeviceHistory.days.count == 1 && singleDeviceHistory.seconds == 120,
+                     "Single-device .all history should start on device b's first day, got \(singleDeviceHistory.days.count) days")
+        let fullAnalyzeForDeviceB = ListeningReport.analyze(historyRows, range: .all, device: "b", today: midnight, calendar: calendar)
+        precondition(fullAnalyzeForDeviceB.devices["a"] == 240 && fullAnalyzeForDeviceB.devices["b"] == 120,
+                     "analyze(..., includeAllDeviceSummaries: true) must preserve full multi-device history")
+
+        // Regression: ListeningPeriod.decibels guards against zero energy (-inf)
+        var emptyEnergyPeriod = ListeningPeriod(date: midnight)
+        emptyEnergyPeriod.seconds = 60
+        precondition(emptyEnergyPeriod.decibels == nil)
+
         // DeviceAcousticSummary tracks per-device 5-band breakdown, sessions & longestSession matching single-device report.
         for dev in ["a", "b"] {
             let single = ListeningReport.make(multiDeviceRows, range: .week, device: dev, today: midnight, calendar: calendar)
@@ -369,6 +404,56 @@ import Foundation
         let midnightEndSummary = ListeningReport.analyze([sample(-3600, 0, 72, "a")], range: .week, device: "all", today: midnight, calendar: calendar).report.deviceSummaries["a"]!
         precondition(midnightEndSummary.activeDays == 1 && midnightEndSummary.lastDate == midnight)
 
-        print("PASS: overlap, fragmentation-invariant max-dB, sessions & counted average, energy, bands, fractional seconds, DST 23/23.5/24.5/25h transitions, per-device union & sessions, 24h profiles, hourly dB, streaks, persona, HeadphoneCatalog multi-gen/Lightning/A2931/recorder/internalID disambiguation, full history, inclusive dates and cached weekly/monthly/yearly aggregates")
+        // Per-day breakdown: multi-device deduplication, 180s session merge (gap excluded), 60s threshold with short-session fallback, cross-midnight clipping & 25h DST day
+        let dayRows = [
+            // Cross-midnight sample ending 30m into target day on device "a"
+            sample(-1800, 1800, 70, "a"),
+            // Morning commute on "a": two segments separated by 120s gap (<=180s) -> merges into 1 session (1080s play time, gap excluded)
+            sample(8 * 3600, 8 * 3600 + 600, 72, "a"),
+            sample(8 * 3600 + 720, 8 * 3600 + 1200, 74, "a"),
+            // Overlapping duplicate on "a" inside same window -> deduplicated
+            sample(8 * 3600 + 300, 8 * 3600 + 600, 80, "a"),
+            // Stray 35s check on "a" far away -> total seconds includes 35s, but session list keeps only >=60s sessions for "a"
+            sample(12 * 3600, 12 * 3600 + 35, 65, "a"),
+            // Short-only usage on "b" (40s) overlapping "a" -> fallback preserves its 1 short session; cross-device total deduplicates overlap
+            sample(8 * 3600 + 100, 8 * 3600 + 140, 68, "b"),
+            // Evening sample on "b" crossing midnight into next day (23:40 -> 00:20 next day) -> clipped to 20m (1200s) on target day, so "b" has a >=60s session
+            sample(23 * 3600 + 2400, 24 * 3600 + 1200, 66, "b"),
+            // Device "c" ONLY has a 45s session -> fallback retains its 1 short session
+            sample(15 * 3600, 15 * 3600 + 45, 64, "c")
+        ]
+        let dayDetail = ListeningDayBreakdown.make(for: midnight, samples: dayRows, calendar: calendar)!
+        precondition(dayDetail.devices.count == 3)
+        // Device "a": 1800 + 600 + 480 + 35 = 2915s, 2 significant sessions (00:00-00:30 and 08:00-08:20)
+        let devA = dayDetail.devices.first(where: { $0.deviceID == "a" })!
+        precondition(abs(devA.seconds - 2915) < 0.001 && devA.sessionCount == 2)
+        // Device "b": 40 + 1200 = 1240s, 1 significant session (23:40-24:00)
+        let devB = dayDetail.devices.first(where: { $0.deviceID == "b" })!
+        precondition(abs(devB.seconds - 1240) < 0.001 && devB.sessionCount == 1)
+        // Device "c": 45s, 1 fallback short session
+        let devC = dayDetail.devices.first(where: { $0.deviceID == "c" })!
+        precondition(abs(devC.seconds - 45) < 0.001 && devC.sessionCount == 1)
+        // Cross-device deduplicated total excludes the 40s where "b" overlapped "a": 2915 + 1200 + 45 = 4160s
+        precondition(abs(dayDetail.totalSeconds - 4160) < 0.001)
+        // Device share sum includes each device's own deduplicated total: 2915 + 1240 + 45 = 4200s
+        precondition(abs(dayDetail.deviceSumSeconds - 4200) < 0.001)
+        // Chronological session ordering & exact play duration on merged session (1080s, not 1200s)
+        precondition(dayDetail.sessions.count == 4)
+        precondition(dayDetail.sessions[0].deviceID == "a" && abs(dayDetail.sessions[0].seconds - 1800) < 0.001)
+        precondition(dayDetail.sessions[1].deviceID == "a" && abs(dayDetail.sessions[1].seconds - 1080) < 0.001)
+        precondition(dayDetail.sessions[2].deviceID == "c" && abs(dayDetail.sessions[2].seconds - 45) < 0.001)
+        precondition(dayDetail.sessions[3].deviceID == "b" && abs(dayDetail.sessions[3].seconds - 1200) < 0.001 && dayDetail.sessions[3].end == dayDetail.dayInterval.end)
+
+        // DST 25-hour fall-back day breakdown
+        let dstDayDetail = ListeningDayBreakdown.make(
+            for: fallback,
+            samples: [.init(start: fallback, end: fallback.addingTimeInterval(25 * 3600), decibels: 75, device: "a", name: "a")],
+            calendar: eastern
+        )!
+        precondition(abs(dstDayDetail.dayInterval.duration - 25 * 3600) < 0.001)
+        precondition(abs(dstDayDetail.totalSeconds - 25 * 3600) < 0.001)
+        precondition(abs(dstDayDetail.hourlySeconds[1] - 7200) < 0.001)
+
+        print("PASS: overlap, fragmentation-invariant max-dB, sessions & counted average, energy, bands, fractional seconds, DST 23/23.5/24.5/25h transitions, per-device union & sessions, per-day breakdown, 24h profiles, hourly dB, streaks, persona, HeadphoneCatalog multi-gen/Lightning/A2931/recorder/internalID disambiguation, full history, inclusive dates and cached weekly/monthly/yearly aggregates")
     }
 }

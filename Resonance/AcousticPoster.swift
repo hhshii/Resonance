@@ -111,6 +111,7 @@ struct PosterStudioSheet: View {
     @State private var report: ListeningReport
     @State private var signature: ListeningSignature
     @State private var persona: AcousticPersona
+    @State private var highlights: ListeningHighlights
     @State private var topDevice: DeviceListeningTotal?
     @State private var devices: [DeviceListeningTotal]
     @State private var periodLabel: String
@@ -140,6 +141,7 @@ struct PosterStudioSheet: View {
         report: ListeningReport,
         signature: ListeningSignature,
         persona: AcousticPersona,
+        initialHighlights: ListeningHighlights? = nil,
         topDevice: DeviceListeningTotal?,
         devices: [DeviceListeningTotal],
         allHeadphones: [Headphones],
@@ -160,6 +162,15 @@ struct PosterStudioSheet: View {
         _report = State(initialValue: report)
         _signature = State(initialValue: signature)
         _persona = State(initialValue: persona)
+        _highlights = State(initialValue: initialHighlights ?? (targetDeviceID == "all"
+            ? ListeningHighlights(
+                report: report,
+                devices: devices,
+                allHeadphones: allHeadphones,
+                calendar: .current,
+                duration: duration
+            )
+            : .empty))
         _topDevice = State(initialValue: topDevice)
         _devices = State(initialValue: devices)
         _periodLabel = State(initialValue: periodLabel)
@@ -219,16 +230,6 @@ struct PosterStudioSheet: View {
             return availableStyles.first ?? .summary
         }
         return current
-    }
-
-    private var highlights: ListeningHighlights {
-        ListeningHighlights(
-            report: report,
-            devices: devices,
-            allHeadphones: allHeadphones,
-            calendar: calendar,
-            duration: duration
-        )
     }
 
     private func shortRangeLabel(_ item: ListeningRange) -> String {
@@ -292,13 +293,15 @@ struct PosterStudioSheet: View {
                                             .font(.caption.weight(.semibold))
                                             .lineLimit(1)
                                         Image(systemName: "chevron.down")
-                                            .font(.system(size: 9, weight: .bold))
+                                            .font(.caption2.weight(.bold))
                                             .foregroundStyle(Palette.muted)
                                     }
                                     .foregroundStyle(.primary)
                                     .padding(.horizontal, 12)
-                                    .frame(height: 34)
+                                    .frame(height: 38)
                                     .glassEffect(.regular.interactive(), in: .capsule)
+                                    .frame(minHeight: 44)
+                                    .contentShape(Rectangle())
                                 }
                                 .tint(.primary)
                                 .accessibilityLabel(L10n.tr("tab.headphones"))
@@ -333,13 +336,15 @@ struct PosterStudioSheet: View {
                                         .font(.caption.weight(.semibold))
                                         .lineLimit(1)
                                     Image(systemName: "chevron.down")
-                                        .font(.system(size: 9, weight: .bold))
+                                        .font(.caption2.weight(.bold))
                                         .foregroundStyle(Palette.muted)
                                 }
                                 .foregroundStyle(.primary)
                                 .padding(.horizontal, 12)
-                                .frame(height: 34)
+                                .frame(height: 38)
                                 .glassEffect(.regular.interactive(), in: .capsule)
+                                .frame(minHeight: 44)
+                                .contentShape(Rectangle())
                             }
                             .tint(.primary)
                             .accessibilityLabel(L10n.tr("menu.range_title"))
@@ -408,7 +413,7 @@ struct PosterStudioSheet: View {
                             .background(Palette.innerWell, in: Capsule())
                         }
 
-                        HStack(spacing: 12) {
+                        HStack(spacing: 4) {
                             ForEach(PosterTheme.allCases) { finish in
                                 let selected = theme == finish
                                 Button {
@@ -432,6 +437,8 @@ struct PosterStudioSheet: View {
                                                 Circle().strokeBorder(Palette.accent, lineWidth: 2)
                                             }
                                         }
+                                        .frame(width: 44, height: 44)
+                                        .contentShape(Circle())
                                 }
                                 .buttonStyle(.plain)
                                 .accessibilityLabel(finish.localizedTitle)
@@ -449,24 +456,28 @@ struct PosterStudioSheet: View {
                         } description: {
                             Text(L10n.tr("empty.desc"))
                         } actions: {
-                            if isSingleDevice {
-                                Button(L10n.tr("empty.show_all_devices")) {
-                                    TactileEngine.shared.lockConfirm()
-                                    hasChangedFilter = true
-                                    selectedDeviceID = "all"
+                            GlassEffectContainer(spacing: 10) {
+                                HStack(spacing: 10) {
+                                    if isSingleDevice {
+                                        Button(L10n.tr("empty.show_all_devices")) {
+                                            TactileEngine.shared.lockConfirm()
+                                            hasChangedFilter = true
+                                            selectedDeviceID = "all"
+                                        }
+                                        .buttonStyle(.glassProminent)
+                                        .tint(Palette.accent)
+                                        .buttonBorderShape(.capsule)
+                                    }
+                                    Button(L10n.tr("empty.reset_history")) {
+                                        TactileEngine.shared.lockConfirm()
+                                        hasChangedFilter = true
+                                        selectedDeviceID = "all"
+                                        posterRange = .all
+                                    }
+                                    .buttonStyle(.glass)
+                                    .buttonBorderShape(.capsule)
                                 }
-                                .buttonStyle(.glassProminent)
-                                .tint(Palette.accent)
-                                .buttonBorderShape(.capsule)
                             }
-                            Button(L10n.tr("empty.reset_history")) {
-                                TactileEngine.shared.lockConfirm()
-                                hasChangedFilter = true
-                                selectedDeviceID = "all"
-                                posterRange = .all
-                            }
-                            .buttonStyle(.glass)
-                            .buttonBorderShape(.capsule)
                         }
                     }
                     .padding(.horizontal, 22)
@@ -474,17 +485,21 @@ struct PosterStudioSheet: View {
                 }
 
                 Spacer(minLength: 10)
-
-                // Bottom Action Dock: Direct Save Image + Native iOS Share Sheet (with Save Image / AirDrop / Copy)
-                VStack(spacing: 10) {
-                    if isSnapshotUpToDate, report.seconds > 0, let image = renderedImage {
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .safeAreaBar(edge: .bottom) {
+                if report.seconds > 0 {
+                    let readyImage = isSnapshotUpToDate ? renderedImage : nil
+                    GlassEffectContainer(spacing: 10) {
                         HStack(spacing: 10) {
                             Button {
-                                savePosterToPhotos(image)
+                                if let image = readyImage {
+                                    savePosterToPhotos(image)
+                                }
                             } label: {
                                 Label(
                                     saveFeedback == .saved ? L10n.tr("poster.saved_btn") : L10n.tr("poster.save_btn"),
-                                    systemImage: saveFeedback == .saved ? "checkmark.circle.fill" : "square.and.arrow.down"
+                                    systemImage: saveFeedback == .saved ? "checkmark" : "square.and.arrow.down"
                                 )
                                 .font(.subheadline.weight(.semibold))
                                 .frame(maxWidth: .infinity, minHeight: 48)
@@ -493,10 +508,11 @@ struct PosterStudioSheet: View {
                             .buttonStyle(.glass)
                             .tint(saveFeedback == .saved ? Palette.teal : .primary)
                             .buttonBorderShape(.capsule)
-                            .disabled(saveFeedback == .saving)
+                            .disabled(readyImage == nil || saveFeedback == .saving)
                             .accessibilityIdentifier("poster-save-button")
 
                             Button {
+                                guard let image = readyImage else { return }
                                 TactileEngine.shared.faderDetent()
                                 presentSystemShareSheet(image: image)
                             } label: {
@@ -507,15 +523,17 @@ struct PosterStudioSheet: View {
                             .buttonStyle(.glassProminent)
                             .tint(Palette.accent)
                             .buttonBorderShape(.capsule)
+                            .disabled(readyImage == nil)
                             .accessibilityIdentifier("poster-share-button")
                         }
                     }
+                    .opacity(readyImage != nil ? 1 : 0.45)
+                    .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: readyImage != nil)
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 10)
+                    .frame(maxWidth: 440)
                 }
-                .padding(.horizontal, 18)
-                .padding(.bottom, 18)
-                .frame(maxWidth: 440)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Palette.canvas)
             .navigationTitle(L10n.tr("poster.title"))
             .navigationBarTitleDisplayMode(.inline)
@@ -526,7 +544,6 @@ struct PosterStudioSheet: View {
             }
         }
         .presentationDetents([.large])
-        .presentationDragIndicator(.visible)
         .presentationCornerRadius(34)
         .alert(L10n.tr("poster.photo_denied_title"), isPresented: $showPhotoPermissionAlert) {
             Button(L10n.tr("poster.photo_open_settings")) {
@@ -557,6 +574,11 @@ struct PosterStudioSheet: View {
         }
         .task(id: renderTaskKey) {
             if isSnapshotUpToDate && report.seconds > 0 {
+                // Debounce off-initial renders so rapid swiping through styles/themes cancels stale @3x snapshots.
+                if renderedImage != nil {
+                    try? await Task.sleep(for: .milliseconds(120))
+                    guard !Task.isCancelled else { return }
+                }
                 renderPoster()
             } else {
                 renderedImage = nil
@@ -617,7 +639,7 @@ struct PosterStudioSheet: View {
         let day = cal.startOfDay(for: Date.now)
         let fallbackTop = initialTopDevice
 
-        let worker = Task.detached(priority: .userInitiated) { () -> (ListeningReport, [DeviceListeningTotal], DeviceListeningTotal?, String) in
+        let worker = Task.detached(priority: .userInitiated) { () -> (ListeningReport, [DeviceListeningTotal], DeviceListeningTotal?, String, ListeningSignature, AcousticPersona, ListeningHighlights) in
             let allRes = ListeningReport.analyze(allSamples, range: range, device: "all", today: day, calendar: cal, custom: custom)
             let activeRep: ListeningReport = (target == "all")
                 ? allRes.report
@@ -654,10 +676,20 @@ struct PosterStudioSheet: View {
                 return L10n.intervalYMAbbrD(start, end)
             }()
 
-            return (activeRep, totals, resolvedTop, periodStr)
+            let sig = ListeningSignature(report: activeRep)
+            let pers = AcousticPersona(report: activeRep)
+            let hl = ListeningHighlights(
+                report: activeRep,
+                devices: totals,
+                allHeadphones: headphones,
+                calendar: cal,
+                duration: L10n.duration
+            )
+
+            return (activeRep, totals, resolvedTop, periodStr, sig, pers, hl)
         }
 
-        let (newReport, newDevices, newTop, newPeriod) = await withTaskCancellationHandler {
+        let (newReport, newDevices, newTop, newPeriod, newSignature, newPersona, newHighlights) = await withTaskCancellationHandler {
             await worker.value
         } onCancel: {
             worker.cancel()
@@ -665,8 +697,9 @@ struct PosterStudioSheet: View {
         guard !Task.isCancelled, recomputeGeneration == gen else { return }
 
         report = newReport
-        signature = ListeningSignature(report: newReport)
-        persona = AcousticPersona(report: newReport)
+        signature = newSignature
+        persona = newPersona
+        highlights = newHighlights
         devices = newDevices
         topDevice = newTop
         periodLabel = newPeriod
@@ -678,11 +711,13 @@ struct PosterStudioSheet: View {
     }
 
     private func posterPreviewFrame(for cardStyle: PosterStyle) -> some View {
-        canvas(for: cardStyle)
+        let shape = RoundedRectangle(cornerRadius: 26, style: .continuous)
+        return canvas(for: cardStyle)
+            .environment(\.colorScheme, theme.isLight ? .light : .dark)
             .fixedSize(horizontal: false, vertical: true)
-            .clipShape(RoundedRectangle(cornerRadius: 26))
+            .clipShape(shape)
             .overlay {
-                RoundedRectangle(cornerRadius: 26)
+                shape
                     .strokeBorder(theme.rule, lineWidth: 0.8)
             }
             .shadow(color: Color.black.opacity(theme.isLight ? 0.10 : 0.34), radius: 22, x: 0, y: 10)
@@ -691,21 +726,19 @@ struct PosterStudioSheet: View {
 
     @MainActor
     private func renderPoster() {
-        // Full-bleed edge-to-edge render (NO outer rounded-rect clip -> zero white/transparent corner wedges!)
+        // Full-bleed opaque @3x render via cgImage directly (eliminates redundant second UIGraphicsImageRenderer pass!)
         let renderer = ImageRenderer(
             content: canvas(for: activeStyle)
+                .environment(\.colorScheme, theme.isLight ? .light : .dark)
+                .environment(\.calendar, calendar)
                 .frame(width: 390)
         )
         renderer.scale = 3.0
         renderer.isOpaque = true
-        if let raw = renderer.uiImage {
-            let format = UIGraphicsImageRendererFormat()
-            format.scale = raw.scale
-            format.opaque = true
-            let flattened = UIGraphicsImageRenderer(size: raw.size, format: format).image { _ in
-                raw.draw(at: .zero)
-            }
-            renderedImage = flattened
+        if let cg = renderer.cgImage {
+            renderedImage = UIImage(cgImage: cg, scale: renderer.scale, orientation: .up)
+        } else if let raw = renderer.uiImage {
+            renderedImage = raw
         }
     }
 
@@ -773,7 +806,7 @@ struct PosterStudioSheet: View {
                 }
 
                 HStack(alignment: .center, spacing: 14) {
-                    HardwareProductView(kind: heroKind, size: 116)
+                    HardwareProductView(kind: heroKind, assetName: topDevice?.headphone.productAssetName, size: 116, synchronous: true)
                     VStack(alignment: .leading, spacing: 5) {
                         Text(persona.title)
                             .font(.caption.weight(.semibold))
@@ -834,10 +867,14 @@ struct PosterStudioSheet: View {
                                 .font(.caption2)
                                 .foregroundStyle(theme.secondaryInk)
                             Spacer()
-                            Text(
-                                top.headphone.disambiguatedName(among: allHeadphones)
-                                    + (isSingleDevice ? (top.headphone.modelCode.map { " · \($0)" } ?? "") : " · \(topShare)")
-                            )
+                            let resolvedTopName = top.headphone.disambiguatedName(among: allHeadphones)
+                            let singleSuffix: String = {
+                                guard let code = top.headphone.modelCode,
+                                      !code.isEmpty,
+                                      !resolvedTopName.localizedCaseInsensitiveContains(code) else { return "" }
+                                return " · \(code)"
+                            }()
+                            Text(resolvedTopName + (isSingleDevice ? singleSuffix : " · \(topShare)"))
                             .font(.caption.weight(.semibold))
                             .monospacedDigit()
                             .foregroundStyle(theme.primaryInk)
@@ -968,7 +1005,7 @@ struct PosterStudioSheet: View {
                         }
                     }
                     .padding(.horizontal, 12).padding(.vertical, 10)
-                    .background(theme.tileFill, in: RoundedRectangle(cornerRadius: 14))
+                    .background(theme.tileFill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
 
                 HStack(alignment: .bottom, spacing: 2.5) {
@@ -1041,7 +1078,7 @@ struct PosterStudioSheet: View {
                             .foregroundStyle(theme.accent)
                             .padding(.horizontal, 9).padding(.vertical, 3.5)
                             .background(theme.accent.opacity(theme.isLight ? 0.12 : 0.20), in: Capsule())
-                        Text("「\(persona.motto)」")
+                        Text(ReportLocalizationCache.usesCJKPunctuation ? "「\(persona.motto)」" : "“\(persona.motto)”")
                             .font(.caption2.weight(.medium))
                             .foregroundStyle(theme.secondaryInk)
                             .lineLimit(2)
@@ -1060,22 +1097,24 @@ struct PosterStudioSheet: View {
                         Text(tag)
                             .font(.system(size: 10, weight: .semibold))
                             .foregroundStyle(theme.primaryInk.opacity(0.88))
-                            .padding(.horizontal, 8.5).padding(.vertical, 4)
+                            .padding(.horizontal, 8).padding(.vertical, 4)
                             .background(theme.tileFill, in: Capsule())
                             .lineLimit(1)
+                            .minimumScaleFactor(0.75)
                     }
                     if let styleTag {
                         Text(styleTag)
                             .font(.system(size: 10, weight: .semibold))
                             .foregroundStyle(theme.warmAccent)
-                            .padding(.horizontal, 8.5).padding(.vertical, 4)
+                            .padding(.horizontal, 8).padding(.vertical, 4)
                             .background(theme.warmAccent.opacity(theme.isLight ? 0.12 : 0.18), in: Capsule())
                             .lineLimit(1)
+                            .minimumScaleFactor(0.75)
                     }
                     Spacer(minLength: 0)
                 }
 
-                // 4 Bipolar NetEase-Style Trait Micro-Bars on DNA Poster
+                // 4 Bipolar NetEase-Style Trait Micro-Bars on DNA Poster (Canvas for deterministic ImageRenderer layout)
                 let axisCols = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
                 LazyVGrid(columns: axisCols, spacing: 8) {
                     ForEach(persona.axes) { axis in
@@ -1090,25 +1129,27 @@ struct PosterStudioSheet: View {
                                     .font(.system(size: 9.5, weight: v >= 0.5 ? .bold : .medium))
                                     .foregroundStyle(v >= 0.5 ? theme.primaryInk : theme.secondaryInk)
                             }
-                            GeometryReader { g in
-                                let w = g.size.width
-                                ZStack(alignment: .leading) {
-                                    Capsule().fill(theme.rule).frame(height: 4)
-                                    let x0 = min(w * 0.5, w * v)
-                                    let sw = max(4, abs(w * v - w * 0.5))
-                                    Capsule().fill(theme.accent).frame(width: sw, height: 4).offset(x: x0)
-                                    Circle()
-                                        .fill(theme.primaryInk)
-                                        .frame(width: 7.5, height: 7.5)
-                                        .offset(x: min(max(0, w * v - 3.75), max(0, w - 7.5)))
-                                }
+                            Canvas { ctx, size in
+                                let w = size.width
+                                let midY = size.height / 2
+                                let trackRect = CGRect(x: 0, y: midY - 2, width: w, height: 4)
+                                ctx.fill(Path(roundedRect: trackRect, cornerRadius: 2), with: .color(theme.rule))
+
+                                let x0 = min(w * 0.5, w * v)
+                                let sw = max(4, abs(w * v - w * 0.5))
+                                let segRect = CGRect(x: x0, y: midY - 2, width: sw, height: 4)
+                                ctx.fill(Path(roundedRect: segRect, cornerRadius: 2), with: .color(theme.accent))
+
+                                let cx = min(max(3.75, w * v), max(3.75, w - 3.75))
+                                let knobRect = CGRect(x: cx - 3.75, y: midY - 3.75, width: 7.5, height: 7.5)
+                                ctx.fill(Path(ellipseIn: knobRect), with: .color(theme.primaryInk))
                             }
                             .frame(height: 8)
                         }
                     }
                 }
                 .padding(.horizontal, 12).padding(.vertical, 10)
-                .background(theme.tileFill, in: RoundedRectangle(cornerRadius: 16))
+                .background(theme.tileFill, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
 
                 let cols = [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)]
                 LazyVGrid(columns: cols, spacing: 10) {
@@ -1164,7 +1205,7 @@ struct PosterStudioSheet: View {
                 }
                 .padding(.horizontal, 12).padding(.vertical, 9)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(theme.tileFill, in: RoundedRectangle(cornerRadius: 14))
+                .background(theme.tileFill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
             .padding(24)
         }
@@ -1268,7 +1309,7 @@ struct PosterStudioSheet: View {
                 .frame(height: 98)
                 .padding(.vertical, 8)
                 .padding(.horizontal, 10)
-                .background(theme.tileFill, in: RoundedRectangle(cornerRadius: 18))
+                .background(theme.tileFill, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
 
                 HStack(spacing: 10) {
                     posterTile(L10n.tr("bento.daily_avg"), value: duration(sliceInsights.activeDayAverage))
@@ -1342,7 +1383,7 @@ struct PosterStudioSheet: View {
                         .lineLimit(1)
                         .minimumScaleFactor(0.55)
 
-                    HardwareProductView(kind: heroKind, size: 156)
+                    HardwareProductView(kind: heroKind, assetName: topDevice?.headphone.productAssetName, size: 156, synchronous: true)
                 }
                 .frame(height: 178)
 
@@ -1443,7 +1484,7 @@ struct PosterStudioSheet: View {
             }
 
             HStack(spacing: 8) {
-                HardwareProductView(kind: award.device.headphone.visualKind, size: 38)
+                HardwareProductView(kind: award.device.headphone.visualKind, assetName: award.device.headphone.productAssetName, size: 38, synchronous: true)
                 VStack(alignment: .leading, spacing: 1.5) {
                     Text(award.deviceName)
                         .font(.caption2.weight(.semibold))
@@ -1467,7 +1508,7 @@ struct PosterStudioSheet: View {
         }
         .padding(11)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(theme.tileFill, in: RoundedRectangle(cornerRadius: 16))
+        .background(theme.tileFill, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
     private func posterSimpleAwardTile(icon: String, label: String, value: String, sub: String) -> some View {
@@ -1495,7 +1536,7 @@ struct PosterStudioSheet: View {
         }
         .padding(11)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(theme.tileFill, in: RoundedRectangle(cornerRadius: 16))
+        .background(theme.tileFill, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
     private func posterTile(_ label: String, value: String) -> some View {
@@ -1510,7 +1551,7 @@ struct PosterStudioSheet: View {
         }
         .padding(.horizontal, 10).padding(.vertical, 9)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(theme.tileFill, in: RoundedRectangle(cornerRadius: 14))
+        .background(theme.tileFill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
     @MainActor

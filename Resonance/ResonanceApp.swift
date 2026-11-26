@@ -15,15 +15,11 @@ enum ResonanceSpace: Hashable {
 
 @main struct ResonanceApp: App {
     @AppStorage("appColorScheme") private var appearanceRaw: Int = AppAppearancePreference.system.rawValue
-    @AppStorage("appLanguage") private var appLanguageRaw: String = AppLanguagePreference.system.rawValue
     @AppStorage("appThemeColor") private var appThemeColorRaw: String = AppThemeColor.sapphire.rawValue
 
     init() {
-        #if targetEnvironment(simulator)
-        if ProcessInfo.processInfo.arguments.contains("-ResonanceResetLanguage") {
-            UserDefaults.standard.removeObject(forKey: "appLanguage")
-        }
-        #endif
+        // Clear any legacy in-app language override so iOS per-app language in Settings.app is always authoritative
+        UserDefaults.standard.removeObject(forKey: "appLanguage")
         let initialTheme = AppThemeColor.resolved(
             rawValue: UserDefaults.standard.string(forKey: "appThemeColor") ?? AppThemeColor.sapphire.rawValue
         )
@@ -38,19 +34,10 @@ enum ResonanceSpace: Hashable {
         AppThemeColor.resolved(rawValue: appThemeColorRaw)
     }
 
-    private var resolvedLocale: Locale {
-        if let pref = AppLanguagePreference(rawValue: appLanguageRaw), pref != .system {
-            return pref.locale
-        }
-        return .autoupdatingCurrent
-    }
-
     var body: some Scene {
         let theme = resolvedTheme
-        let _ = Palette.setTheme(theme)
         WindowGroup {
             ListeningView()
-                .environment(\.locale, resolvedLocale)
                 .environment(\.appThemeColor, theme)
                 .tint(theme.accent)
                 .onAppear {
@@ -74,7 +61,6 @@ private struct ReportKey: Hashable, Sendable {
     let custom: ClosedRange<Date>?
     let day: Date
     let calendar: Calendar
-    let language: String
 }
 
 private struct ReportSnapshot: Sendable {
@@ -87,13 +73,12 @@ private struct ReportSnapshot: Sendable {
 }
 
 private enum AppModal: String, Identifiable {
-    case poster, methodology, customDate, settings, monthJump
+    case poster, methodology, customDate, settings, monthJump, healthGuide
     var id: Self { self }
 }
 
 struct ListeningView: View {
-    @StateObject private var store = ListeningStore()
-    @AppStorage("appLanguage") private var appLanguageRaw: String = AppLanguagePreference.system.rawValue
+    @State private var store = ListeningStore()
     @AppStorage("appThemeColor") private var appThemeColorRaw: String = AppThemeColor.sapphire.rawValue
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -103,7 +88,7 @@ struct ListeningView: View {
     @Environment(\.calendar) private var calendar
     @Environment(\.verticalSizeClass) private var verticalSizeClass
 
-    @State private var today = Date.now
+    @State private var todayStart = Calendar.current.startOfDay(for: .now)
     @State private var space: ResonanceSpace = .overview
     @State private var chartSection: ChartStudioSection = .trend
     @State private var chosenCalendarDate: Date?
@@ -112,13 +97,18 @@ struct ListeningView: View {
     @State private var modal: AppModal?
     @State private var customStart = Calendar.current.date(byAdding: .day, value: -29, to: .now) ?? .now
     @State private var customEnd = Date.now
-    @State private var snapshots: [ReportSnapshot] = []
+    @State private var snapshotCache: [ReportKey: ReportSnapshot] = [:]
+    @State private var snapshotOrder: [ReportKey] = []
+    @State private var launchSnapshot: ReportSnapshot?
     @State private var lastOverviewSnapshot: ReportSnapshot?
     @State private var lastAllSnapshot: ReportSnapshot?
 
     @State private var inspectedDevice: DeviceListeningTotal?
     @State private var inspectedDeviceReport: ListeningReport?
     @State private var onboardingRevealed = false
+    @State private var isRetryingHealth = false
+    @State private var retryEmptyHintVisible = false
+    @State private var retryHintTask: Task<Void, Never>?
 
     private var normalizedCustomRange: ClosedRange<Date>? {
         guard store.range == .custom else { return nil }
@@ -128,79 +118,31 @@ struct ListeningView: View {
     private var allKey: ReportKey {
         .init(revision: store.revision, range: store.range, device: "all",
               custom: normalizedCustomRange,
-              day: calendar.startOfDay(for: today), calendar: calendar, language: appLanguageRaw)
+              day: todayStart, calendar: calendar)
     }
 
     private var overviewKey: ReportKey {
         .init(revision: store.revision, range: store.range, device: store.selectedDevice,
               custom: normalizedCustomRange,
-              day: calendar.startOfDay(for: today), calendar: calendar, language: appLanguageRaw)
+              day: todayStart, calendar: calendar)
     }
 
     private var inspectedDeviceKey: ReportKey? {
         guard let target = inspectedDevice else { return nil }
         return .init(revision: store.revision, range: store.range, device: target.id,
                      custom: normalizedCustomRange,
-                     day: calendar.startOfDay(for: today), calendar: calendar, language: appLanguageRaw)
+                     day: todayStart, calendar: calendar)
     }
 
-    private var currentAll: ReportSnapshot? { snapshots.first { $0.key == allKey } }
-    private var currentOverview: ReportSnapshot? { snapshots.first { $0.key == overviewKey } }
-
-    private var coldLaunchSnapshot: ReportSnapshot? {
-        guard let cached = store.cachedLaunch,
-              cached.isCompatible(
-                range: store.range,
-                day: calendar.startOfDay(for: today),
-                calendar: calendar,
-                excludedDeviceIDs: store.excludedDeviceIDs.sorted()
-              ) else {
-            return nil
-        }
-        let totals = cached.headphones.compactMap { item -> DeviceListeningTotal? in
-            guard let seconds = cached.deviceTotals[item.id], seconds > 0 else { return nil }
-            let summary = cached.report.deviceSummaries[item.id]
-            return DeviceListeningTotal(
-                headphone: item,
-                seconds: seconds,
-                decibels: summary?.decibels,
-                loudShare: summary?.loudShare ?? 0,
-                activeDays: summary?.activeDays ?? 0,
-                sessions: summary?.sessions ?? 0,
-                longestSession: summary?.longestSession ?? 0,
-                hours: summary?.hours ?? Array(repeating: 0.0, count: 24),
-                byVolume: summary?.byVolume ?? VolumeBand.zeroDurations,
-                firstDate: summary?.firstDate,
-                lastDate: summary?.lastDate
-            )
-        }.sorted {
-            if $0.seconds == $1.seconds { return $0.headphone.name < $1.headphone.name }
-            return $0.seconds > $1.seconds
-        }
-        return ReportSnapshot(
-            key: allKey,
-            report: cached.report,
-            devices: totals,
-            signature: ListeningSignature(report: cached.report),
-            persona: AcousticPersona(report: cached.report),
-            highlights: ListeningHighlights(
-                report: cached.report,
-                devices: totals,
-                allHeadphones: cached.headphones,
-                calendar: calendar,
-                duration: L10n.duration
-            )
-        )
-    }
+    private var currentAll: ReportSnapshot? { snapshotCache[allKey] }
+    private var currentOverview: ReportSnapshot? { snapshotCache[overviewKey] }
 
     private var displayedAllSnapshot: ReportSnapshot? {
-        guard let snap = currentAll ?? lastAllSnapshot ?? coldLaunchSnapshot else { return nil }
-        return snap.key.language == appLanguageRaw ? snap : relocalized(snap, language: appLanguageRaw)
+        currentAll ?? lastAllSnapshot ?? launchSnapshot
     }
     private var displayedOverviewSnapshot: ReportSnapshot? {
         if store.selectedDevice == "all" { return displayedAllSnapshot }
-        guard let snap = currentOverview ?? lastOverviewSnapshot ?? displayedAllSnapshot else { return nil }
-        return snap.key.language == appLanguageRaw ? snap : relocalized(snap, language: appLanguageRaw)
+        return currentOverview ?? lastOverviewSnapshot ?? displayedAllSnapshot
     }
 
     private var activeHeadphone: Headphones? {
@@ -218,14 +160,11 @@ struct ListeningView: View {
     }
 
     var body: some View {
-        let _ = appLanguageRaw // trigger live re-evaluation of localized copy when user changes language in Settings
         let activeTheme = AppThemeColor.resolved(rawValue: appThemeColorRaw)
-        let _ = Palette.setTheme(activeTheme)
         ZStack {
             if !store.hasDisplayableData {
                 StudioAtmosphereBackdrop()
                 appleStudioOnboarding
-                    .id("\(appLanguageRaw)-\(appThemeColorRaw)")
             } else {
                 TabView(selection: $space) {
                     Tab(L10n.tr("tab.overview"), systemImage: "waveform", value: ResonanceSpace.overview) {
@@ -237,10 +176,6 @@ struct ListeningView: View {
                                 devices: snapshot.devices,
                                 periodLabel: period(snapshot.report),
                                 duration: L10n.duration,
-                                onOpenHourly: {
-                                    chartSection = .clock
-                                    space = .charts
-                                },
                                 onRefresh: { await store.refresh() }
                             )
                         }
@@ -280,20 +215,13 @@ struct ListeningView: View {
                         }
                     }
                 }
-                .id("\(appLanguageRaw)-\(appThemeColorRaw)")
                 .tabViewStyle(.tabBarOnly)
                 .tabBarMinimizeBehavior(.onScrollDown)
             }
         }
         .tint(activeTheme.accent)
-        .onChange(of: appLanguageRaw) { _, newLang in
-            snapshots = snapshots.map { relocalized($0, language: newLang) }
-            if let lastAll = lastAllSnapshot {
-                lastAllSnapshot = relocalized(lastAll, language: newLang)
-            }
-            if let lastOverview = lastOverviewSnapshot {
-                lastOverviewSnapshot = relocalized(lastOverview, language: newLang)
-            }
+        .task(id: store.cachedLaunch?.savedAt) {
+            await buildLaunchSnapshotIfNeeded()
         }
         .task(id: allKey) { await buildReport(allKey, isAll: true) }
         .task(id: overviewKey) {
@@ -308,13 +236,15 @@ struct ListeningView: View {
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
-                today = .now
+                let start = calendar.startOfDay(for: .now)
+                if start != todayStart { todayStart = start }
                 TactileEngine.shared.prepare()
                 Task { await store.refreshWhenActive() }
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
-            today = .now
+            let start = calendar.startOfDay(for: .now)
+            if start != todayStart { todayStart = start }
             Task { await store.refreshWhenActive() }
         }
         .sheet(item: $inspectedDevice, onDismiss: {
@@ -347,6 +277,10 @@ struct ListeningView: View {
             TimelineDaySheet(
                 day: liveDay,
                 averageDaySeconds: displayedAllSnapshot?.report.insights.activeDayAverage ?? 0,
+                samples: store.samples,
+                samplesRevision: store.revision,
+                allHeadphones: store.headphones,
+                calendar: calendar,
                 duration: L10n.duration
             )
         }
@@ -363,6 +297,7 @@ struct ListeningView: View {
                         report: snap.report,
                         signature: snap.signature,
                         persona: snap.persona,
+                        initialHighlights: snap.highlights,
                         topDevice: posterDevice,
                         devices: allDevices,
                         allHeadphones: store.headphones,
@@ -386,6 +321,10 @@ struct ListeningView: View {
                 }
             case .methodology:
                 MethodologySheet()
+            case .healthGuide:
+                HealthAuthGuideModalSheet(
+                    activeIcon: .from(alternateIconName: UIApplication.shared.alternateIconName)
+                )
             case .monthJump:
                 if let rep = displayedAllSnapshot?.report {
                     let months = rep.periods(.month)
@@ -409,10 +348,6 @@ struct ListeningView: View {
                 SettingsSheet(
                     store: store,
                     hasActiveFilter: hasActiveFilter,
-                    previewReport: displayedAllSnapshot?.report ?? ListeningReport(),
-                    previewSignature: displayedAllSnapshot?.signature ?? ListeningSignature(report: ListeningReport()),
-                    previewPersona: displayedAllSnapshot?.persona ?? AcousticPersona(report: ListeningReport()),
-                    previewDevices: displayedAllSnapshot?.devices ?? [],
                     onResetFilters: {
                         withAnimation(reduceMotion ? nil : Motion.fluid) {
                             store.range = .all
@@ -455,11 +390,7 @@ struct ListeningView: View {
             studioTopBar(for: targetSpace, snapshot: snapshot)
         } content: {
             VStack(spacing: 0) {
-                if let error = store.error {
-                    errorBanner(error)
-                        .padding(.horizontal, 18)
-                        .padding(.top, 4)
-                }
+                StudioErrorBanner(store: store)
 
                 if store.allHeadphonesExcluded {
                     allExcludedStage
@@ -500,17 +431,19 @@ struct ListeningView: View {
         let quickRanges: [ListeningRange] = [.week, .month, .quarter, .year, .all, .custom]
         let hasData = (snapshot?.report.seconds ?? 0) > 0
         let isCompactHeight = verticalSizeClass == .compact
-        let pillSize: CGFloat = isCompactHeight ? 32 : 36
+        let pillSize: CGFloat = isCompactHeight ? 36 : 40
 
         return HStack(alignment: .center, spacing: 8) {
             Group {
                 if isCompactHeight {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text(targetSpace == .overview ? L10n.tr("app.title") : targetSpace.title)
-                            .font(.system(size: 20, weight: .bold, design: .rounded))
+                            .font(.title3.weight(.bold))
+                            .fontDesign(.rounded)
                             .tracking(-0.4)
                             .foregroundStyle(.primary)
                             .lineLimit(1)
+                            .minimumScaleFactor(0.82)
                             .accessibilityAddTraits(.isHeader)
                         Text(subtitle)
                             .font(.caption2.weight(.medium))
@@ -522,10 +455,12 @@ struct ListeningView: View {
                 } else {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(targetSpace == .overview ? L10n.tr("app.title") : targetSpace.title)
-                            .font(.system(size: 24, weight: .bold, design: .rounded))
+                            .font(.title2.weight(.bold))
+                            .fontDesign(.rounded)
                             .tracking(-0.5)
                             .foregroundStyle(.primary)
                             .lineLimit(1)
+                            .minimumScaleFactor(0.8)
                             .accessibilityAddTraits(.isHeader)
                         Text(subtitle)
                             .font(.caption2.weight(.medium))
@@ -562,13 +497,15 @@ struct ListeningView: View {
                                 .font(.caption.weight(.semibold))
                                 .lineLimit(1)
                             Image(systemName: "chevron.down")
-                                .font(.system(size: 9, weight: .bold))
+                                .font(.caption2.weight(.bold))
                                 .foregroundStyle(Palette.muted)
                         }
                         .foregroundStyle(.primary)
-                        .padding(.horizontal, isCompactHeight ? 10 : 11)
+                        .padding(.horizontal, isCompactHeight ? 11 : 12)
                         .frame(height: pillSize)
                         .glassEffect(.regular.interactive(), in: .capsule)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
                     }
                     .tint(.primary)
                     .accessibilityLabel(L10n.tr("menu.range_title"))
@@ -581,12 +518,14 @@ struct ListeningView: View {
                             modal = .poster
                         } label: {
                             Image(systemName: "square.and.arrow.up")
-                                .font(.system(size: isCompactHeight ? 13 : 14, weight: .semibold))
+                                .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(hasData ? Color.primary : Palette.muted)
                                 .frame(width: pillSize, height: pillSize)
                                 .glassEffect(.regular.interactive(), in: .circle)
+                                .frame(minWidth: 44, minHeight: 44)
+                                .contentShape(Circle())
                         }
-                        .buttonStyle(TactileCardPressStyle(reduceMotion: reduceMotion, scale: 0.93))
+                        .buttonStyle(.plain)
                         .disabled(!hasData)
                         .accessibilityLabel(L10n.tr("menu.poster"))
                         .accessibilityIdentifier("open-poster-studio")
@@ -597,12 +536,14 @@ struct ListeningView: View {
                         modal = .settings
                     } label: {
                         Image(systemName: "gearshape")
-                            .font(.system(size: isCompactHeight ? 13 : 14, weight: .semibold))
+                            .font(.subheadline.weight(.semibold))
                             .foregroundStyle(.primary)
                             .frame(width: pillSize, height: pillSize)
                             .glassEffect(.regular.interactive(), in: .circle)
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Circle())
                     }
-                    .buttonStyle(TactileCardPressStyle(reduceMotion: reduceMotion, scale: 0.93))
+                    .buttonStyle(.plain)
                     .accessibilityLabel(L10n.tr("settings.title"))
                     .accessibilityIdentifier("open-settings-button")
                 }
@@ -630,18 +571,19 @@ struct ListeningView: View {
                         hours: [0.1, 0.05, 0, 0, 0, 0.1, 0.3, 0.65, 0.9, 0.7, 0.85, 1.0,
                                 0.75, 0.6, 0.55, 0.68, 0.72, 0.8, 0.6, 0.45, 0.55, 0.82, 0.45, 0.2],
                         badgeText: L10n.tr("app.title"),
-                        size: 236,
+                        size: store.didRequest ? 196 : 236,
                         animated: true
                     )
-                    .scaleEffect(onboardingRevealed || reduceMotion ? 1.0 : 0.94)
+                    .scaleEffect(onboardingRevealed || reduceMotion ? 1.0 : 0.95)
                     .opacity(onboardingRevealed || reduceMotion ? 1.0 : 0.0)
-                    .animation(reduceMotion ? nil : .spring(duration: 0.72, bounce: 0.16), value: onboardingRevealed)
+                    .animation(reduceMotion ? nil : .spring(duration: 0.46, bounce: 0.14), value: onboardingRevealed)
 
                     VStack(spacing: 10) {
-                        Text(store.isLoading
+                        Text((store.isLoading && !store.didRequest)
                              ? L10n.tr("onboarding.loading")
                              : (store.didRequest ? L10n.tr("onboarding.empty_title") : L10n.tr("onboarding.hero_title")))
-                            .font(.system(size: 30, weight: .bold, design: .rounded))
+                            .font(.title.weight(.bold))
+                            .fontDesign(.rounded)
                             .tracking(-0.6)
                             .multilineTextAlignment(.center)
                             .accessibilityAddTraits(.isHeader)
@@ -653,11 +595,11 @@ struct ListeningView: View {
                             .lineSpacing(3)
                             .padding(.horizontal, 8)
                     }
-                    .offset(y: onboardingRevealed || reduceMotion ? 0 : 14)
+                    .offset(y: onboardingRevealed || reduceMotion ? 0 : 12)
                     .opacity(onboardingRevealed || reduceMotion ? 1.0 : 0.0)
-                    .animation(reduceMotion ? nil : .spring(duration: 0.64, bounce: 0.12).delay(0.08), value: onboardingRevealed)
+                    .animation(reduceMotion ? nil : .spring(duration: 0.42, bounce: 0.10).delay(0.05), value: onboardingRevealed)
 
-                    if !store.isLoading && !store.didRequest {
+                    if !store.didRequest {
                         SculptedBentoCard(padding: 18, cornerRadius: 26, spacing: 14) {
                             onboardingFeature("airpodspro", Palette.accent, L10n.tr("onboarding.feat1.title"), L10n.tr("onboarding.feat1.desc"))
                             EditorialRule()
@@ -665,46 +607,117 @@ struct ListeningView: View {
                             EditorialRule()
                             onboardingFeature("lock.shield", Palette.teal, L10n.tr("onboarding.feat3.title"), L10n.tr("onboarding.feat3.desc"))
                         }
-                        .offset(y: onboardingRevealed || reduceMotion ? 0 : 18)
+                        .offset(y: onboardingRevealed || reduceMotion ? 0 : 14)
                         .opacity(onboardingRevealed || reduceMotion ? 1.0 : 0.0)
-                        .animation(reduceMotion ? nil : .spring(duration: 0.64, bounce: 0.12).delay(0.16), value: onboardingRevealed)
+                        .animation(reduceMotion ? nil : .spring(duration: 0.42, bounce: 0.10).delay(0.10), value: onboardingRevealed)
+                    } else {
+                        SculptedBentoCard(padding: 0, cornerRadius: 24, spacing: 0) {
+                            Button {
+                                TactileEngine.shared.faderDetent()
+                                modal = .healthGuide
+                            } label: {
+                                onboardingActionRow(
+                                    icon: "book.pages",
+                                    color: Palette.accent,
+                                    title: L10n.tr("settings.health.view_guide"),
+                                    detail: L10n.tr("onboarding.empty.guide_sub"),
+                                    trailingIcon: "chevron.right"
+                                )
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("onboarding-health-guide-button")
+
+                            EditorialRule()
+                                .padding(.horizontal, 16)
+
+                            Button {
+                                TactileEngine.shared.faderDetent()
+                                if let url = URL(string: "x-apple-health://") { openURL(url) }
+                            } label: {
+                                onboardingActionRow(
+                                    icon: "heart.fill",
+                                    color: Color(red: 1.0, green: 0.22, blue: 0.37),
+                                    title: L10n.tr("onboarding.open_health"),
+                                    detail: L10n.tr("onboarding.empty.open_health_sub"),
+                                    trailingIcon: "arrow.up.right"
+                                )
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("onboarding-open-health-button")
+                        }
+                        .offset(y: onboardingRevealed || reduceMotion ? 0 : 14)
+                        .opacity(onboardingRevealed || reduceMotion ? 1.0 : 0.0)
+                        .animation(reduceMotion ? nil : .spring(duration: 0.42, bounce: 0.10).delay(0.10), value: onboardingRevealed)
                     }
 
-                    if store.isLoading {
-                        HStack(spacing: 10) {
-                            ProgressView()
-                            Text(L10n.tr("onboarding.connecting"))
-                                .font(.subheadline.weight(.medium))
-                                .foregroundStyle(Palette.muted)
-                        }
-                        .padding(.horizontal, 18).padding(.vertical, 12)
-                        .glassEffect(.regular, in: .capsule)
-                    } else {
-                        VStack(spacing: 12) {
+                    GlassEffectContainer(spacing: 12) {
+                        VStack(spacing: 8) {
+                            let isChecking = store.isLoading || isRetryingHealth
                             Button {
+                                guard !isChecking else { return }
                                 TactileEngine.shared.lockConfirm()
-                                Task { if store.didRequest { await store.refresh() } else { await store.request() } }
+                                retryHintTask?.cancel()
+                                retryEmptyHintVisible = false
+                                isRetryingHealth = true
+                                Task {
+                                    let startTime = ContinuousClock.now
+                                    if store.needsHealthAuthPrompt {
+                                        await store.request()
+                                    } else {
+                                        await store.refresh()
+                                    }
+                                    if !store.hasDisplayableData {
+                                        let elapsed = startTime.duration(to: .now)
+                                        let minDisplay = Duration.milliseconds(550)
+                                        if elapsed < minDisplay {
+                                            try? await Task.sleep(for: minDisplay - elapsed)
+                                        }
+                                        isRetryingHealth = false
+                                        if !store.hasDisplayableData {
+                                            TactileEngine.shared.warningFeedback()
+                                            withAnimation(reduceMotion ? nil : Motion.snappy) {
+                                                retryEmptyHintVisible = true
+                                            }
+                                            retryHintTask = Task {
+                                                try? await Task.sleep(for: .seconds(3.0))
+                                                guard !Task.isCancelled else { return }
+                                                withAnimation(reduceMotion ? nil : Motion.fluid) {
+                                                    retryEmptyHintVisible = false
+                                                }
+                                            }
+                                        }
+                                    } else {
+                                        isRetryingHealth = false
+                                    }
+                                }
                             } label: {
-                                Label(store.didRequest ? L10n.tr("onboarding.retry_read") : L10n.tr("menu.connect"),
-                                      systemImage: store.didRequest ? "arrow.clockwise" : "heart.text.square")
-                                    .font(.headline)
-                                    .frame(maxWidth: .infinity, minHeight: 44)
+                                HStack(spacing: 8) {
+                                    if isChecking {
+                                        ProgressView()
+                                            .controlSize(.small)
+                                            .tint(.white)
+                                        Text(L10n.tr("onboarding.loading"))
+                                    } else {
+                                        Image(systemName: store.didRequest ? "arrow.clockwise" : "heart.text.square")
+                                        Text(store.didRequest ? L10n.tr("onboarding.retry_read") : L10n.tr("menu.connect"))
+                                    }
+                                }
+                                .font(.headline)
+                                .frame(maxWidth: .infinity, minHeight: 44)
                             }
                             .buttonStyle(.glassProminent)
                             .tint(Palette.accent)
                             .buttonBorderShape(.capsule)
+                            .disabled(isChecking)
                             .accessibilityIdentifier("connect-health-button")
 
-                            if store.didRequest {
-                                Button {
-                                    if let url = URL(string: "x-apple-health://") { openURL(url) }
-                                } label: {
-                                    Label(L10n.tr("onboarding.open_health"), systemImage: "arrow.up.right.square")
-                                        .font(.subheadline.weight(.semibold))
-                                        .frame(maxWidth: .infinity, minHeight: 40)
-                                }
-                                .buttonStyle(.glass)
-                                .buttonBorderShape(.capsule)
+                            if store.didRequest && retryEmptyHintVisible {
+                                Text(L10n.tr("onboarding.retry_still_empty"))
+                                    .font(.caption.weight(.medium))
+                                    .foregroundStyle(Palette.amber)
+                                    .multilineTextAlignment(.center)
+                                    .padding(.top, 2)
+                                    .transition(.opacity)
                             }
 
                             Button(L10n.tr("onboarding.methodology_link")) {
@@ -712,12 +725,13 @@ struct ListeningView: View {
                             }
                             .font(.footnote.weight(.medium))
                             .foregroundStyle(Palette.muted)
+                            .frame(minHeight: 40)
                             .accessibilityIdentifier("onboarding-methodology")
                         }
-                        .offset(y: onboardingRevealed || reduceMotion ? 0 : 16)
-                        .opacity(onboardingRevealed || reduceMotion ? 1.0 : 0.0)
-                        .animation(reduceMotion ? nil : .spring(duration: 0.64, bounce: 0.12).delay(0.24), value: onboardingRevealed)
                     }
+                    .offset(y: onboardingRevealed || reduceMotion ? 0 : 12)
+                    .opacity(onboardingRevealed || reduceMotion ? 1.0 : 0.0)
+                    .animation(reduceMotion ? nil : .spring(duration: 0.42, bounce: 0.10).delay(0.14), value: onboardingRevealed)
 
                         Spacer(minLength: 20)
                     }
@@ -728,21 +742,25 @@ struct ListeningView: View {
                     }
                 }
 
-                Button {
-                    TactileEngine.shared.faderDetent()
-                    modal = .settings
-                } label: {
-                    Image(systemName: "gearshape")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(.primary)
-                        .frame(width: 38, height: 38)
-                        .glassEffect(.regular.interactive(), in: .circle)
+                if !store.didRequest {
+                    Button {
+                        TactileEngine.shared.faderDetent()
+                        modal = .settings
+                    } label: {
+                        Image(systemName: "gearshape")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.primary)
+                            .frame(width: 40, height: 40)
+                            .glassEffect(.regular.interactive(), in: .circle)
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.trailing, 18)
+                    .padding(.top, 8)
+                    .accessibilityLabel(L10n.tr("settings.title"))
+                    .accessibilityIdentifier("onboarding-settings-button")
                 }
-                .buttonStyle(TactileCardPressStyle(reduceMotion: reduceMotion, scale: 0.93))
-                .padding(.trailing, 18)
-                .padding(.top, 8)
-                .accessibilityLabel(L10n.tr("settings.title"))
-                .accessibilityIdentifier("onboarding-settings-button")
             }
         }
     }
@@ -752,7 +770,6 @@ struct ListeningView: View {
             Image(systemName: icon)
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(color)
-                .symbolEffect(.breathe.plain.byLayer, options: .repeating, isActive: onboardingRevealed && !reduceMotion)
                 .frame(width: 34, height: 34)
                 .background(color.opacity(0.13), in: Circle())
                 .accessibilityHidden(true)
@@ -764,6 +781,40 @@ struct ListeningView: View {
         }
     }
 
+    private func onboardingActionRow(
+        icon: String,
+        color: Color,
+        title: String,
+        detail: String,
+        trailingIcon: String
+    ) -> some View {
+        HStack(alignment: .center, spacing: 13) {
+            Image(systemName: icon)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(color)
+                .frame(width: 34, height: 34)
+                .background(color.opacity(0.13), in: Circle())
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.primary)
+                Text(detail)
+                    .font(.caption)
+                    .foregroundStyle(Palette.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 8)
+            Image(systemName: trailingIcon)
+                .font(.caption.weight(.bold))
+                .foregroundStyle(Palette.subtleInk)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+    }
+
     private var allExcludedStage: some View {
         VStack(spacing: 16) {
             Spacer()
@@ -773,24 +824,28 @@ struct ListeningView: View {
                 } description: {
                     Text(L10n.tr("empty.all_excluded_desc"))
                 } actions: {
-                    Button(L10n.tr("settings.excluded.restore_all")) {
-                        TactileEngine.shared.lockConfirm()
-                        withAnimation(reduceMotion ? nil : Motion.fluid) {
-                            store.restoreAllExcludedHeadphones()
+                    GlassEffectContainer(spacing: 10) {
+                        HStack(spacing: 10) {
+                            Button(L10n.tr("settings.excluded.restore_all")) {
+                                TactileEngine.shared.lockConfirm()
+                                withAnimation(reduceMotion ? nil : Motion.fluid) {
+                                    store.restoreAllExcludedHeadphones()
+                                }
+                            }
+                            .buttonStyle(.glassProminent)
+                            .tint(Palette.accent)
+                            .buttonBorderShape(.capsule)
+                            .accessibilityIdentifier("all-excluded-restore-button")
+
+                            Button(L10n.tr("empty.open_settings")) {
+                                TactileEngine.shared.faderDetent()
+                                modal = .settings
+                            }
+                            .buttonStyle(.glass)
+                            .buttonBorderShape(.capsule)
+                            .accessibilityIdentifier("all-excluded-open-settings")
                         }
                     }
-                    .buttonStyle(.glassProminent)
-                    .tint(Palette.accent)
-                    .buttonBorderShape(.capsule)
-                    .accessibilityIdentifier("all-excluded-restore-button")
-
-                    Button(L10n.tr("empty.open_settings")) {
-                        TactileEngine.shared.faderDetent()
-                        modal = .settings
-                    }
-                    .buttonStyle(.glass)
-                    .buttonBorderShape(.capsule)
-                    .accessibilityIdentifier("all-excluded-open-settings")
                 }
             }
             .padding(.horizontal, 20)
@@ -807,26 +862,30 @@ struct ListeningView: View {
                 } description: {
                     Text(L10n.tr("empty.desc"))
                 } actions: {
-                    if targetSpace == .overview && store.selectedDevice != "all" {
-                        Button(L10n.tr("empty.show_all_devices")) {
-                            TactileEngine.shared.lockConfirm()
-                            withAnimation(reduceMotion ? nil : Motion.fluid) {
-                                store.selectedDevice = "all"
+                    GlassEffectContainer(spacing: 10) {
+                        HStack(spacing: 10) {
+                            if targetSpace == .overview && store.selectedDevice != "all" {
+                                Button(L10n.tr("empty.show_all_devices")) {
+                                    TactileEngine.shared.lockConfirm()
+                                    withAnimation(reduceMotion ? nil : Motion.fluid) {
+                                        store.selectedDevice = "all"
+                                    }
+                                }
+                                .buttonStyle(.glassProminent)
+                                .tint(Palette.accent)
+                                .buttonBorderShape(.capsule)
                             }
+                            Button(L10n.tr("empty.reset_history")) {
+                                TactileEngine.shared.lockConfirm()
+                                withAnimation(reduceMotion ? nil : Motion.fluid) {
+                                    store.range = .all
+                                    store.selectedDevice = "all"
+                                }
+                            }
+                            .buttonStyle(.glass)
+                            .buttonBorderShape(.capsule)
                         }
-                        .buttonStyle(.glassProminent)
-                        .tint(Palette.accent)
-                        .buttonBorderShape(.capsule)
                     }
-                    Button(L10n.tr("empty.reset_history")) {
-                        TactileEngine.shared.lockConfirm()
-                        withAnimation(reduceMotion ? nil : Motion.fluid) {
-                            store.range = .all
-                            store.selectedDevice = "all"
-                        }
-                    }
-                    .buttonStyle(.glass)
-                    .buttonBorderShape(.capsule)
                 }
             }
             .padding(.horizontal, 20)
@@ -834,28 +893,87 @@ struct ListeningView: View {
         }
     }
 
-    private func errorBanner(_ error: String) -> some View {
-        Label(error, systemImage: "exclamationmark.triangle")
-            .font(.footnote.weight(.medium))
-            .foregroundStyle(Palette.volume)
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Palette.volume.opacity(0.10), in: RoundedRectangle(cornerRadius: 16))
-    }
-
     // MARK: - Asynchronous Snapshot & Dedicated Headphone Report Builders
 
+    private func storeSnapshot(_ snapshot: ReportSnapshot) {
+        snapshotCache[snapshot.key] = snapshot
+        snapshotOrder.removeAll { $0 == snapshot.key }
+        snapshotOrder.insert(snapshot.key, at: 0)
+        if snapshotOrder.count > 24 {
+            let evicted = snapshotOrder.dropFirst(24)
+            for key in evicted { snapshotCache.removeValue(forKey: key) }
+            snapshotOrder = Array(snapshotOrder.prefix(24))
+        }
+    }
+
+    private func buildLaunchSnapshotIfNeeded() async {
+        guard let cached = store.cachedLaunch else {
+            launchSnapshot = nil
+            return
+        }
+        let targetRange = store.range
+        let day = todayStart
+        let cal = calendar
+        let excludedIDs = store.excludedDeviceIDs.sorted()
+        let key = allKey
+        guard cached.isCompatible(range: targetRange, day: day, calendar: cal, excludedDeviceIDs: excludedIDs) else {
+            launchSnapshot = nil
+            return
+        }
+        let built = await Task.detached(priority: .userInitiated) { () -> ReportSnapshot in
+            let totals = cached.headphones.compactMap { item -> DeviceListeningTotal? in
+                guard let seconds = cached.deviceTotals[item.id], seconds > 0 else { return nil }
+                let summary = cached.report.deviceSummaries[item.id]
+                return DeviceListeningTotal(
+                    headphone: item,
+                    seconds: seconds,
+                    decibels: summary?.decibels,
+                    loudShare: summary?.loudShare ?? 0,
+                    activeDays: summary?.activeDays ?? 0,
+                    sessions: summary?.sessions ?? 0,
+                    longestSession: summary?.longestSession ?? 0,
+                    hours: summary?.hours ?? Array(repeating: 0.0, count: 24),
+                    byVolume: summary?.byVolume ?? VolumeBand.zeroDurations,
+                    firstDate: summary?.firstDate,
+                    lastDate: summary?.lastDate
+                )
+            }.sorted {
+                if $0.seconds == $1.seconds { return $0.headphone.name < $1.headphone.name }
+                return $0.seconds > $1.seconds
+            }
+            return ReportSnapshot(
+                key: key,
+                report: cached.report,
+                devices: totals,
+                signature: ListeningSignature(report: cached.report),
+                persona: AcousticPersona(report: cached.report),
+                highlights: ListeningHighlights(
+                    report: cached.report,
+                    devices: totals,
+                    allHeadphones: cached.headphones,
+                    calendar: cal,
+                    duration: L10n.duration
+                )
+            )
+        }.value
+        guard !Task.isCancelled else { return }
+        launchSnapshot = built
+    }
+
     private func buildReport(_ expected: ReportKey, isAll: Bool) async {
-        snapshots.removeAll { $0.key.revision != expected.revision }
-        if let cached = snapshots.first(where: { $0.key == expected }) {
+        if snapshotOrder.contains(where: { $0.revision != expected.revision }) {
+            snapshotOrder.removeAll { $0.revision != expected.revision }
+            snapshotCache = snapshotCache.filter { $0.key.revision == expected.revision }
+        }
+        if let cached = snapshotCache[expected] {
             if isAll { lastAllSnapshot = cached }
             if expected == overviewKey { lastOverviewSnapshot = cached }
             return
         }
         let samples = store.samples
         guard !samples.isEmpty else {
-            snapshots.removeAll()
+            snapshotCache.removeAll()
+            snapshotOrder.removeAll()
             if isAll { lastAllSnapshot = nil }
             lastOverviewSnapshot = nil
             return
@@ -901,7 +1019,7 @@ struct ListeningView: View {
         guard !Task.isCancelled else { return }
         let stillRelevant = (isAll && allKey == expected) || (!isAll && overviewKey == expected)
         guard stillRelevant else { return }
-        snapshots = [result] + snapshots.filter { $0.key != expected }.prefix(23)
+        storeSnapshot(result)
         if isAll { lastAllSnapshot = result }
         if overviewKey == expected { lastOverviewSnapshot = result }
         if expected.device == "all" && expected.range != .custom {
@@ -921,7 +1039,7 @@ struct ListeningView: View {
             inspectedDeviceReport = nil
             return
         }
-        if let cached = snapshots.first(where: { $0.key == targetKey }) {
+        if let cached = snapshotCache[targetKey] {
             inspectedDeviceReport = cached.report
             return
         }
@@ -942,37 +1060,30 @@ struct ListeningView: View {
         inspectedDeviceReport = report
     }
 
-    private func relocalized(_ snapshot: ReportSnapshot, language: String) -> ReportSnapshot {
-        let newKey = ReportKey(
-            revision: snapshot.key.revision,
-            range: snapshot.key.range,
-            device: snapshot.key.device,
-            custom: snapshot.key.custom,
-            day: snapshot.key.day,
-            calendar: snapshot.key.calendar,
-            language: language
-        )
-        let highlights = ListeningHighlights(
-            report: snapshot.report,
-            devices: snapshot.devices,
-            allHeadphones: store.headphones,
-            calendar: snapshot.key.calendar,
-            duration: L10n.duration
-        )
-        return ReportSnapshot(
-            key: newKey,
-            report: snapshot.report,
-            devices: snapshot.devices,
-            signature: snapshot.signature,
-            persona: AcousticPersona(report: snapshot.report),
-            highlights: highlights
-        )
-    }
-
     private func period(_ report: ListeningReport) -> String {
         guard let start = report.days.first?.date, let end = report.days.last?.date else { return "" }
         if start == end { return L10n.dateYMD(start) }
         return L10n.intervalYMAbbrD(start, end)
+    }
+}
+
+// MARK: - Narrowly Scoped Error Banner (Isolates `store.error` Observation from Root `ListeningView`)
+
+private struct StudioErrorBanner: View {
+    let store: ListeningStore
+
+    var body: some View {
+        if let error = store.error {
+            Label(error, systemImage: "exclamationmark.triangle")
+                .font(.footnote.weight(.medium))
+                .foregroundStyle(Palette.volume)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Palette.volume.opacity(0.10), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .padding(.horizontal, 18)
+                .padding(.top, 4)
+        }
     }
 }
 

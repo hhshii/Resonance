@@ -1,6 +1,6 @@
 import Foundation
 import HealthKit
-import Combine
+import Observation
 
 struct CachedLaunchSnapshot: Codable, Sendable {
     static let currentSchemaVersion = 4
@@ -77,57 +77,66 @@ private enum LocalLaunchCache {
     }
 }
 
-@MainActor final class ListeningStore: ObservableObject {
+@Observable
+@MainActor final class ListeningStore {
     private static let excludedIDsDefaultsKey = "excludedHeadphoneIDs"
     private static let excludedCatalogDefaultsKey = "excludedHeadphoneCatalog"
 
-    private let store = HKHealthStore()
-    private let type = HKQuantityType(.headphoneAudioExposure)
-    private let defaults = UserDefaults.standard
-    private var sourceRestored = false
-    private var hasLoadedLiveLibrary = false
-    private var sourceGeneration = 0
-    private var healthRead: Task<ListeningLibrary?, Error>?
-    private var lastAttempt: Date?
-    private var reportCalendar = Calendar.current
-    private var reportDate = Date.now
-    private var rawSamples: [ListeningSample] = []
-    private var rawHeadphones: [Headphones] = []
-    private var rawDeviceSeconds: [String: Double] = [:]
-    private var excludedCatalog: [String: Headphones] = [:]
+    @ObservationIgnored private let store = HKHealthStore()
+    @ObservationIgnored private let type = HKQuantityType(.headphoneAudioExposure)
+    @ObservationIgnored private let defaults = UserDefaults.standard
+    @ObservationIgnored private var sourceRestored = false
+    @ObservationIgnored private var hasLoadedLiveLibrary = false
+    @ObservationIgnored private var sourceGeneration = 0
+    @ObservationIgnored private var healthRead: Task<ListeningLibrary?, Error>?
+    @ObservationIgnored private var filterTask: Task<Void, Never>?
+    @ObservationIgnored private var filterGeneration = 0
+    @ObservationIgnored private var lastAttempt: Date?
+    @ObservationIgnored private var reportCalendar = Calendar.current
+    @ObservationIgnored private var reportDate = Date.now
+    @ObservationIgnored private var rawSamples: [ListeningSample] = []
+    @ObservationIgnored private var rawHeadphones: [Headphones] = []
+    @ObservationIgnored private var rawDeviceSeconds: [String: Double] = [:]
+    @ObservationIgnored private var excludedCatalog: [String: Headphones] = [:]
 
     #if targetEnvironment(simulator)
-    private let usesUITestSeed = ProcessInfo.processInfo.arguments.contains("-ResonanceUITestSeed")
+    @ObservationIgnored private let usesUITestSeed = ProcessInfo.processInfo.arguments.contains("-ResonanceUITestSeed")
     #else
-    private let usesUITestSeed = false
+    @ObservationIgnored private let usesUITestSeed = false
     #endif
 
-    @Published private(set) var samples: [ListeningSample] = []
-    @Published private(set) var headphones: [Headphones] = []
-    @Published private(set) var managedHeadphones: [Headphones] = []
-    @Published private(set) var managedDeviceSeconds: [String: Double] = [:]
-    @Published private(set) var excludedDeviceIDs: Set<String> = []
-    @Published private(set) var excludedHeadphones: [Headphones] = []
-    @Published private(set) var cachedLaunch: CachedLaunchSnapshot?
-    @Published private(set) var isLoading = false
-    @Published private(set) var error: String?
-    @Published private(set) var lastRead: Date?
-    @Published private(set) var didRequest = false
-    @Published private(set) var authRequestStatus: HKAuthorizationRequestStatus = .unknown
-    @Published var range: ListeningRange = .all
-    @Published private(set) var revision = 0
-    @Published var selectedDevice = "all"
+    private(set) var samples: [ListeningSample] = []
+    private(set) var headphones: [Headphones] = []
+    private(set) var managedHeadphones: [Headphones] = []
+    private(set) var managedDeviceSeconds: [String: Double] = [:]
+    private(set) var excludedDeviceIDs: Set<String> = []
+    private(set) var excludedHeadphones: [Headphones] = []
+    private(set) var cachedLaunch: CachedLaunchSnapshot?
+    private(set) var isRestoringLaunchCache = false
+    private(set) var isAwaitingInitialLiveRead = false
+    private(set) var hasRawSamples = false
+    private(set) var isLoading = false
+    private(set) var error: String?
+    private(set) var lastRead: Date?
+    private(set) var earliestSampleDate: Date?
+    private(set) var latestSampleDate: Date?
+    private(set) var totalSampleCount = 0
+    private(set) var didRequest = false
+    private(set) var authRequestStatus: HKAuthorizationRequestStatus = .unknown
+    var range: ListeningRange = .all
+    private(set) var revision = 0
+    var selectedDevice = "all"
 
     var healthAvailable: Bool {
         HKHealthStore.isHealthDataAvailable()
     }
 
     var allHeadphonesExcluded: Bool {
-        !rawSamples.isEmpty && samples.isEmpty && !excludedDeviceIDs.isEmpty
+        hasRawSamples && samples.isEmpty && !excludedDeviceIDs.isEmpty
     }
 
     var hasDisplayableData: Bool {
-        !rawSamples.isEmpty || !samples.isEmpty || cachedLaunch != nil
+        hasRawSamples || !samples.isEmpty || cachedLaunch != nil || isRestoringLaunchCache || isAwaitingInitialLiveRead
     }
 
     var allKnownHeadphones: [Headphones] {
@@ -162,23 +171,11 @@ private enum LocalLaunchCache {
             }
             excludedHeadphones = resolvedExcludedHeadphones()
         }
-        let initialDay = Calendar.current.startOfDay(for: .now)
-        if requested && !usesUITestSeed,
-           let cached = LocalLaunchCache.load(),
-           cached.report.seconds > 0,
-           cached.isCompatible(
-               range: range,
-               day: initialDay,
-               calendar: .current,
-               excludedDeviceIDs: excludedDeviceIDs.sorted()
-           ) {
-            cachedLaunch = cached
-            headphones = cached.headphones
-            managedDeviceSeconds = cached.deviceTotals
-            managedHeadphones = resolvedManagedHeadphones(base: cached.headphones, secondsMap: cached.deviceTotals)
-            lastRead = cached.savedAt
-        } else {
-            managedHeadphones = excludedHeadphones
+        managedHeadphones = excludedHeadphones
+        // Defer JSON launch cache decoding off MainActor in restoreSource() to eliminate cold-launch disk I/O.
+        if requested && !usesUITestSeed {
+            isRestoringLaunchCache = true
+            isAwaitingInitialLiveRead = true
         }
     }
 
@@ -226,9 +223,14 @@ private enum LocalLaunchCache {
         excludedDeviceIDs.insert(headphone.id)
         excludedCatalog[headphone.id] = headphone
         persistExclusions()
+        let needsLiveReload = !hasRawSamples && didRequest && !usesUITestSeed
+        if needsLiveReload { isAwaitingInitialLiveRead = true }
         rebuildFilteredLibrary(clearCache: true)
-        if rawSamples.isEmpty && didRequest && !usesUITestSeed && !isLoading {
-            Task { await refresh() }
+        if needsLiveReload && !isLoading {
+            Task {
+                await refresh()
+                isAwaitingInitialLiveRead = false
+            }
         }
     }
 
@@ -236,9 +238,14 @@ private enum LocalLaunchCache {
         guard excludedDeviceIDs.remove(id) != nil else { return }
         excludedCatalog.removeValue(forKey: id)
         persistExclusions()
+        let needsLiveReload = !hasRawSamples && didRequest && !usesUITestSeed
+        if needsLiveReload { isAwaitingInitialLiveRead = true }
         rebuildFilteredLibrary(clearCache: true)
-        if rawSamples.isEmpty && didRequest && !usesUITestSeed && !isLoading {
-            Task { await refresh() }
+        if needsLiveReload && !isLoading {
+            Task {
+                await refresh()
+                isAwaitingInitialLiveRead = false
+            }
         }
     }
 
@@ -247,9 +254,14 @@ private enum LocalLaunchCache {
         excludedDeviceIDs.removeAll()
         excludedCatalog.removeAll()
         persistExclusions()
+        let needsLiveReload = !hasRawSamples && didRequest && !usesUITestSeed
+        if needsLiveReload { isAwaitingInitialLiveRead = true }
         rebuildFilteredLibrary(clearCache: true)
-        if rawSamples.isEmpty && didRequest && !usesUITestSeed && !isLoading {
-            Task { await refresh() }
+        if needsLiveReload && !isLoading {
+            Task {
+                await refresh()
+                isAwaitingInitialLiveRead = false
+            }
         }
     }
 
@@ -308,12 +320,13 @@ private enum LocalLaunchCache {
 
     private func rebuildFilteredLibrary(clearCache: Bool) {
         let excluded = excludedDeviceIDs
-        let filteredSamples = excluded.isEmpty ? rawSamples : rawSamples.filter { !excluded.contains($0.device) }
-        let filteredHeadphones = excluded.isEmpty ? rawHeadphones : rawHeadphones.filter { !excluded.contains($0.id) }
+        let currentRawSamples = rawSamples
+        let currentRawHeadphones = rawHeadphones
+        let currentRawSeconds = rawDeviceSeconds
 
         // Keep persisted metadata up to date with any freshly read HealthKit device info.
         var catalogUpdated = false
-        for hp in rawHeadphones where excluded.contains(hp.id) {
+        for hp in currentRawHeadphones where excluded.contains(hp.id) {
             if excludedCatalog[hp.id] != hp {
                 excludedCatalog[hp.id] = hp
                 catalogUpdated = true
@@ -323,28 +336,62 @@ private enum LocalLaunchCache {
             persistExclusions()
         }
 
+        let filteredHeadphones = excluded.isEmpty ? currentRawHeadphones : currentRawHeadphones.filter { !excluded.contains($0.id) }
         if selectedDevice != "all", !filteredHeadphones.contains(where: { $0.id == selectedDevice }) {
             selectedDevice = "all"
         }
-        samples = filteredSamples
         headphones = filteredHeadphones
         excludedHeadphones = resolvedExcludedHeadphones()
-        managedDeviceSeconds = rawDeviceSeconds
-        managedHeadphones = resolvedManagedHeadphones(base: rawHeadphones, secondsMap: rawDeviceSeconds)
-        if clearCache || filteredSamples.isEmpty {
+        managedDeviceSeconds = currentRawSeconds
+        managedHeadphones = resolvedManagedHeadphones(base: currentRawHeadphones, secondsMap: currentRawSeconds)
+        HardwareRenderCache.shared.prewarm(headphones: currentRawHeadphones)
+
+        if clearCache || (currentRawSamples.isEmpty && samples.isEmpty) {
             cachedLaunch = nil
             Task.detached(priority: .utility) { LocalLaunchCache.clear() }
         }
-        revision += 1
+
+        filterTask?.cancel()
+        filterGeneration += 1
+        let expectedGen = filterGeneration
+
+        // Fast path: no exclusions or small sample set completes synchronously without spawning a task.
+        if excluded.isEmpty || currentRawSamples.count <= 4000 {
+            let filteredSamples = excluded.isEmpty ? currentRawSamples : currentRawSamples.filter { !excluded.contains($0.device) }
+            samples = filteredSamples
+            if filteredSamples.isEmpty && cachedLaunch != nil {
+                cachedLaunch = nil
+                Task.detached(priority: .utility) { LocalLaunchCache.clear() }
+            }
+            revision += 1
+            return
+        }
+
+        // Large history with exclusions: filter off MainActor so Manage Headphones toggles stay 120Hz smooth.
+        filterTask = Task { [weak self] in
+            let filtered = await Task.detached(priority: .userInitiated) {
+                currentRawSamples.filter { !excluded.contains($0.device) }
+            }.value
+            guard let self, !Task.isCancelled, self.filterGeneration == expectedGen else { return }
+            self.samples = filtered
+            if filtered.isEmpty && self.cachedLaunch != nil {
+                self.cachedLaunch = nil
+                Task.detached(priority: .utility) { LocalLaunchCache.clear() }
+            }
+            self.revision += 1
+        }
     }
 
     func restoreSource() async {
         guard !sourceRestored else { return }
         sourceRestored = true
+        defer { isAwaitingInitialLiveRead = false }
         // Clear any legacy demo preference from pre-1.0 builds so users go straight to Apple Health.
         defaults.removeObject(forKey: "prefersListeningDemo")
         #if targetEnvironment(simulator)
         if usesUITestSeed {
+            isRestoringLaunchCache = false
+            isAwaitingInitialLiveRead = false
             didRequest = true
             authRequestStatus = .unnecessary
             cachedLaunch = nil
@@ -352,6 +399,34 @@ private enum LocalLaunchCache {
             return
         }
         #endif
+        if isRestoringLaunchCache {
+            let targetRange = range
+            let sortedExcluded = excludedDeviceIDs.sorted()
+            let initialDay = Calendar.current.startOfDay(for: .now)
+            let cal = Calendar.current
+            let loaded = await Task.detached(priority: .userInitiated) { () -> CachedLaunchSnapshot? in
+                guard let cached = LocalLaunchCache.load(),
+                      cached.report.seconds > 0,
+                      cached.isCompatible(
+                          range: targetRange,
+                          day: initialDay,
+                          calendar: cal,
+                          excludedDeviceIDs: sortedExcluded
+                      ) else {
+                    return nil
+                }
+                return cached
+            }.value
+            if let loaded, rawSamples.isEmpty {
+                cachedLaunch = loaded
+                headphones = loaded.headphones
+                managedDeviceSeconds = loaded.deviceTotals
+                managedHeadphones = resolvedManagedHeadphones(base: loaded.headphones, secondsMap: loaded.deviceTotals)
+                lastRead = loaded.savedAt
+                HardwareRenderCache.shared.prewarm(headphones: loaded.headphones)
+            }
+            isRestoringLaunchCache = false
+        }
         await checkAuthorizationRequestStatus()
         didRequest = defaults.bool(forKey: "healthRequestShown") || authRequestStatus == .unnecessary
         if didRequest {
@@ -408,7 +483,12 @@ private enum LocalLaunchCache {
             reportCalendar = calendar
             revision += 1
         }
-        guard lastAttempt.map({ now.timeIntervalSince($0) >= 60 || now < $0 }) ?? true else { return }
+        // When returning from Apple Health with zero records so far, bypass the 60s cooldown so newly granted access takes effect immediately.
+        let minInterval: TimeInterval = hasRawSamples ? 60 : 2
+        guard lastAttempt.map({ now.timeIntervalSince($0) >= minInterval || now < $0 }) ?? true else { return }
+        if !hasRawSamples {
+            await checkAuthorizationRequestStatus()
+        }
         await refresh()
     }
 
@@ -457,8 +537,26 @@ private enum LocalLaunchCache {
 
     private func apply(_ library: ListeningLibrary) {
         rawSamples = library.samples
+        hasRawSamples = !library.samples.isEmpty
         rawHeadphones = library.headphones
         rawDeviceSeconds = library.deviceSeconds
+        totalSampleCount = library.samples.count
+        var minStart: Date?
+        var maxEnd: Date?
+        for sample in library.samples {
+            if let curMin = minStart {
+                if sample.start < curMin { minStart = sample.start }
+            } else {
+                minStart = sample.start
+            }
+            if let curMax = maxEnd {
+                if sample.end > curMax { maxEnd = sample.end }
+            } else {
+                maxEnd = sample.end
+            }
+        }
+        earliestSampleDate = minStart
+        latestSampleDate = maxEnd
         reportDate = .now
         reportCalendar = .current
         lastRead = reportDate
@@ -485,7 +583,14 @@ private struct ListeningLibrary: Sendable {
         var totals: [String: Double] = [:]
         totals.reserveCapacity(intervalsByDevice.count)
         for (deviceID, spans) in intervalsByDevice {
-            let sorted = spans.sorted { $0.0 < $1.0 }
+            var isSorted = true
+            if spans.count > 1 {
+                for i in 1..<spans.count where spans[i].0 < spans[i - 1].0 {
+                    isSorted = false
+                    break
+                }
+            }
+            let sorted = isSorted ? spans : spans.sorted { $0.0 < $1.0 }
             var total = 0.0
             var curStart: Date?
             var curEnd: Date?

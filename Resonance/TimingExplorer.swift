@@ -1,52 +1,83 @@
 import SwiftUI
+import UIKit
 
-private struct TimingCell: Identifiable {
+private struct TimingDaySelection: Identifiable {
     let day: Int
-    let part: Int
-    let seconds: Double
-    var id: Int { day * 4 + part }
-    var label: String { "\(L10n.weekdayShort(day)) \(L10n.daypart(part))" }
-    var startHour: Int { part * 6 }
+    var id: Int { day }
 }
 
 private struct TimingDistribution {
-    let cells: [TimingCell]
-    let peak: TimingCell
+    let hours: [Double] // 7 * 24 = 168 hourly buckets
+    let dayTotals: [Double]
+    let maxHour: Double
+    let peakDay: Int
+    let peakHour: Int
     let total: Double
     let weekdays: [Double]
     let weekend: [Double]
-    let usesHours: Bool
 
     init(report: ListeningReport) {
-        let hours = report.hoursByWeekday
-        var cells: [TimingCell] = []
-        var weekdays = Array(repeating: 0.0, count: 4)
-        var weekend = weekdays
-        var total = 0.0
+        let raw = report.hoursByWeekday
+        let safeHours = raw.count == 168 ? raw : Array(repeating: 0.0, count: 168)
+        self.hours = safeHours
+
+        var totals = Array(repeating: 0.0, count: 7)
+        var wd = Array(repeating: 0.0, count: 4)
+        var we = Array(repeating: 0.0, count: 4)
+        var sum = 0.0
+        var bestVal = -1.0
+        var bestDay = 0
+        var bestHour = 0
+
         for day in 0..<7 {
-            for part in 0..<4 {
-                let lower = day * 24 + part * 6
-                let sum = hours[lower..<(lower + 6)].reduce(0, +)
-                cells.append(TimingCell(day: day, part: part, seconds: sum))
-                if day < 5 { weekdays[part] += sum } else { weekend[part] += sum }
-                total += sum
+            var daySum = 0.0
+            for hour in 0..<24 {
+                let sec = safeHours[day * 24 + hour]
+                daySum += sec
+                let part = hour / 6
+                if day < 5 { wd[part] += sec } else { we[part] += sec }
+                if sec > bestVal {
+                    bestVal = sec
+                    bestDay = day
+                    bestHour = hour
+                }
             }
+            totals[day] = daySum
+            sum += daySum
         }
-        self.cells = cells
-        self.peak = cells.max { $0.seconds < $1.seconds } ?? cells[0]
-        self.total = total
-        self.weekdays = weekdays
-        self.weekend = weekend
-        self.usesHours = peak.seconds >= 3600
+
+        self.dayTotals = totals
+        self.maxHour = max(bestVal, 0)
+        self.peakDay = bestDay
+        self.peakHour = bestHour
+        self.total = sum
+        self.weekdays = wd
+        self.weekend = we
     }
 
-    var unit: String { usesHours ? L10n.tr("unit.hours_label") : L10n.tr("unit.minutes_label") }
+    /// Adaptive threshold separating core listening blocks from light background trickle in multi-year histories.
+    var capsuleThreshold: Double {
+        maxHour >= 300 ? maxHour * 0.24 : 0.001
+    }
 
-    func compactValue(_ seconds: Double) -> String {
-        guard seconds > 0 else { return "—" }
-        let amount = seconds / (usesHours ? 3600 : 60)
-        if amount < 0.1 { return "<0.1" }
-        return amount.formatted(.number.precision(.fractionLength(0...1)))
+    func seconds(day: Int, hour: Int) -> Double {
+        let idx = day * 24 + hour
+        return hours.indices.contains(idx) ? hours[idx] : 0
+    }
+
+    func peakHour(for day: Int) -> Int {
+        let base = day * 24
+        guard base + 24 <= hours.count else { return 0 }
+        var bestH = 0
+        var bestSec = -1.0
+        for h in 0..<24 {
+            let s = hours[base + h]
+            if s > bestSec {
+                bestSec = s
+                bestH = h
+            }
+        }
+        return bestH
     }
 }
 
@@ -54,190 +85,377 @@ struct TimingExplorer: View {
     private let report: ListeningReport
     private let distribution: TimingDistribution
     private let duration: (Double) -> String
+
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var scheme
     @Environment(\.calendar) private var calendar
     @Environment(\.locale) private var locale
-    @State private var openCell: TimingCell?
-    @State private var lastSelected: Int?
+    @Environment(\.appThemeColor) private var themeColor
+
+    @State private var selectedDay: Int?
+    @State private var lastSelectedDay: Int?
+    @State private var selectedHour: Int?
+    @State private var isScrubbing = false
+    @State private var openDay: TimingDaySelection?
     @State private var expandedDay = 0
+    @State private var entranceProgress: Double = 0
 
     init(report: ListeningReport, duration: @escaping (Double) -> String) {
         self.report = report
-        distribution = TimingDistribution(report: report)
+        self.distribution = TimingDistribution(report: report)
         self.duration = duration
+    }
+
+    private var activeDay: Int {
+        selectedDay ?? distribution.peakDay
+    }
+
+    private var activeHour: Int {
+        selectedHour ?? (selectedDay != nil ? distribution.peakHour(for: activeDay) : distribution.peakHour)
+    }
+
+    private var isInspecting: Bool {
+        selectedDay != nil || isScrubbing
+    }
+
+    /// Opaque, monotonically luminous theme ramp (eliminates alpha double-blending seams & harsh color steps).
+    private var tierPalette: (light: Color, normal: Color, high: Color, peak: Color) {
+        let isDark = scheme == .dark
+        let accent = Palette.accent
+        let bright = Palette.accentBright
+        let surfaceBase: Color = isDark
+            ? Color(red: 0.11, green: 0.12, blue: 0.15)
+            : Color(red: 0.94, green: 0.95, blue: 0.98)
+
+        let light = surfaceBase.mix(with: accent, by: isDark ? 0.42 : 0.30, in: .perceptual)
+        let normal = surfaceBase.mix(with: accent, by: isDark ? 0.72 : 0.62, in: .perceptual)
+        let high = accent.mix(with: bright, by: isDark ? 0.62 : 0.35, in: .perceptual)
+        let peak: Color = {
+            if themeColor == .amber {
+                return isDark
+                    ? Color(red: 1.0, green: 0.50, blue: 0.28)
+                    : Color(red: 0.92, green: 0.36, blue: 0.16)
+            }
+            return Palette.amber
+        }()
+        return (light, normal, high, peak)
+    }
+
+    private func resetSelection() {
+        guard selectedDay != nil || selectedHour != nil else { return }
+        TactileEngine.shared.faderDetent()
+        withAnimation(reduceMotion ? nil : .spring(duration: 0.24, bounce: 0.0)) {
+            selectedDay = nil
+            selectedHour = nil
+            isScrubbing = false
+        }
     }
 
     var body: some View {
         let _ = locale
+        let _ = themeColor
+        let palette = tierPalette
+        let shownDay = activeDay
+        let shownHour = activeHour
+        let shownSec = distribution.seconds(day: shownDay, hour: shownHour)
+        let shownDayTotal = distribution.dayTotals.indices.contains(shownDay) ? distribution.dayTotals[shownDay] : 0
+        let hourShareOfDay = shownDayTotal > 0 ? shownSec / shownDayTotal : 0
+        let dayName = L10n.weekdayShort(shownDay, calendar: calendar)
+        let clockRange = String(format: "%02d:00–%02d:00", shownHour, shownHour + 1)
+
         VStack(alignment: .leading, spacing: 16) {
             SculptedBentoCard(padding: 20, cornerRadius: 28, spacing: 14) {
-                HStack(alignment: .firstTextBaseline) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(L10n.tr("matrix.title"))
-                            .font(.headline.weight(.semibold))
-                            .tracking(-0.2)
-                            .accessibilityAddTraits(.isHeader)
-                        if distribution.peak.seconds > 0 {
-                            Text(L10n.fmt("matrix.peak_summary_fmt", distribution.peak.label, duration(distribution.peak.seconds)))
-                                .font(.caption)
-                                .monospacedDigit()
-                                .foregroundStyle(Palette.muted)
+                // Header + Contextual 24h Day Detail Button (hidden in default overview; appears when a day is selected)
+                let showDayDetail = selectedDay != nil
+                let detailDay = selectedDay ?? lastSelectedDay ?? shownDay
+                let detailDayName = L10n.weekdayShort(detailDay, calendar: calendar)
+
+                HStack(alignment: .center, spacing: 8) {
+                    Text(L10n.tr("matrix.title"))
+                        .font(.headline.weight(.semibold))
+                        .tracking(-0.2)
+                        .lineLimit(1)
+                        .accessibilityAddTraits(.isHeader)
+
+                    Spacer(minLength: 4)
+
+                    Button {
+                        guard let targetDay = selectedDay else { return }
+                        TactileEngine.shared.faderDetent()
+                        openDay = TimingDaySelection(day: targetDay)
+                    } label: {
+                        HStack(spacing: 3) {
+                            Text("\(detailDayName) · \(L10n.tr("gear.open_profile"))")
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.85)
+                            Image(systemName: "chevron.right")
+                                .font(.caption2.weight(.bold))
                         }
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Palette.accent)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(Palette.accent.opacity(0.11), in: Capsule())
                     }
-                    Spacer()
-                    Text(L10n.fmt("matrix.unit_fmt", distribution.unit))
-                        .font(.caption2)
-                        .foregroundStyle(Palette.subtleInk)
+                    .buttonStyle(TactileCardPressStyle(reduceMotion: reduceMotion, scale: 0.95))
+                    .opacity(showDayDetail ? 1 : 0)
+                    .scaleEffect(showDayDetail ? 1 : 0.94, anchor: .trailing)
+                    .allowsHitTesting(showDayDetail)
+                    .accessibilityHidden(!showDayDetail)
+                    .accessibilityLabel("\(detailDayName) \(L10n.tr("gear.open_profile"))")
+                    .accessibilityIdentifier("timing-open-day-detail")
+                    .animation(reduceMotion ? nil : .spring(duration: 0.22, bounce: 0.0), value: showDayDetail)
+                }
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    if isInspecting { resetSelection() }
+                }
+
+                // Live Apple-Health-Style Hero Readout (tap readout area while inspecting to reset calmly)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(shownSec > 0 ? duration(shownSec) : L10n.tr("common.no_record"))
+                        .font(.system(size: 26, weight: .bold, design: .rounded))
+                        .tracking(-0.5)
+                        .monospacedDigit()
+                        .foregroundStyle(shownSec > 0 ? Color.primary : Palette.muted)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.76)
+                        .contentTransition(.numericText(value: shownSec))
+                        .animation(reduceMotion ? nil : Motion.snappy, value: shownSec)
+
+                    HStack(spacing: 5) {
+                        Text("\(dayName) \(clockRange)")
+                            .font(.caption.weight(.semibold))
+                            .monospacedDigit()
+                            .foregroundStyle(isInspecting ? palette.peak : Palette.accent)
+                            .lineLimit(1)
+                            .contentTransition(.numericText(value: Double(shownDay * 24 + shownHour)))
+                            .animation(reduceMotion ? nil : Motion.snappy, value: shownDay * 24 + shownHour)
+
+                        Text("·")
+                            .font(.caption)
+                            .foregroundStyle(Palette.subtleInk)
+
+                        Text(
+                            isInspecting
+                                ? (shownSec > 0
+                                   ? L10n.fmt("chart.day_share_fmt", L10n.sharePercent(hourShareOfDay))
+                                   : L10n.fmt("matrix.day_total_fmt", dayName, duration(shownDayTotal)))
+                                : "\(L10n.tr("common.peak")) · \(L10n.fmt("matrix.day_total_fmt", dayName, duration(shownDayTotal)))"
+                        )
+                        .font(.caption)
+                        .monospacedDigit()
+                        .foregroundStyle(Palette.muted)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.82)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    if isInspecting { resetSelection() }
                 }
 
                 if typeSize.isAccessibilitySize {
                     accessibleGrid
                 } else {
-                    heatmap
+                    verticalScheduleChart(palette: palette)
                 }
             }
 
             comparison
         }
-        .sheet(item: $openCell) { cell in
-            TimingDetail(cell: cell, report: report, duration: duration)
+        .sheet(item: $openDay) { item in
+            TimingDayDetailSheet(
+                day: item.day,
+                report: report,
+                peakColor: palette.peak,
+                calendar: calendar,
+                duration: duration
+            )
         }
     }
 
-    private var heatmap: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Grid(horizontalSpacing: 6, verticalSpacing: 6) {
-                GridRow {
-                    Color.clear.frame(width: 34, height: 1).accessibilityHidden(true)
-                    ForEach(0..<4, id: \.self) { part in
-                        VStack(spacing: 1) {
-                            Text(L10n.daypart(part))
-                                .font(.caption2.weight(.semibold))
-                                .foregroundStyle(.primary)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.8)
-                            Text("\(part * 6)–\(part * 6 + 6)")
-                                .font(.system(size: 10).monospacedDigit())
-                                .foregroundStyle(Palette.subtleInk)
+    // MARK: - Apple Health Sleep-Inspired Vertical 24h Schedule Chart
+
+    private func verticalScheduleChart(palette: (light: Color, normal: Color, high: Color, peak: Color)) -> some View {
+        let dayLabels = (0..<7).map { L10n.weekdayShort($0, calendar: calendar) }
+
+        return VStack(alignment: .leading, spacing: 12) {
+            WeekdayScheduleCanvas(
+                hours: distribution.hours,
+                maxHour: distribution.maxHour,
+                capsuleThreshold: distribution.capsuleThreshold,
+                peakDay: distribution.peakDay,
+                peakHour: distribution.peakHour,
+                dayLabels: dayLabels,
+                selectedDay: selectedDay,
+                selectedHour: selectedHour,
+                isDark: scheme == .dark,
+                lightColor: palette.light,
+                normalColor: palette.normal,
+                highColor: palette.high,
+                peakColor: palette.peak,
+                entranceProgress: entranceProgress,
+                focusProgress: isInspecting ? 1.0 : 0.0
+            )
+            .frame(height: 268)
+            .animation(reduceMotion ? nil : .spring(duration: 0.24, bounce: 0.0), value: isInspecting)
+            .overlay {
+                WeekdayScheduleGestureOverlay(
+                    onTap: { pt, size in
+                        handleChartTouch(at: pt, in: size, isTap: true)
+                    },
+                    onScrubChanged: { pt, size, began in
+                        handleChartTouch(at: pt, in: size, isTap: false, began: began)
+                    },
+                    onScrubEnded: {
+                        withAnimation(reduceMotion ? nil : .spring(duration: 0.24, bounce: 0.0)) {
+                            isScrubbing = false
                         }
-                        .frame(maxWidth: .infinity)
-                        .accessibilityHidden(true)
+                    }
+                )
+            }
+            .onAppear {
+                if reduceMotion {
+                    entranceProgress = 1.0
+                } else if entranceProgress < 1.0 {
+                    withAnimation(.spring(duration: 0.44, bounce: 0.04)) {
+                        entranceProgress = 1.0
                     }
                 }
-                ForEach(0..<5, id: \.self) { day in dayRow(day) }
-                GridRow {
-                    EditorialRule()
-                        .gridCellColumns(5)
-                        .padding(.vertical, 3)
-                }
-                ForEach(5..<7, id: \.self) { day in dayRow(day) }
             }
 
-            HStack(spacing: 8) {
-                Text(L10n.tr("common.less"))
-                HStack(spacing: 3) {
-                    ForEach([0.18, 0.38, 0.62, 0.85], id: \.self) { alpha in
-                        RoundedRectangle(cornerRadius: 3)
-                            .fill(Palette.accent.opacity(alpha))
-                            .frame(width: 11, height: 8)
-                    }
-                    RoundedRectangle(cornerRadius: 3)
-                        .fill(Palette.amber)
-                        .frame(width: 11, height: 8)
-                }
-                Text(L10n.tr("common.peak"))
-                Spacer()
+            // Crisp 4-tier progressive legend (tapping legend area while inspecting also resets)
+            HStack(spacing: 12) {
+                tierSwatch(palette.light, title: L10n.tr("matrix.tier.light"))
+                tierSwatch(palette.normal, title: L10n.tr("matrix.tier.normal"))
+                tierSwatch(palette.high, title: L10n.tr("matrix.tier.high"))
+                tierSwatch(palette.peak, title: L10n.tr("common.peak"))
+                Spacer(minLength: 0)
             }
-            .font(.caption2)
-            .foregroundStyle(Palette.subtleInk)
+            .contentShape(Rectangle())
+            .onTapGesture {
+                if isInspecting { resetSelection() }
+            }
             .accessibilityHidden(true)
         }
     }
 
-    private func dayRow(_ day: Int) -> some View {
-        GridRow {
-            Text(L10n.weekdayShort(day, calendar: calendar))
-                .font(.caption2.weight(.semibold))
-                .foregroundStyle(day >= 5 ? Palette.amber : Palette.muted)
-                .fixedSize().accessibilityHidden(true)
-            ForEach(0..<4, id: \.self) { part in
-                cellButton(distribution.cells[day * 4 + part], expanded: false)
-            }
+    private func tierSwatch(_ color: Color, title: String) -> some View {
+        HStack(spacing: 5) {
+            RoundedRectangle(cornerRadius: 3, style: .continuous)
+                .fill(color)
+                .frame(width: 10, height: 10)
+            Text(title)
+                .font(.caption2.weight(.medium))
+                .foregroundStyle(Palette.muted)
+                .lineLimit(1)
         }
     }
+
+    private func handleChartTouch(at point: CGPoint, in size: CGSize, isTap: Bool, began: Bool = false) {
+        let left: CGFloat = 4
+        let right: CGFloat = 44
+        let top: CGFloat = 8
+        let bottom: CGFloat = 24
+        let plotW = max(1, size.width - left - right)
+        let plotH = max(1, size.height - top - bottom)
+
+        let relX = (point.x - left) / plotW
+        let relY = (point.y - top) / plotH
+
+        // Apple Health behavior: tapping outside the active plot (right time axis, bottom labels, or margins) restores full-week view
+        if isTap && (relX < 0 || relX >= 1 || relY < 0 || relY >= 1) {
+            resetSelection()
+            return
+        }
+
+        guard relX >= -0.04 && relX <= 1.04 else { return }
+
+        let day = max(0, min(6, Int(floor(relX * 7.0))))
+        let rawHour = max(0, min(23, Int(floor(relY * 24.0))))
+
+        if isTap {
+            let colW = plotW / 7.0
+            let barW = min(24.0, colW * 0.56)
+            let cx = left + (CGFloat(day) + 0.5) * colW
+            let hitHalfW = max(barW * 0.5 + 6.0, colW * 0.42)
+            let tappedInColumnBar = abs(point.x - cx) <= hitHalfW
+            let sec = distribution.seconds(day: day, hour: rawHour)
+            let isInsideCapsule = tappedInColumnBar && sec >= distribution.capsuleThreshold
+
+            // Apple Health behavior:
+            // - Tapping anywhere outside an active capsule OR tapping the already-selected cell restores overview
+            if !isInsideCapsule || (selectedDay == day && selectedHour == rawHour) {
+                resetSelection()
+                return
+            }
+
+            TactileEngine.shared.faderDetent()
+            lastSelectedDay = day
+            withAnimation(reduceMotion ? nil : .spring(duration: 0.22, bounce: 0.0)) {
+                selectedDay = day
+                selectedHour = rawHour
+            }
+        } else {
+            let changed = (selectedDay != day || selectedHour != rawHour || began)
+            if changed {
+                let sec = distribution.seconds(day: day, hour: rawHour)
+                let norm = distribution.maxHour > 0 ? Float(min(max(sec / distribution.maxHour, 0.2), 1.0)) : 0.25
+                TactileEngine.shared.dialTick(intensityNormalized: norm)
+            }
+            isScrubbing = true
+            lastSelectedDay = day
+            selectedDay = day
+            selectedHour = rawHour
+        }
+    }
+
+    // MARK: - Accessible Dynamic Type Fallback
 
     private var accessibleGrid: some View {
         VStack(alignment: .leading, spacing: 8) {
             Picker("", selection: $expandedDay) {
-                ForEach(0..<7, id: \.self) { day in Text(L10n.weekdayShort(day, calendar: calendar)).tag(day) }
+                ForEach(0..<7, id: \.self) { day in
+                    Text(L10n.weekdayShort(day, calendar: calendar)).tag(day)
+                }
             }
             .pickerStyle(.menu)
             .frame(minHeight: 44)
+
             ForEach(0..<4, id: \.self) { part in
-                cellButton(distribution.cells[expandedDay * 4 + part], expanded: true)
-            }
-        }
-    }
-
-    private func cellButton(_ cell: TimingCell, expanded: Bool) -> some View {
-        let peak = distribution.peak.seconds
-        let ratio = peak > 0 ? cell.seconds / peak : 0
-        let isPeak = cell.id == distribution.peak.id && cell.seconds > 0
-        let isSelected = lastSelected == cell.id
-        let shape = RoundedRectangle(cornerRadius: 11)
-
-        let cellFillColor: Color = isPeak
-            ? Palette.amber
-            : Palette.accent.opacity(expanded ? 0.14 + 0.24 * ratio : (scheme == .dark ? (0.16 + 0.72 * ratio) : (0.10 + 0.78 * ratio)))
-
-        let strongFill = !expanded && cell.seconds > 0 && (isPeak || ratio > 0.56)
-        let textStyle: Color = strongFill ? .white : (cell.seconds > 0 ? Color.primary : Palette.subtleInk)
-
-        return Button {
-            TactileEngine.shared.faderDetent()
-            withAnimation(reduceMotion ? nil : Motion.snappy) { lastSelected = cell.id }
-            openCell = cell
-        } label: {
-            Group {
-                if expanded {
-                    VStack(alignment: .leading, spacing: 3) {
-                        HStack(spacing: 6) {
-                            Text("\(L10n.daypart(cell.part)) · \(cell.startHour)–\(cell.startHour + 6)")
+                let start = part * 6
+                let partSec = (start..<(start + 6)).reduce(0.0) { $0 + distribution.seconds(day: expandedDay, hour: $1) }
+                Button {
+                    TactileEngine.shared.faderDetent()
+                    openDay = TimingDaySelection(day: expandedDay)
+                } label: {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("\(L10n.daypart(part)) · \(String(format: "%02d–%02d", start, start + 6))")
                                 .font(.subheadline.weight(.medium))
-                            if isPeak {
-                                Text(L10n.tr("common.peak")).font(.caption2.weight(.semibold)).foregroundStyle(Palette.amber)
-                            }
+                                .foregroundStyle(.primary)
+                            Text(partSec > 0 ? duration(partSec) : L10n.tr("common.no_record"))
+                                .font(.body.weight(.semibold))
+                                .monospacedDigit()
+                                .foregroundStyle(partSec > 0 ? Palette.accent : Palette.muted)
                         }
-                        Text(cell.seconds > 0 ? duration(cell.seconds) : L10n.tr("common.no_record"))
-                            .font(.body.weight(.semibold)).monospacedDigit()
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(Palette.subtleInk)
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading).padding(12)
-                } else {
-                    Text(distribution.compactValue(cell.seconds))
-                        .font(.subheadline.monospacedDigit().weight(isPeak ? .bold : .semibold))
-                        .lineLimit(1).minimumScaleFactor(0.74)
-                        .frame(maxWidth: .infinity, minHeight: 42)
+                    .padding(12)
+                    .background(Palette.innerWell, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
+                .buttonStyle(.plain)
             }
-            .foregroundStyle(textStyle)
-            .background {
-                shape.fill(Palette.innerWell)
-                if cell.seconds > 0 { shape.fill(cellFillColor) }
-            }
-            .overlay {
-                if isSelected {
-                    shape.strokeBorder(Color.primary, lineWidth: 2)
-                }
-            }
-            .contentShape(shape)
         }
-        .buttonStyle(TactileCardPressStyle(reduceMotion: reduceMotion, scale: 0.94))
-        .accessibilityLabel("\(cell.label), \(cell.startHour):00–\(cell.startHour + 6):00")
-        .accessibilityValue(cell.seconds > 0 ? duration(cell.seconds) : L10n.tr("common.no_record"))
-        .accessibilityIdentifier("timing-cell-\(cell.day)-\(cell.part)")
     }
+
+    // MARK: - Weekday vs Weekend Paired Comparison
 
     private var comparison: some View {
         let weekdays = distribution.weekdays
@@ -334,40 +552,377 @@ struct TimingExplorer: View {
     }
 }
 
-private struct TimingDetail: View {
-    let cell: TimingCell
+// MARK: - @Animatable Apple Health Vertical 24-Hour Weekday Schedule Canvas
+
+@Animatable
+private struct WeekdayScheduleCanvas: View {
+    @AnimatableIgnored let hours: [Double]
+    @AnimatableIgnored let maxHour: Double
+    @AnimatableIgnored let capsuleThreshold: Double
+    @AnimatableIgnored let peakDay: Int
+    @AnimatableIgnored let peakHour: Int
+    @AnimatableIgnored let dayLabels: [String]
+    @AnimatableIgnored let selectedDay: Int?
+    @AnimatableIgnored let selectedHour: Int?
+    @AnimatableIgnored let isDark: Bool
+    @AnimatableIgnored let lightColor: Color
+    @AnimatableIgnored let normalColor: Color
+    @AnimatableIgnored let highColor: Color
+    @AnimatableIgnored let peakColor: Color
+
+    var entranceProgress: Double
+    var focusProgress: Double
+
+    /// Smooth continuous perceptual color across the single theme ramp (no harsh 4-step banding).
+    private func continuousThemeColor(for ratio: Double) -> Color {
+        let floorRatio = maxHour > 0 ? min(capsuleThreshold / maxHour, 0.40) : 0.24
+        let norm = min(max((ratio - floorRatio) / max(0.01, 0.88 - floorRatio), 0.0), 1.0)
+        if norm < 0.5 {
+            return lightColor.mix(with: normalColor, by: norm * 2.0, in: .perceptual)
+        }
+        return normalColor.mix(with: highColor, by: (norm - 0.5) * 2.0, in: .perceptual)
+    }
+
+    private func isPeakHour(day: Int, hour: Int, ratio: Double) -> Bool {
+        (day == peakDay && hour == peakHour) || ratio >= 0.86
+    }
+
+    var body: some View {
+        Canvas { context, size in
+            let left: CGFloat = 4
+            let right: CGFloat = 44
+            let top: CGFloat = 8
+            let bottom: CGFloat = 24
+            let plotW = max(1, size.width - left - right)
+            let plotH = max(1, size.height - top - bottom)
+            let colW = plotW / 7.0
+            let barW = min(24.0, colW * 0.56)
+            let hourH = plotH / 24.0
+
+            let gridInk = isDark ? Color.white : Color(red: 0.07, green: 0.09, blue: 0.14)
+            let horizontalLineColor = gridInk.opacity(isDark ? 0.09 : 0.075)
+            let verticalDashColor = gridInk.opacity(isDark ? 0.11 : 0.085)
+            let axisTextColor = gridInk.opacity(isDark ? 0.46 : 0.45)
+
+            // 0. Pixel-aligned column wash matching the exact vertical dashed dividers
+            if let sDay = selectedDay, sDay >= 0 && sDay < 7 {
+                let colRect = CGRect(
+                    x: left + CGFloat(sDay) * colW,
+                    y: top,
+                    width: colW,
+                    height: plotH
+                )
+                context.fill(
+                    Path(colRect),
+                    with: .color(gridInk.opacity((isDark ? 0.042 : 0.032) * focusProgress))
+                )
+            }
+
+            // 1. Horizontal 4-hour time gridlines + crisp right-aligned Y-axis labels (00:00 -> 24:00)
+            var hGrid = Path()
+            for h in stride(from: 0, through: 24, by: 4) {
+                let y = top + CGFloat(h) / 24.0 * plotH
+                hGrid.move(to: CGPoint(x: left, y: y))
+                hGrid.addLine(to: CGPoint(x: left + plotW, y: y))
+
+                let label = context.resolve(
+                    Text(String(format: "%02d:00", h))
+                        .font(.system(size: 10.5, weight: .medium))
+                        .monospacedDigit()
+                        .foregroundStyle(axisTextColor)
+                )
+                context.draw(label, at: CGPoint(x: size.width - 2, y: y), anchor: .trailing)
+            }
+            context.stroke(hGrid, with: .color(horizontalLineColor), lineWidth: 0.75)
+
+            // 2. Vertical dashed weekday column dividers
+            var outerV = Path()
+            var innerV = Path()
+            for d in 0...7 {
+                let x = left + CGFloat(d) * colW
+                if d == 0 || d == 7 {
+                    outerV.move(to: CGPoint(x: x, y: top))
+                    outerV.addLine(to: CGPoint(x: x, y: top + plotH + 18))
+                } else {
+                    innerV.move(to: CGPoint(x: x, y: top))
+                    innerV.addLine(to: CGPoint(x: x, y: top + plotH + 18))
+                }
+            }
+            context.stroke(outerV, with: .color(horizontalLineColor), lineWidth: 0.75)
+            context.stroke(
+                innerV,
+                with: .color(verticalDashColor),
+                style: StrokeStyle(lineWidth: 0.75, dash: [2.5, 3.0])
+            )
+
+            // 3. 7 Weekday Vertical Floating Capsules + Whisper Trace Stems
+            let effectiveMax = max(maxHour, 1.0)
+
+            for d in 0..<7 {
+                let cx = left + (CGFloat(d) + 0.5) * colW
+                let x0 = cx - barW / 2.0
+                let isColSelected = (selectedDay == d)
+                let colOpacity = (selectedDay == nil)
+                    ? 1.0
+                    : (isColSelected ? 1.0 : max(0.28, 1.0 - 0.70 * focusProgress))
+
+                let localP = min(max((entranceProgress * 1.28) - (Double(d) / 7.0) * 0.28, 0.0), 1.0)
+                let easedP = 1.0 - pow(1.0 - localP, 3.0)
+
+                // Weekday bottom label: uniform calm Apple Health ink at rest, only selected day highlights
+                let dayColor: Color = isColSelected ? peakColor : axisTextColor
+                let dayTxt = context.resolve(
+                    Text(dayLabels.indices.contains(d) ? dayLabels[d] : "")
+                        .font(.system(size: 11, weight: isColSelected ? .semibold : .medium))
+                        .foregroundStyle(dayColor.opacity(selectedDay == nil || isColSelected ? 1.0 : 0.48))
+                )
+                context.draw(dayTxt, at: CGPoint(x: cx, y: size.height - 6), anchor: .center)
+
+                guard maxHour > 0, easedP > 0.01 else { continue }
+
+                var coreRuns: [(Int, Int)] = []
+                var coreStart: Int? = nil
+
+                for h in 0...24 {
+                    let sec = h < 24 ? hours[d * 24 + h] : 0
+                    let isCore = h < 24 && sec >= capsuleThreshold
+
+                    if isCore && coreStart == nil {
+                        coreStart = h
+                    } else if !isCore, let s = coreStart {
+                        coreRuns.append((s, h))
+                        coreStart = nil
+                    }
+                }
+
+                // Only show warm amber peaks on full-overview OR on the active selected column
+                // (prevents dimmed inactive orange from turning muddy brown against dark backgrounds)
+                let peakGlowStrength = (selectedDay == nil || isColSelected) ? 1.0 : max(0.0, 1.0 - focusProgress)
+
+                // Core active listening blocks: smooth single-hue theme gradient + crisp non-muddy peak highlight
+                for (s, e) in coreRuns {
+                    let runTop = top + CGFloat(s) * hourH
+                    let runBottom = top + CGFloat(e) * hourH
+                    let fullTop = runTop + 1.0
+                    let fullH = max(5.0, (runBottom - runTop) - 2.0)
+                    let midY = fullTop + fullH * 0.5
+                    let animH = fullH * CGFloat(easedP)
+                    let capRect = CGRect(x: x0, y: midY - animH * 0.5, width: barW, height: animH)
+                    let cornerR = min(5.5, animH * 0.42)
+                    let capPath = Path(roundedRect: capRect, cornerRadius: cornerR)
+
+                    let runCount = max(1, e - s)
+                    var stops: [Gradient.Stop] = []
+                    stops.reserveCapacity(runCount + 2)
+                    for h in s..<e {
+                        let curr = hours[d * 24 + h] / effectiveMax
+                        let prev = (h > s) ? (hours[d * 24 + (h - 1)] / effectiveMax) : curr
+                        let next = (h + 1 < e) ? (hours[d * 24 + (h + 1)] / effectiveMax) : curr
+                        let smoothed = 0.22 * prev + 0.56 * curr + 0.22 * next
+                        let centerLoc = (Double(h - s) + 0.5) / Double(runCount)
+                        let tone = continuousThemeColor(for: smoothed)
+                        if h == s {
+                            stops.append(.init(color: tone, location: 0.0))
+                        }
+                        stops.append(.init(color: tone, location: centerLoc))
+                        if h == e - 1 {
+                            stops.append(.init(color: tone, location: 1.0))
+                        }
+                    }
+
+                    context.drawLayer { layer in
+                        layer.opacity = colOpacity * easedP
+                        layer.clip(to: capPath)
+
+                        if runCount == 1 {
+                            let ratio = hours[d * 24 + s] / effectiveMax
+                            let fill = (isPeakHour(day: d, hour: s, ratio: ratio) && peakGlowStrength > 0.5)
+                                ? peakColor
+                                : continuousThemeColor(for: ratio)
+                            layer.fill(capPath, with: .color(fill))
+                        } else {
+                            layer.fill(
+                                capPath,
+                                with: .linearGradient(
+                                    Gradient(stops: stops),
+                                    startPoint: CGPoint(x: cx, y: runTop),
+                                    endPoint: CGPoint(x: cx, y: runBottom)
+                                )
+                            )
+
+                            // Tight, clean warm amber peak highlight (narrow feather prevents blue+orange brown smear)
+                            if peakGlowStrength > 0.02 {
+                                for h in s..<e {
+                                    let ratio = hours[d * 24 + h] / effectiveMax
+                                    if isPeakHour(day: d, hour: h, ratio: ratio) {
+                                        let bandTop = top + CGFloat(h) * hourH - 1.5
+                                        let bandBottom = top + CGFloat(h + 1) * hourH + 1.5
+                                        let glowRect = CGRect(x: x0, y: bandTop, width: barW, height: bandBottom - bandTop)
+                                        layer.fill(
+                                            Path(glowRect),
+                                            with: .linearGradient(
+                                                Gradient(stops: [
+                                                    .init(color: peakColor.opacity(0.0), location: 0.0),
+                                                    .init(color: peakColor.opacity(peakGlowStrength), location: 0.14),
+                                                    .init(color: peakColor.opacity(peakGlowStrength), location: 0.86),
+                                                    .init(color: peakColor.opacity(0.0), location: 1.0)
+                                                ]),
+                                                startPoint: CGPoint(x: cx, y: bandTop),
+                                                endPoint: CGPoint(x: cx, y: bandBottom)
+                                            )
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 4. Refined Apple-Health full-width horizontal crosshair + luminous jewel indicator (zero bulky wireframe box!)
+            if let sDay = selectedDay, let sHour = selectedHour, sDay >= 0 && sDay < 7 && sHour >= 0 && sHour < 24 {
+                let cx = left + (CGFloat(sDay) + 0.5) * colW
+                let yMid = top + (CGFloat(sHour) + 0.5) * hourH
+
+                // Full-width delicate horizontal locating hairline across all 7 columns (left -> right axis)
+                var fullGuide = Path()
+                fullGuide.move(to: CGPoint(x: left, y: yMid))
+                fullGuide.addLine(to: CGPoint(x: left + plotW, y: yMid))
+                context.stroke(
+                    fullGuide,
+                    with: .color(peakColor.opacity((isDark ? 0.52 : 0.48) * focusProgress)),
+                    style: StrokeStyle(lineWidth: 1.0, dash: [3.0, 3.0])
+                )
+
+                // Soft glowing halo + crisp jewel bead at exact (weekday, hour) intersection
+                let haloR: CGFloat = 7.5
+                let dotR: CGFloat = 3.8
+                let ringR: CGFloat = 4.8
+
+                context.fill(
+                    Path(ellipseIn: CGRect(x: cx - haloR, y: yMid - haloR, width: haloR * 2, height: haloR * 2)),
+                    with: .color(peakColor.opacity(0.26 * focusProgress))
+                )
+                context.fill(
+                    Path(ellipseIn: CGRect(x: cx - ringR, y: yMid - ringR, width: ringR * 2, height: ringR * 2)),
+                    with: .color((isDark ? Color(red: 0.08, green: 0.09, blue: 0.12) : Color.white).opacity(0.95 * focusProgress))
+                )
+                context.fill(
+                    Path(ellipseIn: CGRect(x: cx - dotR, y: yMid - dotR, width: dotR * 2, height: dotR * 2)),
+                    with: .color(peakColor.opacity(focusProgress))
+                )
+            }
+        }
+    }
+}
+
+// MARK: - Zero-Scroll-Conflict Tap & Hold-to-Scrub Gesture Overlay
+
+private struct WeekdayScheduleGestureOverlay: UIViewRepresentable {
+    let onTap: (CGPoint, CGSize) -> Void
+    let onScrubChanged: (CGPoint, CGSize, Bool) -> Void
+    let onScrubEnded: () -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(onTap: onTap, onScrubChanged: onScrubChanged, onScrubEnded: onScrubEnded)
+    }
+
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        view.backgroundColor = .clear
+        view.isAccessibilityElement = false
+
+        let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleTap(_:)))
+        let press = UILongPressGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleLongPress(_:)))
+        press.minimumPressDuration = 0.16
+        press.allowableMovement = 12
+        view.addGestureRecognizer(tap)
+        view.addGestureRecognizer(press)
+        return view
+    }
+
+    func updateUIView(_ uiView: UIView, context: Context) {
+        context.coordinator.onTap = onTap
+        context.coordinator.onScrubChanged = onScrubChanged
+        context.coordinator.onScrubEnded = onScrubEnded
+    }
+
+    @MainActor final class Coordinator: NSObject {
+        var onTap: (CGPoint, CGSize) -> Void
+        var onScrubChanged: (CGPoint, CGSize, Bool) -> Void
+        var onScrubEnded: () -> Void
+
+        init(
+            onTap: @escaping (CGPoint, CGSize) -> Void,
+            onScrubChanged: @escaping (CGPoint, CGSize, Bool) -> Void,
+            onScrubEnded: @escaping () -> Void
+        ) {
+            self.onTap = onTap
+            self.onScrubChanged = onScrubChanged
+            self.onScrubEnded = onScrubEnded
+        }
+
+        @objc func handleTap(_ gesture: UITapGestureRecognizer) {
+            guard gesture.state == .ended, let view = gesture.view else { return }
+            onTap(gesture.location(in: view), view.bounds.size)
+        }
+
+        @objc func handleLongPress(_ gesture: UILongPressGestureRecognizer) {
+            guard let view = gesture.view else { return }
+            switch gesture.state {
+            case .began:
+                onScrubChanged(gesture.location(in: view), view.bounds.size, true)
+            case .changed:
+                onScrubChanged(gesture.location(in: view), view.bounds.size, false)
+            case .ended, .cancelled, .failed:
+                onScrubEnded()
+            default:
+                break
+            }
+        }
+    }
+}
+
+// MARK: - 24-Hour Weekday Detail Sheet
+
+private struct TimingDayDetailSheet: View {
+    let day: Int
     let report: ListeningReport
+    let peakColor: Color
+    let calendar: Calendar
     let duration: (Double) -> String
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
+        let base = day * 24
+        let dayHours: [Double] = base + 24 <= report.hoursByWeekday.count
+            ? Array(report.hoursByWeekday[base..<(base + 24)])
+            : Array(repeating: 0, count: 24)
+        let total = dayHours.reduce(0, +)
+        let maximum = dayHours.max() ?? 0
+        let dayName = L10n.weekdayFull(day, calendar: calendar)
+
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     SculptedBentoCard(padding: 20, cornerRadius: 26, spacing: 6) {
-                        Text("\(L10n.weekdayShort(cell.day)) · \(L10n.daypart(cell.part))")
+                        Text(dayName)
                             .font(.title2.weight(.bold))
                             .tracking(-0.3)
                             .accessibilityIdentifier("timing-detail-period")
-                        Text(String(format: "%02d:00–%02d:00", cell.startHour, cell.startHour + 6))
-                            .font(.footnote.weight(.medium))
-                            .monospacedDigit()
-                            .foregroundStyle(Palette.muted)
-                        Text(cell.seconds > 0 ? L10n.fmt("matrix.six_hour_total_fmt", duration(cell.seconds)) : L10n.tr("matrix.no_record_period"))
+                        Text(total > 0 ? duration(total) : L10n.tr("matrix.no_record_period"))
                             .font(.headline)
-                            .foregroundStyle(cell.seconds > 0 ? Palette.accent : Palette.muted)
+                            .monospacedDigit()
+                            .foregroundStyle(total > 0 ? Palette.accent : Palette.muted)
                     }
 
-                    let values = report.hoursByWeekday[(cell.day * 24 + cell.startHour)..<(cell.day * 24 + cell.startHour + 6)]
-                    let maximum = values.max() ?? 0
                     SculptedBentoCard(padding: 18, cornerRadius: 26, spacing: 0) {
-                        ForEach(0..<6, id: \.self) { slot in
-                            let hour = cell.startHour + slot
-                            let amount = values[values.startIndex + slot]
+                        ForEach(0..<24, id: \.self) { hour in
+                            let amount = dayHours[hour]
                             let clock = String(format: "%02d:00–%02d:00", hour, hour + 1)
                             let reading = amount > 0 ? duration(amount) : L10n.tr("common.no_record")
                             let isPeak = maximum > 0 && amount == maximum
-                            VStack(alignment: .leading, spacing: 8) {
+                            VStack(alignment: .leading, spacing: 7) {
                                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                                     Text(clock)
                                         .font(.subheadline.weight(isPeak ? .bold : .medium))
@@ -375,7 +930,7 @@ private struct TimingDetail: View {
                                     if isPeak {
                                         Text(L10n.tr("common.peak"))
                                             .font(.caption2.weight(.bold))
-                                            .foregroundStyle(Palette.amber)
+                                            .foregroundStyle(peakColor)
                                     }
                                     Spacer(minLength: 4)
                                     Text(reading)
@@ -386,12 +941,12 @@ private struct TimingDetail: View {
                                 }
                                 AcousticProgressBar(
                                     fraction: maximum > 0 ? amount / maximum : 0,
-                                    color: isPeak ? Palette.amber : Palette.accent,
+                                    color: isPeak ? peakColor : Palette.accent,
                                     height: isPeak ? 6 : 4.5
                                 )
                             }
-                            .padding(.vertical, 11)
-                            if slot < 5 { EditorialRule() }
+                            .padding(.vertical, 9)
+                            if hour < 23 { EditorialRule() }
                         }
                     }
                 }
@@ -402,10 +957,11 @@ private struct TimingDetail: View {
             .navigationTitle(L10n.tr("matrix.hourly_detail_title"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button(L10n.tr("common.done")) { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(L10n.tr("common.done")) { dismiss() }
+                }
             }
         }
-        .presentationDragIndicator(.visible)
         .presentationCornerRadius(32)
     }
 }

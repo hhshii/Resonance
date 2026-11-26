@@ -21,7 +21,7 @@
 | `Resonance/Assets.xcassets`、`Scripts/make_icon.py` | 声波主屏图标和可复现生成器 |
 | `Resonance.xcodeproj` | iPhone 应用工程，共享 scheme 为 `Resonance` |
 
-新增 Swift 文件时，确认已加入 Xcode target。本工程没有第三方依赖；没有明确需求时不要引入依赖、改签名设置或发布。
+新增 Swift 文件时，确认已加入 Xcode target。本工程没有第三方依赖；没有明确需求时不要引入依赖、改签名设置或未经确认直接发布到 TestFlight。
 
 ## 统计与隐私约束
 
@@ -50,4 +50,9 @@ xcodebuild -project Resonance.xcodeproj -scheme Resonance -configuration Debug \
   ALWAYS_SEARCH_USER_PATHS=NO build
 ```
 
-统计改动时添加边界用例，并重新构建。界面改动时用演示模式检查日期切换、按耳机筛选及点按图表。iPhone 18 Pro Max（iOS 27 模拟器）交互回归覆盖打开演示、切换全历史与自选日期、五个标签、筛选耳机、每日图表切换日期、热力图选择时段及音量区间。用 Xcode 的 Product → Test（⌘U）重跑；命令行用 `xcodebuild -project Resonance.xcodeproj -scheme Resonance -destination 'platform=iOS Simulator,name=iPhone 18 Pro Max' -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO test`。真机授权及健康样本读取不属于自动化测试范围。用用户的开发团队签名，保持相同 bundle ID 可覆盖更新；已配对的 iPhone 可通过同一局域网安装。不要把构建成功当成真机已验证。
+统计改动时添加边界用例，并重新构建。界面改动时用演示模式检查日期切换、按耳机筛选及点按图表。iPhone 18 Pro Max（iOS 27 模拟器）交互回归覆盖打开演示、切换全历史与自选日期、五个标签、筛选耳机、每日图表切换日期、热力图选择时段及音量区间。用 Xcode 的 Product → Test（⌘U）重跑；命令行用 `xcodebuild -project Resonance.xcodeproj -scheme Resonance -destination 'platform=iOS Simulator,name=iPhone 18 Pro Max' -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO test`。真机授权及健康样本读取不属于自动化测试范围。不要把构建成功当成真机已验证。
+
+## 真机安装与交付
+
+- 每次完成代码修改并确认构建通过后，**优先尝试安装到 iPhone 真机**：先用 `xcrun devicectl list devices` 查找当前有线连接或同一局域网内已配对且可用的 iPhone，使用用户的开发团队签名、保持相同 bundle ID 直接构建并覆盖安装。
+- 如果找不到可用的 iPhone 真机（例如设备未连接、锁屏/不在同一局域网或不可达），不要自行上传构建；先说明未检测到可用真机，并主动**询问用户是否需要打包上传到 TestFlight** 以通过 TestFlight 安装。

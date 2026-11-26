@@ -34,6 +34,7 @@ struct ChartsStudioStage: View {
     @Environment(\.calendar) private var calendar
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.locale) private var locale
+    @Environment(\.appThemeColor) private var themeColor
 
     private var activeCalendarDate: Date {
         chosenCalendarDate ?? report.days.last(where: { $0.seconds > 0 })?.date ?? report.days.last?.date ?? .now
@@ -49,6 +50,7 @@ struct ChartsStudioStage: View {
 
     var body: some View {
         let _ = locale
+        let _ = themeColor
         ScrollView(showsIndicators: false) {
             AdaptiveDashboardColumns(columnSpacing: 18, rowSpacing: 16, leadingWeight: sectionLeadingWeight) { ctx in
                 TactileSegmentedBar(
@@ -90,6 +92,7 @@ struct ChartsStudioStage: View {
                         .dashboardColumn(.trailing)
 
                 case .calendar:
+                    let monthCtx = activeMonthContext
                     if !typeSize.isAccessibilitySize && report.days.count >= 7 {
                         GitHubListeningHeatmap(
                             days: Array(report.days.suffix(365)),
@@ -104,12 +107,12 @@ struct ChartsStudioStage: View {
                         .dashboardColumn(ctx.isWideUnfolded ? .fullWidth : .leading)
                     }
                     if ctx.isWideUnfolded {
-                        monthlyCalendarCard(fillsHeight: true)
+                        monthlyCalendarCard(ctx: monthCtx, fillsHeight: true)
                             .dashboardColumn(.rowLeading)
-                        selectedDaySpotlightCard(fillsHeight: true)
+                        selectedDaySpotlightCard(ctx: monthCtx, fillsHeight: true)
                             .dashboardColumn(.rowTrailing)
                     } else {
-                        monthlyCalendarCard(fillsHeight: false)
+                        monthlyCalendarCard(ctx: monthCtx, fillsHeight: false)
                             .dashboardColumn(typeSize.isAccessibilitySize || report.days.count < 7 ? .fullWidth : .trailing)
                     }
                 }
@@ -122,7 +125,7 @@ struct ChartsStudioStage: View {
         .refreshable { await onRefresh() }
     }
 
-    // MARK: - Listening Superlatives & Records ("聆听趣闻", Peak Single Day Tappable)
+    // MARK: - Listening Superlatives & Records ("聆听趣闻")
 
     @ViewBuilder
     private func listeningFactsSection(fillsHeight: Bool) -> some View {
@@ -136,21 +139,7 @@ struct ChartsStudioStage: View {
                     .accessibilityIdentifier("highlights-facts-title")
 
                 ForEach(Array(highlights.facts.enumerated()), id: \.element.id) { idx, fact in
-                    let peakTarget = (fact.id == "peakSingleDay") ? report.insights.peak : nil
-                    Group {
-                        if let peak = peakTarget {
-                            Button {
-                                TactileEngine.shared.faderDetent(accent: true)
-                                onInspectDay(peak)
-                            } label: {
-                                factRow(fact, tappable: true)
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityIdentifier("charts-peak-day")
-                        } else {
-                            factRow(fact, tappable: false)
-                        }
-                    }
+                    factRow(fact)
 
                     if idx + 1 < highlights.facts.count {
                         EditorialRule()
@@ -164,7 +153,7 @@ struct ChartsStudioStage: View {
         }
     }
 
-    private func factRow(_ fact: ListeningFunFact, tappable: Bool) -> some View {
+    private func factRow(_ fact: ListeningFunFact) -> some View {
         HStack(alignment: .center, spacing: 12) {
             Image(systemName: fact.icon)
                 .font(.subheadline.weight(.semibold))
@@ -188,22 +177,15 @@ struct ChartsStudioStage: View {
 
             Spacer(minLength: 8)
 
-            HStack(spacing: 5) {
-                Text(fact.value)
-                    .font(.subheadline.weight(.bold))
-                    .monospacedDigit()
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
-                    .fixedSize(horizontal: true, vertical: false)
-                if tappable {
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 10, weight: .bold))
-                        .foregroundStyle(Palette.subtleInk)
-                }
-            }
+            Text(fact.value)
+                .font(.subheadline.weight(.bold))
+                .monospacedDigit()
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
         }
         .padding(.vertical, 10)
-        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
     }
 
     // MARK: - Redesigned Monthly Calendar Card (1-Tap Month Ribbon + Year×Month Grid Picker + Airy Day Circles)
@@ -246,8 +228,7 @@ struct ChartsStudioStage: View {
         )
     }
 
-    private func monthlyCalendarCard(fillsHeight: Bool) -> some View {
-        let ctx = activeMonthContext
+    private func monthlyCalendarCard(ctx: ActiveMonthContext, fillsHeight: Bool) -> some View {
         let months = ctx.months
         let monthIndex = ctx.monthIndex
         let month = ctx.month
@@ -265,11 +246,14 @@ struct ChartsStudioStage: View {
                     onOpenMonthJump(month)
                 } label: {
                     HStack(spacing: 6) {
-                        Text(month.formatted(Date.FormatStyle().year().month().locale(L10n.activeLocale)))
+                        Text(L10n.dateYM(month))
                             .font(.title3.weight(.bold))
                             .tracking(-0.3)
                             .monospacedDigit()
                             .foregroundStyle(.primary)
+                            .contentTransition(.numericText())
+                            .animation(reduceMotion ? nil : Motion.snappy, value: month)
+                            .accessibilityIdentifier("calendar-month-title")
                         Image(systemName: "chevron.down.circle.fill")
                             .font(.subheadline)
                             .foregroundStyle(Palette.accent.opacity(0.85))
@@ -282,11 +266,21 @@ struct ChartsStudioStage: View {
 
                 Spacer()
 
-                HStack(spacing: 6) {
-                    navArrow(L10n.tr("calendar.prev_month"), left: true, enabled: monthIndex > 0) {
+                HStack(spacing: 2) {
+                    navArrow(
+                        L10n.tr("calendar.prev_month"),
+                        left: true,
+                        enabled: monthIndex > 0,
+                        accessibilityId: "calendar-prev-month"
+                    ) {
                         chooseMonth(months[monthIndex - 1].date)
                     }
-                    navArrow(L10n.tr("calendar.next_month"), left: false, enabled: monthIndex + 1 < months.count) {
+                    navArrow(
+                        L10n.tr("calendar.next_month"),
+                        left: false,
+                        enabled: monthIndex + 1 < months.count,
+                        accessibilityId: "calendar-next-month"
+                    ) {
                         chooseMonth(months[monthIndex + 1].date)
                     }
                 }
@@ -304,9 +298,7 @@ struct ChartsStudioStage: View {
                                 let ratio = item.seconds / maxMonthSec
                                 Button {
                                     TactileEngine.shared.faderDetent(accent: true)
-                                    withAnimation(reduceMotion ? nil : Motion.snappy) {
-                                        chooseMonth(item.date)
-                                    }
+                                    chooseMonth(item.date)
                                 } label: {
                                     VStack(spacing: 4) {
                                         Text(isJan
@@ -363,9 +355,11 @@ struct ChartsStudioStage: View {
                                 .contentTransition(.numericText())
                                 .animation(reduceMotion ? nil : Motion.snappy, value: selected.id)
                                 .accessibilityIdentifier("calendar-day-reading")
-                            Text(selected.date.formatted(Date.FormatStyle().month().day().weekday().locale(L10n.activeLocale)))
+                            Text(L10n.dateMDWeekday(selected.date))
                                 .font(.caption.weight(.medium))
                                 .foregroundStyle(Palette.accent)
+                                .contentTransition(.numericText())
+                                .animation(reduceMotion ? nil : Motion.snappy, value: selected.id)
                         }
                         Spacer()
                         VStack(alignment: .trailing, spacing: 2) {
@@ -373,44 +367,89 @@ struct ChartsStudioStage: View {
                                 .font(.caption.weight(.bold))
                                 .monospacedDigit()
                                 .foregroundStyle(.primary)
+                                .contentTransition(.numericText())
+                                .animation(reduceMotion ? nil : Motion.snappy, value: monthTotal)
                             Text(L10n.fmt("calendar.month_active_fmt", monthActiveDays))
                                 .font(.caption2)
                                 .monospacedDigit()
                                 .foregroundStyle(Palette.subtleInk)
+                                .contentTransition(.numericText())
+                                .animation(reduceMotion ? nil : Motion.snappy, value: monthActiveDays)
                         }
-                        if selected.seconds > 0 {
-                            Image(systemName: "chevron.right")
-                                .font(.caption2.weight(.bold))
-                                .foregroundStyle(Palette.accent)
-                                .padding(.leading, 4)
-                        }
+                        Image(systemName: "chevron.right")
+                            .font(.caption2.weight(.bold))
+                            .foregroundStyle(Palette.accent)
+                            .padding(.leading, 4)
+                            .opacity(selected.seconds > 0 ? 1 : 0)
+                            .accessibilityHidden(selected.seconds <= 0)
                     }
                     .padding(.horizontal, 14).padding(.vertical, 12)
-                    .background(Palette.innerWell, in: RoundedRectangle(cornerRadius: 18))
+                    .background(Palette.innerWell, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                 }
                 .buttonStyle(TactileCardPressStyle(reduceMotion: reduceMotion, scale: 0.98))
             }
 
-            if let selected {
-                LuminousCalendarGrid(
-                    days: days,
-                    selected: selected,
-                    calendar: calendar,
-                    duration: duration,
-                    onSelect: { day in
-                        if chosenCalendarDate != day.date {
-                            TactileEngine.shared.dialTick(intensityNormalized: day.seconds > 0 ? 0.55 : 0.2)
-                            withAnimation(reduceMotion ? nil : Motion.snappy) {
-                                chosenCalendarDate = day.date
-                            }
+            if selected != nil && !months.isEmpty {
+                VStack(spacing: 8) {
+                    HStack(spacing: 6) {
+                        ForEach(0..<7, id: \.self) { idx in
+                            Text(L10n.weekdayNarrow(idx, calendar: calendar))
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(idx >= 5 ? Palette.amber : Palette.subtleInk)
+                                .frame(maxWidth: .infinity)
+                                .lineLimit(1)
                         }
-                    },
-                    onOpenDetail: { day in
-                        guard day.seconds > 0 else { return }
-                        TactileEngine.shared.lockConfirm()
-                        onInspectDay(day)
                     }
-                )
+                    .accessibilityHidden(true)
+
+                    InteractiveTimePager(
+                        pageCount: months.count,
+                        currentIndex: monthIndex,
+                        resetID: "\(report.days.count)-\(months.count)-\(Int(months.first?.date.timeIntervalSince1970 ?? 0))-\(Int(months.last?.date.timeIntervalSince1970 ?? 0))",
+                        pageGap: 16,
+                        clipInset: 6,
+                        onSelectIndex: { newIdx in
+                            guard months.indices.contains(newIdx) else { return }
+                            chooseMonth(months[newIdx].date)
+                        }
+                    ) { idx, isCurrent in
+                        let pageDays = isCurrent ? days : monthDays(at: idx, months: months)
+                        LuminousCalendarGrid(
+                            days: pageDays,
+                            selected: isCurrent ? selected : nil,
+                            calendar: calendar,
+                            duration: duration,
+                            onSelect: { day in
+                                if chosenCalendarDate != day.date {
+                                    TactileEngine.shared.dialTick(intensityNormalized: day.seconds > 0 ? 0.55 : 0.2)
+                                    withAnimation(reduceMotion ? nil : Motion.snappy) {
+                                        chosenCalendarDate = day.date
+                                    }
+                                }
+                            },
+                            onOpenDetail: { day in
+                                guard day.seconds > 0 else { return }
+                                TactileEngine.shared.lockConfirm()
+                                onInspectDay(day)
+                            }
+                        )
+                    }
+                    .accessibilityIdentifier("calendar-month-pager")
+                    .accessibilityAdjustableAction { direction in
+                        switch direction {
+                        case .decrement:
+                            guard monthIndex > 0 else { return }
+                            TactileEngine.shared.faderDetent()
+                            chooseMonth(months[monthIndex - 1].date)
+                        case .increment:
+                            guard monthIndex + 1 < months.count else { return }
+                            TactileEngine.shared.faderDetent()
+                            chooseMonth(months[monthIndex + 1].date)
+                        @unknown default:
+                            break
+                        }
+                    }
+                }
             }
 
             if fillsHeight {
@@ -421,8 +460,7 @@ struct ChartsStudioStage: View {
 
     // MARK: - Wide-Canvas Inline Selected Day Spotlight (Eliminates Calendar Column Void on iPad)
 
-    private func selectedDaySpotlightCard(fillsHeight: Bool) -> some View {
-        let ctx = activeMonthContext
+    private func selectedDaySpotlightCard(ctx: ActiveMonthContext, fillsHeight: Bool) -> some View {
         let selected = ctx.selected
         let avgDay = report.insights.activeDayAverage
         let monthAvg = ctx.monthActiveDays > 0 ? ctx.monthTotal / Double(ctx.monthActiveDays) : 0
@@ -434,7 +472,7 @@ struct ChartsStudioStage: View {
                     .tracking(-0.2)
                 Spacer(minLength: 4)
                 if let selected {
-                    Text(selected.date.formatted(Date.FormatStyle().year().month().day().weekday().locale(L10n.activeLocale)))
+                    Text(L10n.dateYMDWeekday(selected.date))
                         .font(.caption.weight(.semibold))
                         .monospacedDigit()
                         .foregroundStyle(Palette.accent)
@@ -455,13 +493,14 @@ struct ChartsStudioStage: View {
                         .lineLimit(1)
                         .minimumScaleFactor(0.75)
 
-                    if selected.seconds > 0 && avgDay > 0 {
-                        let ratio = selected.seconds / avgDay
-                        Text(L10n.fmt("calendar.day_ratio_fmt", ratio.formatted(.number.precision(.fractionLength(1)))))
-                            .font(.subheadline.weight(.medium))
-                            .monospacedDigit()
-                            .foregroundStyle(Palette.muted)
-                    }
+                    let hasRatio = selected.seconds > 0 && avgDay > 0
+                    let ratio = avgDay > 0 ? selected.seconds / avgDay : 0
+                    Text(hasRatio ? L10n.fmt("calendar.day_ratio_fmt", ratio.formatted(.number.precision(.fractionLength(1)))) : " ")
+                        .font(.subheadline.weight(.medium))
+                        .monospacedDigit()
+                        .foregroundStyle(Palette.muted)
+                        .opacity(hasRatio ? 1 : 0)
+                        .accessibilityHidden(!hasRatio)
                 }
 
                 let dayDuration = max(1.0, calendar.dateInterval(of: .day, for: selected.date)?.duration ?? 86400.0)
@@ -479,18 +518,16 @@ struct ChartsStudioStage: View {
                     }
                     AcousticProgressBar(fraction: dayShare, color: Palette.accent, height: 6)
 
-                    if let db = selected.decibels {
-                        EditorialRule().padding(.top, 2)
-                        HStack {
-                            Text(L10n.tr("gear.meta.db_ref"))
-                                .font(.caption)
-                                .foregroundStyle(Palette.subtleInk)
-                            Spacer()
-                            Text("\(db.formatted(.number.precision(.fractionLength(1)))) dB(A)")
-                                .font(.caption.weight(.semibold))
-                                .monospacedDigit()
-                                .foregroundStyle(.primary)
-                        }
+                    EditorialRule().padding(.top, 2)
+                    HStack {
+                        Text(L10n.tr("gear.meta.db_ref"))
+                            .font(.caption)
+                            .foregroundStyle(Palette.subtleInk)
+                        Spacer()
+                        Text(selected.decibels.map { "\($0.formatted(.number.precision(.fractionLength(1)))) dB(A)" } ?? "—")
+                            .font(.caption.weight(.semibold))
+                            .monospacedDigit()
+                            .foregroundStyle(selected.decibels != nil ? Color.primary : Palette.muted)
                     }
                 }
                 .padding(14)
@@ -503,7 +540,7 @@ struct ChartsStudioStage: View {
 
             VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text(ctx.month.formatted(Date.FormatStyle().year().month().locale(L10n.activeLocale)))
+                    Text(L10n.dateYM(ctx.month))
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.primary)
                     Spacer()
@@ -556,7 +593,7 @@ struct ChartsStudioStage: View {
                             Image(systemName: "flame.fill")
                                 .font(.caption.weight(.bold))
                                 .foregroundStyle(Palette.amber)
-                            Text(peak.date.formatted(Date.FormatStyle().month().day().locale(L10n.activeLocale)))
+                            Text(L10n.dateMD(peak.date))
                                 .font(.caption.weight(.semibold))
                                 .monospacedDigit()
                                 .foregroundStyle(.primary)
@@ -575,7 +612,13 @@ struct ChartsStudioStage: View {
         }
     }
 
-    private func navArrow(_ label: String, left: Bool, enabled: Bool, action: @escaping () -> Void) -> some View {
+    private func navArrow(
+        _ label: String,
+        left: Bool,
+        enabled: Bool,
+        accessibilityId: String,
+        action: @escaping () -> Void
+    ) -> some View {
         Button {
             TactileEngine.shared.faderDetent()
             action()
@@ -584,11 +627,22 @@ struct ChartsStudioStage: View {
                 .font(.caption.weight(.bold))
                 .frame(width: 32, height: 32)
                 .background(Palette.innerWell, in: Circle())
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Circle())
         }
         .buttonStyle(.plain)
         .foregroundStyle(enabled ? Color.primary : Palette.subtleInk.opacity(0.32))
         .disabled(!enabled)
         .accessibilityLabel(label)
+        .accessibilityIdentifier(accessibilityId)
+    }
+
+    private func monthDays(at monthIndex: Int, months: [ListeningPeriod]) -> [ListeningDay] {
+        guard months.indices.contains(monthIndex) else { return [] }
+        let first = dayIndex(onOrAfter: months[monthIndex].date)
+        let end = monthIndex + 1 < months.count ? dayIndex(onOrAfter: months[monthIndex + 1].date) : report.days.count
+        guard first <= end else { return [] }
+        return Array(report.days[first..<end])
     }
 
     private func chooseMonth(_ month: Date) {
@@ -632,26 +686,119 @@ private struct LeftToRightGradientReveal: ViewModifier, Animatable {
         if progress >= 0.999 {
             content
         } else {
+            // Zero-GeometryReader feathered wipe mask using normalized UnitPoint coordinates
+            let p = max(0, progress)
+            let feather: CGFloat = 0.28
+            let leadingEdge = (1.0 + feather) * p - feather
+            let trailingEdge = (1.0 + feather) * p
             content.mask {
-                GeometryReader { geo in
-                    let width = max(1, geo.size.width)
-                    let feather = max(64, width * 0.28)
-                    let sweep = (width + feather) * max(0, progress)
-                    HStack(spacing: 0) {
-                        Color.black
-                            .frame(width: max(0, sweep - feather))
-                        LinearGradient(
-                            colors: [.black, .black.opacity(0.45), .clear],
-                            startPoint: .leading,
-                            endPoint: .trailing
-                        )
-                        .frame(width: min(feather, sweep))
-                        Spacer(minLength: 0)
-                    }
-                    .frame(width: width, height: geo.size.height, alignment: .leading)
-                }
+                LinearGradient(
+                    colors: [.black, .black.opacity(0.45), .clear],
+                    startPoint: UnitPoint(x: leadingEdge, y: 0.5),
+                    endPoint: UnitPoint(x: trailingEdge, y: 0.5)
+                )
             }
         }
+    }
+}
+
+private struct HeatmapGridData {
+    let activeCount: Int
+    let weekCount: Int
+    let padded: [ListeningDay?]
+    let levels: [UInt8]
+    let dayByID: [Date: ListeningDay]
+    let monthHeaders: [(week: Int, label: String)]
+
+    init(days: [ListeningDay], calendar: Calendar) {
+        let nonZero = days.lazy.map(\.seconds).filter { $0 > 0 }.sorted()
+        let q1 = nonZero.isEmpty ? 900.0 : nonZero[nonZero.count / 4]
+        let q2 = nonZero.isEmpty ? 2700.0 : nonZero[nonZero.count / 2]
+        let q3 = nonZero.isEmpty ? 5400.0 : nonZero[(nonZero.count * 3) / 4]
+        self.activeCount = nonZero.count
+
+        let leadingPad = days.first.map { (calendar.component(.weekday, from: $0.date) + 5) % 7 } ?? 0
+        var padded: [ListeningDay?] = Array(repeating: nil, count: leadingPad)
+        padded.reserveCapacity(leadingPad + days.count)
+        var levels: [UInt8] = Array(repeating: 0, count: leadingPad)
+        levels.reserveCapacity(leadingPad + days.count)
+        var lookup: [Date: ListeningDay] = [:]
+        lookup.reserveCapacity(days.count)
+
+        for day in days {
+            padded.append(day)
+            lookup[day.id] = day
+            let sec = day.seconds
+            let lvl: UInt8
+            if sec <= 0 { lvl = 0 }
+            else if sec <= q1 { lvl = 1 }
+            else if sec <= q2 { lvl = 2 }
+            else if sec <= q3 { lvl = 3 }
+            else { lvl = 4 }
+            levels.append(lvl)
+        }
+
+        let weekCount = max(1, Int(ceil(Double(padded.count) / 7.0)))
+        self.padded = padded
+        self.levels = levels
+        self.dayByID = lookup
+        self.weekCount = weekCount
+
+        let weekFirstDays: [Date?] = (0..<weekCount).map { w in
+            let lo = w * 7
+            let hi = min(padded.count, lo + 7)
+            for idx in lo..<hi {
+                if let d = padded[idx]?.date { return d }
+            }
+            return nil
+        }
+
+        var raw: [(Int, String)] = []
+        var prevMonth: Int?
+        for w in 0..<weekCount {
+            guard let weekStart = weekFirstDays[w] else {
+                prevMonth = nil
+                continue
+            }
+            let m = calendar.component(.month, from: weekStart)
+            if prevMonth != m {
+                raw.append((w, L10n.monthShort(weekStart)))
+            }
+            prevMonth = m
+        }
+        var filtered: [(Int, String)] = []
+        for item in raw {
+            if let last = filtered.last, item.0 - last.0 < 3 {
+                if last.0 == 0 {
+                    filtered[filtered.count - 1] = item
+                }
+                continue
+            }
+            filtered.append(item)
+        }
+        self.monthHeaders = filtered
+    }
+}
+
+@MainActor
+private enum HeatmapGridCache {
+    private static var entries: [Int: HeatmapGridData] = [:]
+    private static var order: [Int] = []
+
+    static func resolve(signature: Int, days: [ListeningDay], calendar: Calendar) -> HeatmapGridData {
+        if let hit = entries[signature] {
+            return hit
+        }
+        let built = HeatmapGridData(days: days, calendar: calendar)
+        entries[signature] = built
+        order.removeAll { $0 == signature }
+        order.insert(signature, at: 0)
+        if order.count > 6 {
+            let evicted = order.dropFirst(6)
+            for key in evicted { entries.removeValue(forKey: key) }
+            order = Array(order.prefix(6))
+        }
+        return built
     }
 }
 
@@ -669,9 +816,34 @@ private struct GitHubListeningHeatmap: View {
     @State private var selectedDate: Date?
     @State private var revealProgress: CGFloat = 0
 
-    private var selectedDay: ListeningDay? {
+    private static func dataSignature(days: [ListeningDay], calendar: Calendar, localeID: String) -> Int {
+        var hasher = Hasher()
+        hasher.combine(days.count)
+        hasher.combine(days.first?.date)
+        hasher.combine(days.last?.date)
+        hasher.combine(days.first?.seconds)
+        hasher.combine(days.last?.seconds)
+        var sum = 0.0
+        var active = 0
+        for d in days {
+            sum += d.seconds
+            if d.seconds > 0 { active += 1 }
+        }
+        hasher.combine(active)
+        hasher.combine(sum)
+        hasher.combine(calendar.timeZone.identifier)
+        hasher.combine(localeID)
+        return hasher.finalize()
+    }
+
+    private var gridData: HeatmapGridData {
+        let sig = Self.dataSignature(days: days, calendar: calendar, localeID: L10n.effectiveLanguagePrefix)
+        return HeatmapGridCache.resolve(signature: sig, days: days, calendar: calendar)
+    }
+
+    private func selectedDay(in grid: HeatmapGridData) -> ListeningDay? {
         guard let target = selectedDate else { return nil }
-        return days.first { calendar.isDate($0.date, inSameDayAs: target) }
+        return grid.dayByID[target]
     }
 
     private func resolvedGridMetrics(weekCount: Int) -> (cellSize: CGFloat, cellGap: CGFloat) {
@@ -691,66 +863,19 @@ private struct GitHubListeningHeatmap: View {
         themeColor.heatmapColor(level: level, scheme: scheme)
     }
 
-    private func level(for seconds: Double, q1: Double, q2: Double, q3: Double) -> Int {
-        guard seconds > 0 else { return 0 }
-        if seconds <= q1 { return 1 }
-        if seconds <= q2 { return 2 }
-        if seconds <= q3 { return 3 }
-        return 4
-    }
-
-    private func monthLabel(for weekStart: Date?, previousStart: Date?) -> String? {
-        guard let weekStart else { return nil }
-        let m = calendar.component(.month, from: weekStart)
-        if let prev = previousStart, calendar.component(.month, from: prev) == m {
-            return nil
-        }
-        return L10n.monthShort(weekStart)
-    }
-
     var body: some View {
         let _ = locale
-        let nonZero = days.map(\.seconds).filter { $0 > 0 }.sorted()
-        let q1 = nonZero.isEmpty ? 900 : nonZero[nonZero.count / 4]
-        let q2 = nonZero.isEmpty ? 2700 : nonZero[nonZero.count / 2]
-        let q3 = nonZero.isEmpty ? 5400 : nonZero[(nonZero.count * 3) / 4]
-
-        let activeCount = nonZero.count
-        let leadingPad = days.first.map { (calendar.component(.weekday, from: $0.date) + 5) % 7 } ?? 0
-        let padded: [ListeningDay?] = Array(repeating: nil, count: leadingPad) + days.map { Optional($0) }
-        let weekCount = max(1, Int(ceil(Double(padded.count) / 7.0)))
+        let grid = gridData
+        let activeCount = grid.activeCount
+        let padded = grid.padded
+        let levels = grid.levels
+        let weekCount = grid.weekCount
+        let monthHeaders = grid.monthHeaders
         let metrics = resolvedGridMetrics(weekCount: weekCount)
         let cellSize = metrics.cellSize
         let cellGap = metrics.cellGap
         let colStep = cellSize + cellGap
-
-        // Compute non-overlapping month header labels matching GitHub's contribution graph
-        let weekFirstDays: [Date?] = (0..<weekCount).map { w in
-            let lo = w * 7
-            let hi = min(padded.count, lo + 7)
-            return padded[lo..<hi].compactMap { $0?.date }.first
-        }
-        let monthHeaders: [(week: Int, label: String)] = {
-            var raw: [(Int, String)] = []
-            for w in 0..<weekCount {
-                let prev = w > 0 ? weekFirstDays[w - 1] : nil
-                if let label = monthLabel(for: weekFirstDays[w], previousStart: prev) {
-                    raw.append((w, label))
-                }
-            }
-            var filtered: [(Int, String)] = []
-            for item in raw {
-                if let last = filtered.last, item.0 - last.0 < 3 {
-                    // Replace a short leading stub (week 0) with the new month starting right after it
-                    if last.0 == 0 {
-                        filtered[filtered.count - 1] = item
-                    }
-                    continue
-                }
-                filtered.append(item)
-            }
-            return filtered
-        }()
+        let paletteColors: [Color] = (0..<5).map { themeColor.heatmapColor(level: $0, scheme: scheme) }
 
         SculptedBentoCard(padding: 18, cornerRadius: 28, spacing: 12) {
             HStack(alignment: .center, spacing: 8) {
@@ -758,37 +883,47 @@ private struct GitHubListeningHeatmap: View {
                     Text(L10n.tr("heatmap.github_title"))
                         .font(.headline.weight(.semibold))
                         .tracking(-0.2)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
                     Text(L10n.fmt("heatmap.active_of_total_fmt", activeCount, days.count))
                         .font(.caption.weight(.medium))
                         .monospacedDigit()
                         .foregroundStyle(Palette.muted)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
                 }
 
                 Spacer(minLength: 4)
 
-                if let picked = selectedDay {
-                    Button {
-                        if picked.seconds > 0 { onOpenDay(picked) }
-                    } label: {
-                        HStack(spacing: 4) {
-                            Text(L10n.dateMAbbrD(picked.date))
-                                .font(.caption2.weight(.semibold))
+                let picked = selectedDay(in: grid)
+                Button {
+                    if let picked, picked.seconds > 0 { onOpenDay(picked) }
+                } label: {
+                    HStack(spacing: 4) {
+                        Text(picked.map { L10n.dateMAbbrD($0.date) } ?? " ")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(Palette.muted)
+                            .lineLimit(1)
+                        Text(picked.map { $0.seconds > 0 ? duration($0.seconds) : L10n.tr("common.no_record") } ?? " ")
+                            .font(.caption2.weight(.bold))
+                            .monospacedDigit()
+                            .foregroundStyle((picked?.seconds ?? 0) > 0 ? paletteColors[3] : Palette.muted)
+                            .lineLimit(1)
+                        if (picked?.seconds ?? 0) > 0 {
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 8.5, weight: .bold))
                                 .foregroundStyle(Palette.muted)
-                            Text(picked.seconds > 0 ? duration(picked.seconds) : L10n.tr("common.no_record"))
-                                .font(.caption2.weight(.bold))
-                                .monospacedDigit()
-                                .foregroundStyle(picked.seconds > 0 ? githubColor(level: 3) : Palette.muted)
-                            if picked.seconds > 0 {
-                                Image(systemName: "chevron.right")
-                                    .font(.system(size: 8.5, weight: .bold))
-                                    .foregroundStyle(Palette.muted)
-                            }
                         }
-                        .padding(.horizontal, 9).padding(.vertical, 4.5)
-                        .background(Palette.innerWell, in: Capsule())
                     }
-                    .buttonStyle(.plain)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .padding(.horizontal, 9).padding(.vertical, 4.5)
+                    .background(Palette.innerWell, in: Capsule())
                 }
+                .buttonStyle(.plain)
+                .opacity(picked != nil ? 1 : 0)
+                .allowsHitTesting(picked != nil)
+                .accessibilityHidden(picked == nil)
+                .animation(reduceMotion ? nil : Motion.snappy, value: picked?.id)
             }
 
             // Pinned left weekday labels + full-width horizontally scrollable GitHub matrix (anchored to latest week!)
@@ -827,27 +962,37 @@ private struct GitHubListeningHeatmap: View {
                             }
                         }
 
-                        // Single-Pass Metal Canvas for 7-Row × N-Week Contribution Squares (replaces ~1,500 SwiftUI views!)
+                        // Single-Pass Metal Canvas with batched level paths (5 fills + 1 stroke instead of 730 draw calls!)
                         let gridWidth = CGFloat(weekCount) * colStep - cellGap
                         let gridHeight = 7.0 * colStep - cellGap
                         Canvas { ctx, _ in
                             let strokeColor = scheme == .dark ? Color.white.opacity(0.05) : Color.black.opacity(0.04)
-                            let pickedID = selectedDay?.id
+                            let pickedID = selectedDate
+                            var bucketPaths = Array(repeating: Path(), count: 5)
+                            var allBorders = Path()
+                            var pickedPath: Path?
+
                             for week in 0..<weekCount {
                                 let x = CGFloat(week) * colStep
                                 for row in 0..<7 {
                                     let idx = week * 7 + row
                                     guard padded.indices.contains(idx), let day = padded[idx] else { continue }
-                                    let lvl = level(for: day.seconds, q1: q1, q2: q2, q3: q3)
+                                    let lvl = Int(levels[idx])
                                     let rect = CGRect(x: x, y: CGFloat(row) * colStep, width: cellSize, height: cellSize)
-                                    let path = Path(roundedRect: rect, cornerRadius: 3.2)
-                                    ctx.fill(path, with: .color(githubColor(level: lvl)))
+                                    bucketPaths[lvl].addRoundedRect(in: rect, cornerSize: CGSize(width: 3.2, height: 3.2))
                                     if day.id == pickedID {
-                                        ctx.stroke(path, with: .color(Color.primary), lineWidth: 1.5)
+                                        pickedPath = Path(roundedRect: rect, cornerRadius: 3.2)
                                     } else {
-                                        ctx.stroke(path, with: .color(strokeColor), lineWidth: 0.5)
+                                        allBorders.addRoundedRect(in: rect, cornerSize: CGSize(width: 3.2, height: 3.2))
                                     }
                                 }
+                            }
+                            for lvl in 0..<5 where !bucketPaths[lvl].isEmpty {
+                                ctx.fill(bucketPaths[lvl], with: .color(paletteColors[lvl]))
+                            }
+                            ctx.stroke(allBorders, with: .color(strokeColor), lineWidth: 0.5)
+                            if let pickedPath {
+                                ctx.stroke(pickedPath, with: .color(Color.primary), lineWidth: 1.5)
                             }
                         }
                         .frame(width: max(cellSize, gridWidth), height: gridHeight)
@@ -858,10 +1003,10 @@ private struct GitHubListeningHeatmap: View {
                             guard (0..<weekCount).contains(week), (0..<7).contains(row) else { return }
                             let idx = week * 7 + row
                             guard padded.indices.contains(idx), let day = padded[idx] else { return }
-                            let lvl = level(for: day.seconds, q1: q1, q2: q2, q3: q3)
+                            let lvl = levels[idx]
                             TactileEngine.shared.dialTick(intensityNormalized: lvl > 0 ? 0.5 : 0.2)
                             withAnimation(reduceMotion ? nil : Motion.snappy) {
-                                selectedDate = day.date
+                                selectedDate = day.id
                             }
                         }
                     }
@@ -890,7 +1035,7 @@ private struct GitHubListeningHeatmap: View {
                 Text(L10n.tr("common.less"))
                 ForEach(0..<5, id: \.self) { lvl in
                     RoundedRectangle(cornerRadius: 2.5)
-                        .fill(githubColor(level: lvl))
+                        .fill(paletteColors[lvl])
                         .frame(width: 10, height: 10)
                         .overlay {
                             RoundedRectangle(cornerRadius: 2.5)
@@ -906,11 +1051,11 @@ private struct GitHubListeningHeatmap: View {
     }
 }
 
-// MARK: - Slide-Scrubbable Monthly Calendar Grid
+// MARK: - Monthly Calendar Grid (Swipe-Paginated by InteractiveTimePager)
 
 private struct LuminousCalendarGrid: View {
     let days: [ListeningDay]
-    let selected: ListeningDay
+    let selected: ListeningDay?
     let calendar: Calendar
     let duration: (Double) -> String
     let onSelect: (ListeningDay) -> Void
@@ -919,104 +1064,74 @@ private struct LuminousCalendarGrid: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.locale) private var locale
-    @State private var gridSize: CGSize = .zero
 
     var body: some View {
         let _ = locale
         let maximum = max(days.map(\.seconds).max() ?? 0, 1)
         let peakDayID = days.max(by: { $0.seconds < $1.seconds })?.id
         let gap = days.first.map { (calendar.component(.weekday, from: $0.date) + 5) % 7 } ?? 0
-        let totalCells = gap + days.count
-        let rowCount = max(1, Int(ceil(Double(totalCells) / 7.0)))
 
-        VStack(spacing: 8) {
-            HStack(spacing: 6) {
-                ForEach(0..<7, id: \.self) { idx in
-                    Text(L10n.weekdayNarrow(idx, calendar: calendar))
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(idx >= 5 ? Palette.amber : Palette.subtleInk)
-                        .frame(maxWidth: .infinity)
-                        .lineLimit(1)
-                }
-            }
-            .accessibilityHidden(true)
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 7), spacing: 6) {
+            ForEach(0..<gap, id: \.self) { _ in Color.clear.frame(height: 42).accessibilityHidden(true) }
+            ForEach(days) { day in
+                let picked = selected?.id == day.id
+                let isPeak = day.id == peakDayID && day.seconds > 0
+                let ratio = day.seconds / maximum
+                let strongFill = day.seconds > 0 && ratio > 0.62
 
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 7), spacing: 6) {
-                ForEach(0..<gap, id: \.self) { _ in Color.clear.frame(height: 42).accessibilityHidden(true) }
-                ForEach(days) { day in
-                    let picked = selected.id == day.id
-                    let isPeak = day.id == peakDayID && day.seconds > 0
-                    let ratio = day.seconds / maximum
-                    let strongFill = day.seconds > 0 && ratio > 0.62
-
-                    Button {
-                        if picked && day.seconds > 0 {
-                            onOpenDetail(day)
-                        } else {
-                            onSelect(day)
-                        }
-                    } label: {
-                        VStack(spacing: 2) {
-                            Text("\(calendar.component(.day, from: day.date))")
-                                .font(.subheadline.weight(picked || isPeak ? .bold : (day.seconds > 0 ? .semibold : .regular)))
-                                .monospacedDigit()
-                                .foregroundStyle(
-                                    day.seconds > 0
-                                        ? (strongFill && !isPeak ? .white : (isPeak ? .white : Color.primary))
-                                        : Palette.subtleInk.opacity(0.55)
-                                )
+                Button {
+                    if picked && day.seconds > 0 {
+                        onOpenDetail(day)
+                    } else {
+                        onSelect(day)
+                    }
+                } label: {
+                    VStack(spacing: 2) {
+                        Text("\(calendar.component(.day, from: day.date))")
+                            .font(.subheadline.weight(picked || isPeak ? .bold : (day.seconds > 0 ? .semibold : .regular)))
+                            .monospacedDigit()
+                            .foregroundStyle(
+                                day.seconds > 0
+                                    ? (strongFill && !isPeak ? .white : (isPeak ? .white : Color.primary))
+                                    : Palette.subtleInk.opacity(0.55)
+                            )
+                        Circle()
+                            .fill(
+                                isPeak
+                                    ? Color.white.opacity(0.95)
+                                    : (day.seconds > 0 ? (strongFill ? Color.white.opacity(0.75) : Palette.accent) : Color.clear)
+                            )
+                            .frame(width: isPeak ? 4.5 : 3.5, height: isPeak ? 4.5 : 3.5)
+                    }
+                    .frame(width: 40, height: 40)
+                    .background {
+                        if day.seconds > 0 {
                             Circle()
                                 .fill(
                                     isPeak
-                                        ? Color.white.opacity(0.95)
-                                        : (day.seconds > 0 ? (strongFill ? Color.white.opacity(0.75) : Palette.accent) : Color.clear)
+                                        ? Palette.amber
+                                        : Palette.accent.opacity(scheme == .dark ? (0.16 + 0.72 * ratio) : (0.11 + 0.76 * ratio))
                                 )
-                                .frame(width: isPeak ? 4.5 : 3.5, height: isPeak ? 4.5 : 3.5)
                         }
-                        .frame(width: 40, height: 40)
-                        .background {
-                            if day.seconds > 0 {
-                                Circle()
-                                    .fill(
-                                        isPeak
-                                            ? Palette.amber
-                                            : Palette.accent.opacity(scheme == .dark ? (0.16 + 0.72 * ratio) : (0.11 + 0.76 * ratio))
-                                    )
-                            }
-                        }
-                        .overlay {
-                            if picked {
-                                Circle()
-                                    .strokeBorder(isPeak ? Palette.amber : Palette.accent, lineWidth: 2)
-                                    .padding(-3)
-                            }
-                        }
-                        .shadow(color: picked ? (isPeak ? Palette.amber : Palette.accent).opacity(0.24) : .clear, radius: 5, y: 2)
-                        .scaleEffect(picked && !reduceMotion ? 1.06 : 1.0)
-                        .frame(maxWidth: .infinity, minHeight: 42)
-                        .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier(String(format: "trend-calendar-%04d-%02d-%02d",
-                                                    calendar.component(.year, from: day.date),
-                                                    calendar.component(.month, from: day.date),
-                                                    calendar.component(.day, from: day.date)))
+                    .overlay {
+                        if picked {
+                            Circle()
+                                .strokeBorder(isPeak ? Palette.amber : Palette.accent, lineWidth: 2)
+                                .padding(-3)
+                        }
+                    }
+                    .shadow(color: picked ? (isPeak ? Palette.amber : Palette.accent).opacity(0.24) : .clear, radius: 5, y: 2)
+                    .scaleEffect(picked && !reduceMotion ? 1.06 : 1.0)
+                    .frame(maxWidth: .infinity, minHeight: 42)
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier(String(format: "trend-calendar-%04d-%02d-%02d",
+                                                calendar.component(.year, from: day.date),
+                                                calendar.component(.month, from: day.date),
+                                                calendar.component(.day, from: day.date)))
             }
-            .onGeometryChange(for: CGSize.self) { $0.size } action: { gridSize = $0 }
-            .simultaneousGesture(
-                DragGesture(minimumDistance: 14)
-                    .onChanged { value in
-                        guard gridSize.width > 0, gridSize.height > 0 else { return }
-                        let col = Int(floor(value.location.x / max(1, gridSize.width / 7.0)))
-                        let row = Int(floor(value.location.y / max(1, gridSize.height / CGFloat(rowCount))))
-                        guard (0..<7).contains(col), (0..<rowCount).contains(row) else { return }
-                        let idx = row * 7 + col - gap
-                        if days.indices.contains(idx) {
-                            onSelect(days[idx])
-                        }
-                    }
-            )
         }
     }
 }
@@ -1024,68 +1139,545 @@ private struct LuminousCalendarGrid: View {
 struct TimelineDaySheet: View {
     let day: ListeningDay
     let averageDaySeconds: Double
+    let samples: [ListeningSample]
+    let samplesRevision: Int
+    let allHeadphones: [Headphones]
+    let calendar: Calendar
     let duration: (Double) -> String
+
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.calendar) private var calendar
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var breakdown: ListeningDayBreakdown?
+    @State private var selectedDeviceID: String?
+    @State private var isSessionsExpanded = false
+    @State private var sheetDetent: PresentationDetent = .large
+
+    private struct BreakdownTaskKey: Equatable {
+        let day: Date
+        let revision: Int
+        let sampleCount: Int
+        let timeZoneID: String
+    }
+
+    private var breakdownKey: BreakdownTaskKey {
+        BreakdownTaskKey(
+            day: day.date,
+            revision: samplesRevision,
+            sampleCount: samples.count,
+            timeZoneID: calendar.timeZone.identifier
+        )
+    }
+
+    private func resolvedHeadphone(id: String, fallbackName: String) -> Headphones {
+        if let match = allHeadphones.first(where: { $0.id == id }) {
+            return match
+        }
+        return Headphones(id: id, name: fallbackName, visualKind: .unknown)
+    }
+
+    private func deviceColor(at rank: Int) -> Color {
+        switch rank {
+        case 0: Palette.accent
+        case 1: Palette.amber
+        case 2: Palette.teal
+        case 3: Palette.accentBright
+        case 4: Palette.accentDeep
+        default: Palette.subtleInk
+        }
+    }
+
+    private func colorForDevice(_ deviceID: String, in devices: [ListeningDayDeviceUsage]) -> Color {
+        let idx = devices.firstIndex(where: { $0.deviceID == deviceID }) ?? 0
+        return deviceColor(at: idx)
+    }
+
+    private func formatTimeLabel(_ date: Date, dayInterval: DateInterval) -> String {
+        if abs(date.timeIntervalSince(dayInterval.end)) < 1 {
+            return "24:00"
+        }
+        let comps = calendar.dateComponents([.hour, .minute], from: date)
+        if let h = comps.hour, let m = comps.minute {
+            return String(format: "%02d:%02d", h, m)
+        }
+        return L10n.timeHM(date)
+    }
+
+    private func formatSessionRange(_ start: Date, _ end: Date, dayInterval: DateInterval) -> String {
+        "\(formatTimeLabel(start, dayInterval: dayInterval))–\(formatTimeLabel(end, dayInterval: dayInterval))"
+    }
 
     var body: some View {
         let ratio = averageDaySeconds > 0 ? day.seconds / averageDaySeconds : 1.0
         let dayDuration = max(1.0, calendar.dateInterval(of: .day, for: day.date)?.duration ?? 86400.0)
         let dayShare = min(1.0, day.seconds / dayDuration)
+        let devices = breakdown?.devices ?? []
+        let allSessions = breakdown?.sessions ?? []
+        let filteredSessions = selectedDeviceID.map { id in
+            allSessions.filter { $0.deviceID == id }
+        } ?? allSessions
+
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    SculptedBentoCard(padding: 20, cornerRadius: 26, spacing: 10) {
-                        Text(day.date, format: .dateTime.year().month().day().weekday(.wide))
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(Palette.accent)
-                        Text(duration(day.seconds))
-                            .font(.system(size: 38, weight: .bold, design: .rounded))
-                            .tracking(-0.8)
-                            .monospacedDigit()
-                        if averageDaySeconds > 0 {
-                            Text(L10n.fmt("calendar.day_ratio_fmt", ratio.formatted(.number.precision(.fractionLength(1)))))
-                                .font(.subheadline)
-                                .foregroundStyle(Palette.muted)
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 16) {
+                    // 1. Compact Day Hero Card
+                    SculptedBentoCard(padding: 20, cornerRadius: 26, spacing: 12) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(day.date, format: .dateTime.year().month().day().weekday(.wide))
+                                .font(.subheadline.weight(.medium))
+                                .foregroundStyle(Palette.accent)
+                            Text(duration(day.seconds))
+                                .font(.system(size: 36, weight: .bold, design: .rounded))
+                                .tracking(-0.8)
+                                .monospacedDigit()
+                            if averageDaySeconds > 0 {
+                                Text(L10n.fmt("calendar.day_ratio_fmt", ratio.formatted(.number.precision(.fractionLength(1)))))
+                                    .font(.subheadline)
+                                    .foregroundStyle(Palette.muted)
+                            }
+                        }
+
+                        EditorialRule()
+
+                        VStack(spacing: 8) {
+                            HStack {
+                                Text(L10n.tr("calendar.share_of_24h"))
+                                    .font(.footnote)
+                                    .foregroundStyle(Palette.muted)
+                                Spacer()
+                                Text(L10n.sharePercent(dayShare))
+                                    .font(.footnote.weight(.bold))
+                                    .monospacedDigit()
+                            }
+                            AcousticProgressBar(fraction: dayShare, color: Palette.accent, height: 6)
+
+                            if let db = day.decibels {
+                                HStack {
+                                    Text(L10n.tr("gear.meta.db_ref"))
+                                        .font(.caption)
+                                        .foregroundStyle(Palette.subtleInk)
+                                    Spacer()
+                                    Text("\(db.formatted(.number.precision(.fractionLength(1)))) dB(A)")
+                                        .font(.caption.weight(.medium))
+                                        .monospacedDigit()
+                                        .foregroundStyle(Palette.muted)
+                                }
+                                .padding(.top, 2)
+                            }
                         }
                     }
 
-                    SculptedBentoCard(padding: 18, cornerRadius: 24, spacing: 12) {
-                        HStack {
-                            Text(L10n.tr("calendar.share_of_24h"))
-                                .font(.subheadline)
-                                .foregroundStyle(Palette.muted)
-                            Spacer()
-                            Text(L10n.sharePercent(dayShare))
-                                .font(.subheadline.weight(.bold))
-                                .monospacedDigit()
-                        }
-                        AcousticProgressBar(fraction: dayShare, color: Palette.accent, height: 6)
-
-                        if let db = day.decibels {
-                            EditorialRule().padding(.top, 2)
-                            HStack {
-                                Text(L10n.tr("gear.meta.db_ref"))
+                    // 2. Headphones Used Today
+                    if !devices.isEmpty, let detail = breakdown {
+                        dayDevicesCard(devices: devices, dayInterval: detail.dayInterval, deviceSum: detail.deviceSumSeconds)
+                    } else if (breakdown == nil || samples.isEmpty) && day.seconds > 0 {
+                        SculptedBentoCard(padding: 18, cornerRadius: 24, spacing: 0) {
+                            HStack(spacing: 10) {
+                                ProgressView()
+                                Text(L10n.tr("calendar.day_loading_detail"))
                                     .font(.footnote)
-                                    .foregroundStyle(Palette.subtleInk)
-                                Spacer()
-                                Text("\(db.formatted(.number.precision(.fractionLength(1)))) dB(A)")
-                                    .font(.footnote.weight(.medium))
-                                    .monospacedDigit()
                                     .foregroundStyle(Palette.muted)
                             }
                         }
                     }
+
+                    // 3. 24-Hour Timeline Strip & Chronological Listening Sessions
+                    if !allSessions.isEmpty, let detail = breakdown {
+                        dayTimelineCard(
+                            allSessions: allSessions,
+                            displayedSessions: filteredSessions,
+                            devices: devices,
+                            dayInterval: detail.dayInterval
+                        )
+                    }
                 }
-                .padding(.horizontal, 18).padding(.vertical, 16)
+                .padding(.horizontal, 18)
+                .padding(.vertical, 16)
             }
+            .scrollEdgeEffectStyle(.soft, for: .all)
             .background(Palette.canvas)
             .navigationTitle(L10n.tr("calendar.day_sheet_title"))
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button(L10n.tr("common.done")) { dismiss() } } }
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(L10n.tr("common.done")) { dismiss() }
+                }
+            }
         }
-        .presentationDetents([.medium])
+        .presentationDetents([.medium, .large], selection: $sheetDetent)
         .presentationDragIndicator(.visible)
+        .presentationCornerRadius(34)
+        .task(id: breakdownKey) {
+            let targetDate = day.date
+            let allSamples = samples
+            let cal = calendar
+            let worker = Task.detached(priority: .userInitiated) {
+                ListeningDayBreakdown.make(for: targetDate, samples: allSamples, calendar: cal)
+            }
+            let result = await withTaskCancellationHandler {
+                await worker.value
+            } onCancel: {
+                worker.cancel()
+            }
+            guard !Task.isCancelled else { return }
+            breakdown = result
+            if let sel = selectedDeviceID, !(result?.devices.contains(where: { $0.deviceID == sel }) ?? false) {
+                selectedDeviceID = nil
+            }
+        }
+        .onChange(of: day.date) { _, _ in
+            selectedDeviceID = nil
+            isSessionsExpanded = false
+        }
+    }
+
+    private func dayDevicesCard(
+        devices: [ListeningDayDeviceUsage],
+        dayInterval: DateInterval,
+        deviceSum: Double
+    ) -> some View {
+        let canFilter = devices.count >= 2
+        return SculptedBentoCard(padding: 18, cornerRadius: 24, spacing: 12) {
+            HStack(alignment: .center, spacing: 8) {
+                Text(L10n.tr("calendar.day_devices_title"))
+                    .font(.headline.weight(.semibold))
+                    .tracking(-0.2)
+                    .accessibilityIdentifier("day-detail-devices-title")
+                Spacer(minLength: 4)
+                if canFilter {
+                    let isFiltering = selectedDeviceID != nil
+                    Button {
+                        guard isFiltering else { return }
+                        TactileEngine.shared.faderDetent()
+                        withAnimation(reduceMotion ? nil : Motion.fluid) {
+                            selectedDeviceID = nil
+                            isSessionsExpanded = false
+                        }
+                    } label: {
+                        Text(isFiltering
+                             ? L10n.tr("calendar.day_filter_all")
+                             : L10n.fmt("calendar.day_devices_count_fmt", devices.count))
+                            .font(.caption2.weight(.semibold))
+                            .monospacedDigit()
+                            .foregroundStyle(isFiltering ? Palette.accent : Palette.muted)
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 4)
+                            .background(isFiltering ? Palette.accent.opacity(0.11) : Palette.innerWell, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .allowsHitTesting(isFiltering)
+                }
+            }
+
+            VStack(spacing: 0) {
+                ForEach(Array(devices.enumerated()), id: \.element.id) { idx, usage in
+                    let headphone = resolvedHeadphone(id: usage.deviceID, fallbackName: usage.deviceName)
+                    let segColor = deviceColor(at: idx)
+                    let share = deviceSum > 0 ? usage.seconds / deviceSum : 1.0
+                    let isSelected = selectedDeviceID == usage.deviceID
+                    let isDimmed = selectedDeviceID != nil && !isSelected
+                    let rowShape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    let spanLabel = formatSessionRange(usage.firstStart, usage.lastEnd, dayInterval: dayInterval)
+
+                    Button {
+                        guard canFilter else { return }
+                        TactileEngine.shared.faderDetent(accent: !isSelected)
+                        withAnimation(reduceMotion ? nil : Motion.fluid) {
+                            selectedDeviceID = isSelected ? nil : usage.deviceID
+                            isSessionsExpanded = false
+                        }
+                    } label: {
+                        HStack(spacing: 11) {
+                            HardwareProductView(
+                                kind: headphone.visualKind,
+                                assetName: headphone.productAssetName,
+                                size: 42
+                            )
+                            VStack(alignment: .leading, spacing: 5) {
+                                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                                    Circle()
+                                        .fill(segColor)
+                                        .frame(width: 7, height: 7)
+                                    Text(headphone.disambiguatedName(among: allHeadphones))
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundStyle(.primary)
+                                        .lineLimit(1)
+                                    Spacer(minLength: 4)
+                                    Text(duration(usage.seconds))
+                                        .font(.subheadline.weight(.bold))
+                                        .monospacedDigit()
+                                        .foregroundStyle(isSelected ? segColor : Color.primary)
+                                        .fixedSize()
+                                }
+
+                                if canFilter {
+                                    Canvas { ctx, size in
+                                        let r = size.height / 2
+                                        ctx.fill(Path(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: r), with: .color(Palette.innerWell))
+                                        let fillW = min(size.width, max(4, size.width * share))
+                                        if fillW > 0 {
+                                            ctx.fill(
+                                                Path(roundedRect: CGRect(x: 0, y: 0, width: fillW, height: size.height), cornerRadius: r),
+                                                with: .color(segColor.opacity(isSelected ? 0.96 : 0.72))
+                                            )
+                                        }
+                                    }
+                                    .frame(height: 4.5)
+                                    .accessibilityHidden(true)
+                                }
+
+                                HStack(spacing: 6) {
+                                    Text("\(spanLabel) · \(L10n.fmt("calendar.day_sessions_count_fmt", usage.sessionCount))")
+                                        .font(.caption2)
+                                        .monospacedDigit()
+                                        .foregroundStyle(Palette.muted)
+                                        .lineLimit(1)
+                                    Spacer(minLength: 4)
+                                    if canFilter {
+                                        Text(L10n.sharePercent(share))
+                                            .font(.caption2.weight(.semibold))
+                                            .monospacedDigit()
+                                            .foregroundStyle(Palette.subtleInk)
+                                    } else if let db = usage.decibels {
+                                        Text("\(Int(db.rounded())) dB")
+                                            .font(.caption2)
+                                            .monospacedDigit()
+                                            .foregroundStyle(Palette.subtleInk)
+                                    }
+                                }
+                            }
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 9)
+                        .background {
+                            if isSelected {
+                                rowShape
+                                    .fill(segColor.opacity(scheme == .dark ? 0.14 : 0.08))
+                                    .overlay {
+                                        rowShape.strokeBorder(
+                                            segColor.opacity(scheme == .dark ? 0.28 : 0.18),
+                                            lineWidth: 0.75
+                                        )
+                                    }
+                            }
+                        }
+                        .opacity(isDimmed ? 0.48 : 1.0)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .allowsHitTesting(canFilter)
+                    .padding(.vertical, 3)
+                    .accessibilityIdentifier("day-detail-device-\(idx)")
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
+
+                    if idx + 1 < devices.count {
+                        let touchesSelected = selectedDeviceID == usage.deviceID
+                            || selectedDeviceID == devices[idx + 1].deviceID
+                        EditorialRule()
+                            .opacity(touchesSelected ? 0 : 1)
+                            .padding(.horizontal, 10)
+                    }
+                }
+            }
+            .padding(.horizontal, -10)
+            .padding(.vertical, -2)
+            .animation(reduceMotion ? nil : Motion.fluid, value: selectedDeviceID)
+        }
+    }
+
+    private func dayTimelineCard(
+        allSessions: [ListeningDaySession],
+        displayedSessions: [ListeningDaySession],
+        devices: [ListeningDayDeviceUsage],
+        dayInterval: DateInterval
+    ) -> some View {
+        let previewLimit = 6
+        let canCollapse = displayedSessions.count > previewLimit
+        let headSessions = canCollapse ? Array(displayedSessions.prefix(previewLimit)) : displayedSessions
+        let tailSessions = canCollapse ? Array(displayedSessions.dropFirst(previewLimit)) : []
+
+        return SculptedBentoCard(padding: 18, cornerRadius: 24, spacing: 14) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(L10n.tr("calendar.day_timeline_title"))
+                    .font(.headline.weight(.semibold))
+                    .tracking(-0.2)
+                    .accessibilityIdentifier("day-detail-timeline-title")
+                Spacer(minLength: 4)
+                Text(L10n.fmt("calendar.day_sessions_count_fmt", displayedSessions.count))
+                    .font(.caption2.weight(.semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(Palette.accent)
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 4)
+                    .background(Palette.accent.opacity(0.11), in: Capsule())
+            }
+
+            // 24-hour visual session track
+            dayTimelineStrip(sessions: allSessions, devices: devices, dayInterval: dayInterval)
+
+            EditorialRule()
+
+            // Chronological list of sessions
+            VStack(spacing: 0) {
+                ForEach(Array(headSessions.enumerated()), id: \.element.id) { idx, session in
+                    daySessionRow(session, index: idx, devices: devices, dayInterval: dayInterval)
+                    if idx + 1 < headSessions.count {
+                        EditorialRule()
+                    }
+                }
+
+                if !tailSessions.isEmpty {
+                    VStack(spacing: 0) {
+                        EditorialRule()
+                        ForEach(Array(tailSessions.enumerated()), id: \.element.id) { offset, session in
+                            let idx = headSessions.count + offset
+                            daySessionRow(session, index: idx, devices: devices, dayInterval: dayInterval)
+                            if offset + 1 < tailSessions.count {
+                                EditorialRule()
+                            }
+                        }
+                    }
+                    .modifier(CollapsibleRevealModifier(progress: isSessionsExpanded ? 1 : 0))
+                }
+            }
+
+            if canCollapse {
+                Button {
+                    TactileEngine.shared.faderDetent()
+                    withAnimation(reduceMotion ? nil : Motion.fluid) {
+                        isSessionsExpanded.toggle()
+                    }
+                } label: {
+                    HStack(spacing: 5) {
+                        Text(isSessionsExpanded
+                             ? L10n.tr("calendar.day_sessions_collapse")
+                             : L10n.fmt("calendar.day_sessions_expand_fmt", displayedSessions.count))
+                            .font(.caption.weight(.semibold))
+                            .contentTransition(.identity)
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 10, weight: .bold))
+                            .rotationEffect(.degrees(isSessionsExpanded ? 180 : 0))
+                    }
+                    .foregroundStyle(Palette.accent)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 9)
+                    .background(Palette.innerWell, in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("day-detail-toggle-sessions")
+            }
+        }
+    }
+
+    private func daySessionRow(
+        _ session: ListeningDaySession,
+        index: Int,
+        devices: [ListeningDayDeviceUsage],
+        dayInterval: DateInterval
+    ) -> some View {
+        let headphone = resolvedHeadphone(id: session.deviceID, fallbackName: session.deviceName)
+        let segColor = colorForDevice(session.deviceID, in: devices)
+        let timeRange = formatSessionRange(session.start, session.end, dayInterval: dayInterval)
+
+        return HStack(spacing: 11) {
+            Capsule()
+                .fill(segColor)
+                .frame(width: 4, height: 28)
+                .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(timeRange)
+                    .font(.subheadline.weight(.semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(.primary)
+                HStack(spacing: 5) {
+                    Text(headphone.shortDisambiguatedName(among: allHeadphones))
+                        .font(.caption)
+                        .foregroundStyle(Palette.muted)
+                        .lineLimit(1)
+                    if let db = session.decibels {
+                        Text("· \(Int(db.rounded())) dB")
+                            .font(.caption2)
+                            .monospacedDigit()
+                            .foregroundStyle(Palette.subtleInk)
+                            .fixedSize()
+                    }
+                }
+            }
+
+            Spacer(minLength: 6)
+
+            Text(duration(session.seconds))
+                .font(.subheadline.weight(.bold))
+                .fontDesign(.rounded)
+                .monospacedDigit()
+                .foregroundStyle(.primary)
+                .fixedSize()
+        }
+        .padding(.vertical, 9)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("day-detail-session-\(index)")
+    }
+
+    private func dayTimelineStrip(
+        sessions: [ListeningDaySession],
+        devices: [ListeningDayDeviceUsage],
+        dayInterval: DateInterval
+    ) -> some View {
+        let totalSpan = max(1.0, dayInterval.duration)
+        let activeFilterID = selectedDeviceID
+        return VStack(spacing: 6) {
+            Canvas { ctx, size in
+                let width = max(1, size.width)
+                let height = size.height
+                ctx.fill(
+                    Path(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: 8),
+                    with: .color(Palette.innerWell)
+                )
+
+                // Subtle quarter-day guide lines (06:00, 12:00, 18:00)
+                let guideY = (height - 22) / 2
+                for frac in [0.25, 0.5, 0.75] {
+                    ctx.fill(
+                        Path(CGRect(x: width * frac, y: guideY, width: 0.5, height: 22)),
+                        with: .color(Palette.hairline)
+                    )
+                }
+
+                let blockY = (height - 18) / 2
+                for session in sessions {
+                    let startFrac = max(0, min(1, session.start.timeIntervalSince(dayInterval.start) / totalSpan))
+                    let endFrac = max(startFrac, min(1, session.end.timeIntervalSince(dayInterval.start) / totalSpan))
+                    let blockW = max(3.5, (endFrac - startFrac) * width)
+                    let clampedX = min(width - blockW, startFrac * width)
+                    let color = colorForDevice(session.deviceID, in: devices)
+                    let dimmed = activeFilterID != nil && activeFilterID != session.deviceID
+                    let rect = CGRect(x: clampedX, y: blockY, width: blockW, height: 18)
+                    ctx.fill(
+                        Path(roundedRect: rect, cornerRadius: 4),
+                        with: .color(color.opacity(dimmed ? 0.20 : 0.92))
+                    )
+                }
+            }
+            .frame(height: 26)
+            .accessibilityHidden(true)
+
+            HStack {
+                Text("00:00")
+                Spacer()
+                Text("06:00")
+                Spacer()
+                Text("12:00")
+                Spacer()
+                Text("18:00")
+                Spacer()
+                Text("24:00")
+            }
+            .font(.caption2)
+            .monospacedDigit()
+            .foregroundStyle(Palette.subtleInk)
+            .accessibilityHidden(true)
+        }
     }
 }
 
@@ -1100,6 +1692,7 @@ struct MonthJumpSheet: View {
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var activeYear: Int
 
     init(
@@ -1159,6 +1752,8 @@ struct MonthJumpSheet: View {
                         .font(.subheadline.weight(.bold))
                         .frame(width: 36, height: 36)
                         .background(Palette.innerWell, in: Circle())
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(yearIdx > 0 ? Color.primary : Palette.subtleInk.opacity(0.32))
@@ -1169,6 +1764,9 @@ struct MonthJumpSheet: View {
                 Text(String(currentYear))
                     .font(.title2.weight(.bold))
                     .monospacedDigit()
+                    .contentTransition(.numericText())
+                    .animation(reduceMotion ? nil : Motion.snappy, value: currentYear)
+                    .accessibilityIdentifier("month-jump-year-title")
 
                 Spacer()
 
@@ -1181,6 +1779,8 @@ struct MonthJumpSheet: View {
                         .font(.subheadline.weight(.bold))
                         .frame(width: 36, height: 36)
                         .background(Palette.innerWell, in: Circle())
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(yearIdx + 1 < years.count ? Color.primary : Palette.subtleInk.opacity(0.32))
@@ -1188,48 +1788,21 @@ struct MonthJumpSheet: View {
             }
             .padding(.horizontal, 6)
 
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 10) {
-                ForEach(1...12, id: \.self) { m in
-                    let entry = periodFor(year: currentYear, month: m)
-                    let isSelected = entry.map { calendar.isDate($0.date, equalTo: selectedMonth, toGranularity: .month) } ?? false
-                    let sec = entry?.seconds ?? 0
-                    let ratio = sec / maxSeconds
-
-                    Button {
-                        guard let target = entry?.date else { return }
-                        TactileEngine.shared.lockConfirm()
-                        onSelect(target)
-                        dismiss()
-                    } label: {
-                        VStack(spacing: 4) {
-                            Text(L10n.monthNumber(m, year: currentYear, calendar: calendar))
-                                .font(.subheadline.weight(isSelected ? .bold : .semibold))
-                                .foregroundStyle(
-                                    isSelected ? .white : (entry != nil ? Color.primary : Palette.subtleInk.opacity(0.4))
-                                )
-                            Text(sec > 0 ? duration(sec) : "—")
-                                .font(.caption2.weight(.medium))
-                                .monospacedDigit()
-                                .foregroundStyle(
-                                    isSelected ? Color.white.opacity(0.88) : (sec > 0 ? Palette.muted : Palette.subtleInk.opacity(0.35))
-                                )
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.75)
-                        }
-                        .frame(maxWidth: .infinity, minHeight: 58)
-                        .padding(.horizontal, 6)
-                        .background(
-                            isSelected
-                                ? Palette.accent
-                                : (sec > 0
-                                    ? Palette.accent.opacity(scheme == .dark ? (0.12 + 0.28 * ratio) : (0.07 + 0.22 * ratio))
-                                    : Palette.innerWell.opacity(0.55)),
-                            in: RoundedRectangle(cornerRadius: 16)
-                        )
+            if !years.isEmpty {
+                InteractiveTimePager(
+                    pageCount: years.count,
+                    currentIndex: yearIdx,
+                    resetID: years,
+                    pageGap: 16,
+                    onSelectIndex: { newIdx in
+                        guard years.indices.contains(newIdx) else { return }
+                        activeYear = years[newIdx]
                     }
-                    .buttonStyle(.plain)
-                    .disabled(entry == nil)
+                ) { idx, _ in
+                    let displayYear = years.indices.contains(idx) ? years[idx] : currentYear
+                    monthGrid(for: displayYear)
                 }
+                .accessibilityIdentifier("month-jump-year-pager")
             }
             Spacer(minLength: 0)
         }
@@ -1238,5 +1811,52 @@ struct MonthJumpSheet: View {
         .background(Palette.canvas)
         .presentationDetents([.medium])
         .presentationDragIndicator(.visible)
+        .presentationCornerRadius(32)
+    }
+
+    private func monthGrid(for year: Int) -> some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 10) {
+            ForEach(1...12, id: \.self) { m in
+                let entry = periodFor(year: year, month: m)
+                let isSelected = entry.map { calendar.isDate($0.date, equalTo: selectedMonth, toGranularity: .month) } ?? false
+                let sec = entry?.seconds ?? 0
+                let ratio = sec / maxSeconds
+
+                Button {
+                    guard let target = entry?.date else { return }
+                    TactileEngine.shared.lockConfirm()
+                    onSelect(target)
+                    dismiss()
+                } label: {
+                    VStack(spacing: 4) {
+                        Text(L10n.monthNumber(m, year: year, calendar: calendar))
+                            .font(.subheadline.weight(isSelected ? .bold : .semibold))
+                            .foregroundStyle(
+                                isSelected ? .white : (entry != nil ? Color.primary : Palette.subtleInk.opacity(0.4))
+                            )
+                        Text(sec > 0 ? duration(sec) : "—")
+                            .font(.caption2.weight(.medium))
+                            .monospacedDigit()
+                            .foregroundStyle(
+                                isSelected ? Color.white.opacity(0.88) : (sec > 0 ? Palette.muted : Palette.subtleInk.opacity(0.35))
+                            )
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 58)
+                    .padding(.horizontal, 6)
+                    .background(
+                        isSelected
+                            ? Palette.accent
+                            : (sec > 0
+                                ? Palette.accent.opacity(scheme == .dark ? (0.12 + 0.28 * ratio) : (0.07 + 0.22 * ratio))
+                                : Palette.innerWell.opacity(0.55)),
+                        in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    )
+                }
+                .buttonStyle(.plain)
+                .disabled(entry == nil)
+            }
+        }
     }
 }

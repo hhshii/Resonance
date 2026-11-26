@@ -1,5 +1,6 @@
 import SwiftUI
 import Charts
+import Observation
 import UIKit
 import os
 
@@ -91,9 +92,17 @@ struct ListeningFunFact: Identifiable, Sendable {
 }
 
 struct ListeningHighlights: Sendable {
+    static let empty = ListeningHighlights()
+
     let awards: [HeadphoneAward]
     let facts: [ListeningFunFact]
     let rhythmStyleTag: String?
+
+    private init() {
+        self.awards = []
+        self.facts = []
+        self.rhythmStyleTag = nil
+    }
 
     init(
         report: ListeningReport,
@@ -291,7 +300,7 @@ struct ListeningHighlights: Sendable {
                 accent: .teal,
                 title: L10n.tr("highlights.fact.peak_week"),
                 value: duration(bestWeek.seconds),
-                detail: L10n.fmt("highlights.fact.week_detail_fmt", weekLabel, bestWeek.activeDays)
+                detail: L10n.fmt("highlights.fact.week_detail_fmt", weekLabel)
             ))
         }
 
@@ -304,7 +313,7 @@ struct ListeningHighlights: Sendable {
                 accent: .amber,
                 title: L10n.tr("highlights.fact.peak_month"),
                 value: L10n.dateYM(bestMonth.date),
-                detail: L10n.fmt("highlights.fact.month_detail_fmt", duration(bestMonth.seconds), bestMonth.activeDays)
+                detail: duration(bestMonth.seconds)
             ))
         }
 
@@ -362,6 +371,10 @@ enum Motion {
     static let momentum = Animation.spring(response: 0.42, dampingFraction: 0.80)
     /// Instant press-down tactile feedback.
     static let tactile = Animation.spring(response: 0.18, dampingFraction: 0.92)
+    /// Asymmetric press-down curve — snaps immediately under the finger.
+    static let tactilePress = Animation.spring(duration: 0.12, bounce: 0.0)
+    /// Asymmetric release curve — settles back with gentle spring momentum.
+    static let tactileRelease = Animation.spring(duration: 0.24, bounce: 0.12)
 }
 
 // MARK: - Curated Apple Hardware Studio Theme Color Engine (8 Light/Dark Calibrated Themes)
@@ -403,143 +416,141 @@ enum AppThemeColor: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    private func dynamic(light: UIColor, dark: UIColor) -> Color {
+    private struct CachedColors {
+        let accent: Color
+        let accentBright: Color
+        let accentDeep: Color
+    }
+
+    private static func dynamic(light: UIColor, dark: UIColor) -> Color {
         Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? dark : light })
     }
 
-    var accent: Color {
-        switch self {
-        case .sapphire:
-            return dynamic(
-                light: UIColor(red: 0.024, green: 0.420, blue: 0.980, alpha: 1.0), // #066BFA
-                dark: UIColor(red: 0.259, green: 0.576, blue: 1.000, alpha: 1.0)  // #4293FF
-            )
-        case .emerald:
-            return dynamic(
-                light: UIColor(red: 0.051, green: 0.588, blue: 0.408, alpha: 1.0), // #0D9668
-                dark: UIColor(red: 0.184, green: 0.820, blue: 0.557, alpha: 1.0)  // #2FD18E
-            )
-        case .sunset:
-            return dynamic(
-                light: UIColor(red: 0.910, green: 0.341, blue: 0.133, alpha: 1.0), // #E85722
-                dark: UIColor(red: 1.000, green: 0.482, blue: 0.259, alpha: 1.0)  // #FF7B42
-            )
-        case .amethyst:
-            return dynamic(
-                light: UIColor(red: 0.427, green: 0.267, blue: 0.898, alpha: 1.0), // #6D44E5
-                dark: UIColor(red: 0.620, green: 0.482, blue: 1.000, alpha: 1.0)  // #9E7BFF
-            )
-        case .rose:
-            return dynamic(
-                light: UIColor(red: 0.859, green: 0.216, blue: 0.408, alpha: 1.0), // #DB3768
-                dark: UIColor(red: 1.000, green: 0.388, blue: 0.573, alpha: 1.0)  // #FF6392
-            )
-        case .aurora:
-            return dynamic(
-                light: UIColor(red: 0.031, green: 0.533, blue: 0.659, alpha: 1.0), // #0888A8
-                dark: UIColor(red: 0.149, green: 0.769, blue: 0.878, alpha: 1.0)  // #26C4E0
-            )
-        case .amber:
-            return dynamic(
-                light: UIColor(red: 0.769, green: 0.478, blue: 0.000, alpha: 1.0), // #C47A00
-                dark: UIColor(red: 0.941, green: 0.682, blue: 0.180, alpha: 1.0)  // #F0AE2E
-            )
-        case .graphite:
-            return dynamic(
-                light: UIColor(red: 0.227, green: 0.259, blue: 0.322, alpha: 1.0), // #3A4252
-                dark: UIColor(red: 0.451, green: 0.510, blue: 0.600, alpha: 1.0)  // #738299
-            )
-        }
-    }
-
-    var accentBright: Color {
-        switch self {
-        case .sapphire:
-            return dynamic(
+    private static let colorTable: [AppThemeColor: CachedColors] = [
+        .sapphire: CachedColors(
+            accent: dynamic(
+                light: UIColor(red: 0.024, green: 0.420, blue: 0.980, alpha: 1.0),
+                dark: UIColor(red: 0.259, green: 0.576, blue: 1.000, alpha: 1.0)
+            ),
+            accentBright: dynamic(
                 light: UIColor(red: 0.220, green: 0.620, blue: 1.000, alpha: 1.0),
                 dark: UIColor(red: 0.460, green: 0.780, blue: 1.000, alpha: 1.0)
-            )
-        case .emerald:
-            return dynamic(
-                light: UIColor(red: 0.176, green: 0.769, blue: 0.553, alpha: 1.0),
-                dark: UIColor(red: 0.412, green: 0.922, blue: 0.706, alpha: 1.0)
-            )
-        case .sunset:
-            return dynamic(
-                light: UIColor(red: 0.996, green: 0.545, blue: 0.322, alpha: 1.0),
-                dark: UIColor(red: 1.000, green: 0.678, blue: 0.459, alpha: 1.0)
-            )
-        case .amethyst:
-            return dynamic(
-                light: UIColor(red: 0.588, green: 0.431, blue: 0.988, alpha: 1.0),
-                dark: UIColor(red: 0.761, green: 0.659, blue: 1.000, alpha: 1.0)
-            )
-        case .rose:
-            return dynamic(
-                light: UIColor(red: 0.973, green: 0.408, blue: 0.580, alpha: 1.0),
-                dark: UIColor(red: 1.000, green: 0.580, blue: 0.722, alpha: 1.0)
-            )
-        case .aurora:
-            return dynamic(
-                light: UIColor(red: 0.149, green: 0.729, blue: 0.855, alpha: 1.0),
-                dark: UIColor(red: 0.388, green: 0.882, blue: 0.961, alpha: 1.0)
-            )
-        case .amber:
-            return dynamic(
-                light: UIColor(red: 0.945, green: 0.671, blue: 0.157, alpha: 1.0),
-                dark: UIColor(red: 0.996, green: 0.816, blue: 0.380, alpha: 1.0)
-            )
-        case .graphite:
-            return dynamic(
-                light: UIColor(red: 0.408, green: 0.459, blue: 0.545, alpha: 1.0),
-                dark: UIColor(red: 0.635, green: 0.698, blue: 0.788, alpha: 1.0)
-            )
-        }
-    }
-
-    var accentDeep: Color {
-        switch self {
-        case .sapphire:
-            return dynamic(
+            ),
+            accentDeep: dynamic(
                 light: UIColor(red: 0.012, green: 0.275, blue: 0.780, alpha: 1.0),
                 dark: UIColor(red: 0.120, green: 0.380, blue: 0.880, alpha: 1.0)
             )
-        case .emerald:
-            return dynamic(
+        ),
+        .emerald: CachedColors(
+            accent: dynamic(
+                light: UIColor(red: 0.051, green: 0.588, blue: 0.408, alpha: 1.0),
+                dark: UIColor(red: 0.184, green: 0.820, blue: 0.557, alpha: 1.0)
+            ),
+            accentBright: dynamic(
+                light: UIColor(red: 0.176, green: 0.769, blue: 0.553, alpha: 1.0),
+                dark: UIColor(red: 0.412, green: 0.922, blue: 0.706, alpha: 1.0)
+            ),
+            accentDeep: dynamic(
                 light: UIColor(red: 0.024, green: 0.412, blue: 0.282, alpha: 1.0),
                 dark: UIColor(red: 0.086, green: 0.580, blue: 0.388, alpha: 1.0)
             )
-        case .sunset:
-            return dynamic(
+        ),
+        .sunset: CachedColors(
+            accent: dynamic(
+                light: UIColor(red: 0.910, green: 0.341, blue: 0.133, alpha: 1.0),
+                dark: UIColor(red: 1.000, green: 0.482, blue: 0.259, alpha: 1.0)
+            ),
+            accentBright: dynamic(
+                light: UIColor(red: 0.996, green: 0.545, blue: 0.322, alpha: 1.0),
+                dark: UIColor(red: 1.000, green: 0.678, blue: 0.459, alpha: 1.0)
+            ),
+            accentDeep: dynamic(
                 light: UIColor(red: 0.710, green: 0.212, blue: 0.055, alpha: 1.0),
                 dark: UIColor(red: 0.820, green: 0.310, blue: 0.125, alpha: 1.0)
             )
-        case .amethyst:
-            return dynamic(
+        ),
+        .amethyst: CachedColors(
+            accent: dynamic(
+                light: UIColor(red: 0.427, green: 0.267, blue: 0.898, alpha: 1.0),
+                dark: UIColor(red: 0.620, green: 0.482, blue: 1.000, alpha: 1.0)
+            ),
+            accentBright: dynamic(
+                light: UIColor(red: 0.588, green: 0.431, blue: 0.988, alpha: 1.0),
+                dark: UIColor(red: 0.761, green: 0.659, blue: 1.000, alpha: 1.0)
+            ),
+            accentDeep: dynamic(
                 light: UIColor(red: 0.294, green: 0.161, blue: 0.698, alpha: 1.0),
                 dark: UIColor(red: 0.443, green: 0.314, blue: 0.855, alpha: 1.0)
             )
-        case .rose:
-            return dynamic(
+        ),
+        .rose: CachedColors(
+            accent: dynamic(
+                light: UIColor(red: 0.859, green: 0.216, blue: 0.408, alpha: 1.0),
+                dark: UIColor(red: 1.000, green: 0.388, blue: 0.573, alpha: 1.0)
+            ),
+            accentBright: dynamic(
+                light: UIColor(red: 0.973, green: 0.408, blue: 0.580, alpha: 1.0),
+                dark: UIColor(red: 1.000, green: 0.580, blue: 0.722, alpha: 1.0)
+            ),
+            accentDeep: dynamic(
                 light: UIColor(red: 0.659, green: 0.118, blue: 0.294, alpha: 1.0),
                 dark: UIColor(red: 0.808, green: 0.216, blue: 0.416, alpha: 1.0)
             )
-        case .aurora:
-            return dynamic(
+        ),
+        .aurora: CachedColors(
+            accent: dynamic(
+                light: UIColor(red: 0.031, green: 0.533, blue: 0.659, alpha: 1.0),
+                dark: UIColor(red: 0.149, green: 0.769, blue: 0.878, alpha: 1.0)
+            ),
+            accentBright: dynamic(
+                light: UIColor(red: 0.149, green: 0.729, blue: 0.855, alpha: 1.0),
+                dark: UIColor(red: 0.388, green: 0.882, blue: 0.961, alpha: 1.0)
+            ),
+            accentDeep: dynamic(
                 light: UIColor(red: 0.016, green: 0.373, blue: 0.478, alpha: 1.0),
                 dark: UIColor(red: 0.067, green: 0.545, blue: 0.663, alpha: 1.0)
             )
-        case .amber:
-            return dynamic(
+        ),
+        .amber: CachedColors(
+            accent: dynamic(
+                light: UIColor(red: 0.769, green: 0.478, blue: 0.000, alpha: 1.0),
+                dark: UIColor(red: 0.941, green: 0.682, blue: 0.180, alpha: 1.0)
+            ),
+            accentBright: dynamic(
+                light: UIColor(red: 0.945, green: 0.671, blue: 0.157, alpha: 1.0),
+                dark: UIColor(red: 0.996, green: 0.816, blue: 0.380, alpha: 1.0)
+            ),
+            accentDeep: dynamic(
                 light: UIColor(red: 0.580, green: 0.333, blue: 0.000, alpha: 1.0),
                 dark: UIColor(red: 0.753, green: 0.494, blue: 0.059, alpha: 1.0)
             )
-        case .graphite:
-            return dynamic(
+        ),
+        .graphite: CachedColors(
+            accent: dynamic(
+                light: UIColor(red: 0.227, green: 0.259, blue: 0.322, alpha: 1.0),
+                dark: UIColor(red: 0.451, green: 0.510, blue: 0.600, alpha: 1.0)
+            ),
+            accentBright: dynamic(
+                light: UIColor(red: 0.408, green: 0.459, blue: 0.545, alpha: 1.0),
+                dark: UIColor(red: 0.635, green: 0.698, blue: 0.788, alpha: 1.0)
+            ),
+            accentDeep: dynamic(
                 light: UIColor(red: 0.129, green: 0.153, blue: 0.196, alpha: 1.0),
                 dark: UIColor(red: 0.298, green: 0.345, blue: 0.424, alpha: 1.0)
             )
-        }
+        )
+    ]
+
+    var accent: Color {
+        Self.colorTable[self]!.accent
+    }
+
+    var accentBright: Color {
+        Self.colorTable[self]!.accentBright
+    }
+
+    var accentDeep: Color {
+        Self.colorTable[self]!.accentDeep
     }
 
     /// Overhead ambient softbox glow harmonized with the selected theme color.
@@ -636,19 +647,42 @@ extension EnvironmentValues {
 
 // MARK: - Resonance 6.0 Apple Hardware Studio Palette (Cupertino Porcelain / Pro Titanium Obsidian)
 
+private final class ObservedThemeStorage: Observable, @unchecked Sendable {
+    private let registrar = ObservationRegistrar()
+    private let lock: OSAllocatedUnfairLock<AppThemeColor>
+
+    init(initial: AppThemeColor) {
+        self.lock = OSAllocatedUnfairLock(initialState: initial)
+    }
+
+    var theme: AppThemeColor {
+        get {
+            registrar.access(self, keyPath: \.theme)
+            return lock.withLock { $0 }
+        }
+        set {
+            let needsUpdate = lock.withLock { $0 != newValue }
+            guard needsUpdate else { return }
+            registrar.withMutation(of: self, keyPath: \.theme) {
+                lock.withLock { $0 = newValue }
+            }
+        }
+    }
+}
+
 enum Palette {
-    private static let themeLock = OSAllocatedUnfairLock<AppThemeColor>(
-        initialState: AppThemeColor.resolved(
+    private static let themeStorage = ObservedThemeStorage(
+        initial: AppThemeColor.resolved(
             rawValue: UserDefaults.standard.string(forKey: "appThemeColor") ?? AppThemeColor.sapphire.rawValue
         )
     )
 
     static var currentTheme: AppThemeColor {
-        themeLock.withLock { $0 }
+        themeStorage.theme
     }
 
     static func setTheme(_ theme: AppThemeColor) {
-        themeLock.withLock { $0 = theme }
+        themeStorage.theme = theme
     }
 
     private static func dynamic(light: UIColor, dark: UIColor) -> Color {
@@ -758,6 +792,7 @@ struct StudioAtmosphereBackdrop: View {
     var spotlightKind: HeadphoneVisualKind? = nil
     @Environment(\.colorScheme) private var scheme
     @Environment(\.appThemeColor) private var themeColor
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let colors = spotlightKind == nil ? themeColor.stageSpotlight(scheme: scheme) : Palette.stageSpotlight(for: spotlightKind, scheme: scheme)
@@ -771,8 +806,8 @@ struct StudioAtmosphereBackdrop: View {
                 startRadius: 12,
                 endRadius: 380
             )
-            .animation(.easeInOut(duration: 0.45), value: spotlightKind)
-            .animation(.easeInOut(duration: 0.35), value: themeColor)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.45), value: spotlightKind)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: themeColor)
 
             // Subtle bottom optical ambient reflection for native Liquid Glass tab bar refraction
             RadialGradient(
@@ -783,7 +818,7 @@ struct StudioAtmosphereBackdrop: View {
                 startRadius: 10,
                 endRadius: 310
             )
-            .animation(.easeInOut(duration: 0.35), value: themeColor)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: themeColor)
         }
         .ignoresSafeArea()
         .allowsHitTesting(false)
@@ -863,28 +898,44 @@ struct EditorialRule: View {
     }
 }
 
-// MARK: - Downsampled & Shadow-Baked Hardware Render Cache (Eliminates Per-Frame GPU Alpha Blur!)
+// MARK: - Downsampled & Shadow-Baked Hardware Render Cache (Thread-Safe + Off-Main Prewarm)
 
-@MainActor
-private final class HardwareRenderCache {
+final class HardwareRenderCache: @unchecked Sendable {
     static let shared = HardwareRenderCache()
     private let cache = NSCache<NSString, UIImage>()
+    private let prewarmLock = OSAllocatedUnfairLock<Set<String>>(initialState: [])
 
     private init() {
-        cache.countLimit = 48
+        cache.countLimit = 64
     }
 
-    func rendered(assetName: String, size: CGFloat, isDark: Bool) -> (image: UIImage, pad: CGFloat)? {
+    private func metrics(for size: CGFloat) -> (quantized: Int, qSize: CGFloat, pad: CGFloat) {
         let quantized = max(24, Int((size / 2.0).rounded()) * 2)
         let qSize = CGFloat(quantized)
         let pad = ceil(max(10, qSize * 0.24))
-        let key = "\(assetName)-\(quantized)-\(isDark ? 1 : 0)" as NSString
+        return (quantized, qSize, pad)
+    }
+
+    private func cacheKey(assetName: String, quantized: Int, isDark: Bool) -> NSString {
+        "\(assetName)-\(quantized)-\(isDark ? 1 : 0)" as NSString
+    }
+
+    func cached(assetName: String, size: CGFloat, isDark: Bool) -> (image: UIImage, pad: CGFloat)? {
+        let m = metrics(for: size)
+        let key = cacheKey(assetName: assetName, quantized: m.quantized, isDark: isDark)
+        guard let hit = cache.object(forKey: key) else { return nil }
+        return (hit, m.pad)
+    }
+
+    func rendered(assetName: String, size: CGFloat, isDark: Bool) -> (image: UIImage, pad: CGFloat)? {
+        let m = metrics(for: size)
+        let key = cacheKey(assetName: assetName, quantized: m.quantized, isDark: isDark)
         if let hit = cache.object(forKey: key) {
-            return (hit, pad)
+            return (hit, m.pad)
         }
         guard let source = UIImage(named: assetName) else { return nil }
 
-        let totalSide = qSize + pad * 2
+        let totalSide = m.qSize + m.pad * 2
         let format = UIGraphicsImageRendererFormat()
         format.scale = 3.0
         format.opaque = false
@@ -892,8 +943,8 @@ private final class HardwareRenderCache {
         let rendered = UIGraphicsImageRenderer(size: CGSize(width: totalSide, height: totalSide), format: format).image { ctx in
             let cg = ctx.cgContext
             let aspect = source.size.width / max(source.size.height, 1)
-            let drawW = aspect >= 1 ? qSize : qSize * aspect
-            let drawH = aspect >= 1 ? qSize / aspect : qSize
+            let drawW = aspect >= 1 ? m.qSize : m.qSize * aspect
+            let drawH = aspect >= 1 ? m.qSize / aspect : m.qSize
             let targetRect = CGRect(
                 x: (totalSide - drawW) / 2.0,
                 y: (totalSide - drawH) / 2.0,
@@ -904,8 +955,8 @@ private final class HardwareRenderCache {
             // Single crisp pass: bake one soft optical shadow without double-drawing semi-transparent alpha edges!
             cg.saveGState()
             cg.setShadow(
-                offset: CGSize(width: 0, height: max(2, qSize * (isDark ? 0.045 : 0.05))),
-                blur: max(3, qSize * (isDark ? 0.085 : 0.075)) * 2.0,
+                offset: CGSize(width: 0, height: max(2, m.qSize * (isDark ? 0.045 : 0.05))),
+                blur: max(3, m.qSize * (isDark ? 0.085 : 0.075)) * 2.0,
                 color: UIColor.black.withAlphaComponent(isDark ? 0.44 : 0.15).cgColor
             )
             source.draw(in: targetRect)
@@ -913,31 +964,67 @@ private final class HardwareRenderCache {
         }
 
         cache.setObject(rendered, forKey: key)
-        return (rendered, pad)
+        return (rendered, m.pad)
+    }
+
+    func renderAsync(assetName: String, size: CGFloat, isDark: Bool) async -> (image: UIImage, pad: CGFloat)? {
+        if let hit = cached(assetName: assetName, size: size, isDark: isDark) {
+            return hit
+        }
+        return await Task.detached(priority: .userInitiated) { [weak self] in
+            self?.rendered(assetName: assetName, size: size, isDark: isDark)
+        }.value
+    }
+
+    /// Warms standard Gear gallery & list sizes on a background thread so tab switches hit RAM directly.
+    func prewarm(headphones: [Headphones]) {
+        let assets = Array(Set(headphones.prefix(8).map(\.productAssetName)))
+        guard !assets.isEmpty else { return }
+        let pending = prewarmLock.withLock { warmed -> [String] in
+            var todo: [String] = []
+            for asset in assets where warmed.insert(asset).inserted {
+                todo.append(asset)
+            }
+            return todo
+        }
+        guard !pending.isEmpty else { return }
+        Task.detached(priority: .utility) { [weak self] in
+            guard let self else { return }
+            let sizes: [CGFloat] = [48, 200]
+            for asset in pending {
+                for isDark in [false, true] {
+                    for sz in sizes {
+                        _ = self.rendered(assetName: asset, size: sz, isDark: isDark)
+                    }
+                }
+            }
+        }
     }
 }
 
-// MARK: - Photorealistic Studio Hardware Render (With Apple.com AirPods 3D Floating & Spatial Aura Motion)
+// MARK: - Photorealistic Studio Hardware Render (Zero Offscreen Shadow Passes, Off-Main Decode on Miss)
 
 struct HardwareProductView: View {
     let kind: HeadphoneVisualKind
+    var assetName: String? = nil
     var size: CGFloat = 140
-    var usesTilt: Bool = false
-    var isAnimating: Bool = false
+    var synchronous: Bool = false
 
     @Environment(\.colorScheme) private var scheme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var asyncResult: (key: String, image: UIImage, pad: CGFloat)?
 
-    private var isAirPods: Bool {
-        switch kind {
-        case .airPodsPro, .airPodsProCase, .airPodsOpen, .airPodsClassic, .airPodsMax:
-            return true
-        default:
-            return false
-        }
+    private var resolvedAssetName: String {
+        assetName ?? kind.assetName
+    }
+
+    private var renderKey: String {
+        "\(resolvedAssetName)-\(Int(size.rounded()))-\(scheme == .dark ? 1 : 0)"
     }
 
     private var isWhiteShell: Bool {
+        if resolvedAssetName == "HardwareBeatsInEar" || resolvedAssetName == "HardwareHeadphonesStudio" {
+            return false
+        }
         switch kind {
         case .airPodsPro, .airPodsProCase, .airPodsOpen, .airPodsClassic:
             return true
@@ -947,153 +1034,69 @@ struct HardwareProductView: View {
     }
 
     var body: some View {
-        if isAnimating && !reduceMotion && size >= 110 {
-            TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { timeline in
-                let t = timeline.date.timeIntervalSinceReferenceDate
-                animatedStage(t: t)
+        let isDark = scheme == .dark
+        let immediate: (image: UIImage, pad: CGFloat)? = {
+            if let hit = HardwareRenderCache.shared.cached(assetName: resolvedAssetName, size: size, isDark: isDark) {
+                return hit
             }
-            .frame(width: size, height: size)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-        } else {
-            staticStage
-                .frame(width: size, height: size)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-        }
-    }
-
-    private var staticStage: some View {
-        ZStack {
-            lightModeBackdrop
-            hardwareBitmap
-        }
-    }
-
-    @ViewBuilder
-    private func animatedStage(t: TimeInterval) -> some View {
-        // Apple.com zero-gravity product showcase physics:
-        // Slow harmonic levitation + subtle 3D perspective yaw/pitch + synchronized breathing contact shadow
-        let liftAmp: Double = kind == .airPodsMax ? 5.2 : 6.2
-        let floatY = -sin(t * 1.12) * liftAmp - cos(t * 2.04) * (liftAmp * 0.22)
-        let yawDeg = sin(t * 0.78) * (isAirPods ? 5.4 : 3.2)
-        let pitchDeg = cos(t * 0.62) * (isAirPods ? 2.6 : 1.6)
-        let liftNorm = (sin(t * 1.12) + 1.0) * 0.5 // 0 = low, 1 = high
-        let shadowScale = 1.0 - liftNorm * 0.16
-        let shadowOpacity = (scheme == .dark ? 0.42 : 0.14) * (1.0 - liftNorm * 0.30)
-
-        ZStack {
-            lightModeBackdrop
-
-            // Apple.com AirPods Spatial Audio concentric expanding acoustic ripples
-            if isAirPods {
-                airPodsSpatialRipples(t: t)
+            if let loaded = asyncResult, loaded.key == renderKey {
+                return (loaded.image, loaded.pad)
             }
-
-            // Synchronized physical contact shadow breathing beneath floating AirPods
-            Ellipse()
-                .fill(
-                    RadialGradient(
-                        colors: [
-                            Color.black.opacity(shadowOpacity),
-                            Color.black.opacity(shadowOpacity * 0.35),
-                            .clear
-                        ],
-                        center: .center,
-                        startRadius: 2,
-                        endRadius: size * 0.30
-                    )
-                )
-                .frame(width: size * 0.54 * shadowScale, height: size * 0.11 * shadowScale)
-                .offset(y: size * 0.43)
-
-            hardwareBitmap
-                .rotation3DEffect(
-                    .degrees(yawDeg),
-                    axis: (x: 0.12, y: 1.0, z: 0.0),
-                    perspective: 0.52
-                )
-                .rotation3DEffect(
-                    .degrees(pitchDeg),
-                    axis: (x: 1.0, y: 0.0, z: 0.0),
-                    perspective: 0.52
-                )
-                .offset(y: floatY)
-        }
-    }
-
-    @ViewBuilder
-    private func airPodsSpatialRipples(t: TimeInterval) -> some View {
-        let waveCount = kind == .airPodsMax ? 2 : 3
-        let cycleSeconds: Double = kind == .airPodsMax ? 4.4 : 3.8
-        let waveTint: Color = kind == .airPodsMax ? Palette.teal : Palette.accent
+            if synchronous {
+                return HardwareRenderCache.shared.rendered(assetName: resolvedAssetName, size: size, isDark: isDark)
+            }
+            return nil
+        }()
 
         ZStack {
-            ForEach(0..<waveCount, id: \.self) { idx in
-                let raw = (t / cycleSeconds + Double(idx) / Double(waveCount))
-                let phase = raw - floor(raw) // 0...1
-                let eased = 1.0 - pow(1.0 - phase, 1.8)
-                let ringScale = 0.56 + eased * 0.58
-                let ringOpacity = sin(phase * .pi) * (scheme == .dark ? 0.30 : 0.22)
-
+            // Feather-soft cool studio backdrop behind white ceramic AirPods in Light mode
+            if !isDark && isWhiteShell && size >= 90 {
                 Circle()
-                    .strokeBorder(
-                        AngularGradient(
+                    .fill(
+                        RadialGradient(
                             colors: [
-                                waveTint.opacity(ringOpacity),
-                                Palette.accentBright.opacity(ringOpacity * 0.65),
-                                waveTint.opacity(ringOpacity * 0.25),
-                                waveTint.opacity(ringOpacity)
+                                Color(red: 0.78, green: 0.84, blue: 0.93).opacity(0.24),
+                                Color(red: 0.85, green: 0.90, blue: 0.96).opacity(0.09),
+                                .clear
                             ],
                             center: .center,
-                            angle: .degrees(t * 22.0 + Double(idx) * 120.0)
-                        ),
-                        lineWidth: kind == .airPodsMax ? 1.4 : 1.15
+                            startRadius: size * 0.05,
+                            endRadius: size * 0.48
+                        )
                     )
-                    .frame(width: size * 0.94, height: size * 0.94)
-                    .scaleEffect(ringScale)
+                    .frame(width: size * 1.06, height: size * 1.06)
+            }
+
+            if let ready = immediate {
+                Image(uiImage: ready.image)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: size + ready.pad * 2, height: size + ready.pad * 2)
+            } else {
+                Image(systemName: kind.fallbackSymbol)
+                    .resizable()
+                    .scaledToFit()
+                    .padding(size * 0.22)
+                    .foregroundStyle(.secondary.opacity(0.45))
+                    .frame(width: size, height: size)
             }
         }
-    }
-
-    @ViewBuilder
-    private var lightModeBackdrop: some View {
-        if scheme == .light && isWhiteShell && size >= 90 {
-            Circle()
-                .fill(
-                    RadialGradient(
-                        colors: [
-                            Color(red: 0.78, green: 0.84, blue: 0.93).opacity(0.24),
-                            Color(red: 0.85, green: 0.90, blue: 0.96).opacity(0.09),
-                            .clear
-                        ],
-                        center: .center,
-                        startRadius: size * 0.05,
-                        endRadius: size * 0.48
-                    )
-                )
-                .frame(width: size * 1.06, height: size * 1.06)
-        }
-    }
-
-    @ViewBuilder
-    private var hardwareBitmap: some View {
-        if let cached = HardwareRenderCache.shared.rendered(
-            assetName: kind.assetName,
-            size: size,
-            isDark: scheme == .dark
-        ) {
-            Image(uiImage: cached.image)
-                .resizable()
-                .scaledToFit()
-                .frame(width: size + cached.pad * 2, height: size + cached.pad * 2)
-        } else {
-            Image(systemName: kind.fallbackSymbol)
-                .resizable()
-                .scaledToFit()
-                .padding(size * 0.22)
-                .foregroundStyle(.secondary)
-                .frame(width: size, height: size)
+        .frame(width: size, height: size)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+        .task(id: renderKey) {
+            guard !synchronous else { return }
+            if HardwareRenderCache.shared.cached(assetName: resolvedAssetName, size: size, isDark: isDark) != nil {
+                return
+            }
+            let key = renderKey
+            if let rendered = await HardwareRenderCache.shared.renderAsync(
+                assetName: resolvedAssetName,
+                size: size,
+                isDark: isDark
+            ), !Task.isCancelled {
+                asyncResult = (key, rendered.image, rendered.pad)
+            }
         }
     }
 }
@@ -1108,31 +1111,56 @@ struct LivingAcousticCore: View {
     var size: CGFloat = 214
     var animated: Bool = false
 
+    private let precomputedCurve: [Double]
+
+    private static let sampleCount = 96
+    private static let sampleEnvelopes: [Double] = (0...sampleCount).map { s in
+        let t = Double(s) / Double(sampleCount)
+        return pow(sin(t * .pi), 1.35)
+    }
+
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.appThemeColor) private var themeColor
 
-    private var normalizedCurve: [Double] {
+    init(
+        hours: [Double],
+        deviceShares: [(color: Color, share: Double)] = [],
+        badgeText: String? = nil,
+        subBadgeText: String? = nil,
+        size: CGFloat = 214,
+        animated: Bool = false
+    ) {
+        self.hours = hours
+        self.deviceShares = deviceShares
+        self.badgeText = badgeText
+        self.subBadgeText = subBadgeText
+        self.size = size
+        self.animated = animated
+
         let count = 24
-        guard !hours.isEmpty else {
-            return (0..<count).map { i in
+        if hours.isEmpty {
+            self.precomputedCurve = (0..<count).map { i in
                 let x = Double(i) / Double(count - 1)
                 return 0.18 + 0.72 * pow(sin(x * .pi), 1.6)
             }
-        }
-        let maxVal = max(hours.max() ?? 1, 1)
-        // Smooth circular 3-tap box filter so the wave sculpture flows effortlessly like Apple Spatial Audio
-        let raw = (0..<count).map { h in hours.indices.contains(h) ? hours[h] / maxVal : 0 }
-        return (0..<count).map { h in
-            let prev = raw[(h + count - 1) % count]
-            let curr = raw[h]
-            let next = raw[(h + 1) % count]
-            return 0.22 * prev + 0.56 * curr + 0.22 * next
+        } else {
+            let maxVal = max(hours.max() ?? 1, 1)
+            let raw = (0..<count).map { h in hours.indices.contains(h) ? hours[h] / maxVal : 0 }
+            self.precomputedCurve = (0..<count).map { h in
+                let prev = raw[(h + count - 1) % count]
+                let curr = raw[h]
+                let next = raw[(h + 1) % count]
+                return 0.22 * prev + 0.56 * curr + 0.22 * next
+            }
         }
     }
 
     var body: some View {
+        let _ = themeColor
         if animated && !reduceMotion {
-            TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { timeline in
+            TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: scenePhase != .active)) { timeline in
                 waveSculpture(phase: timeline.date.timeIntervalSinceReferenceDate)
             }
         } else {
@@ -1141,8 +1169,13 @@ struct LivingAcousticCore: View {
     }
 
     private func waveSculpture(phase: Double) -> some View {
-        let curve = normalizedCurve
+        let curve = precomputedCurve
         let auraBreath = animated ? (1.0 + 0.08 * sin(phase * 1.15)) : 1.0
+        let accent = Palette.accent
+        let accentBright = Palette.accentBright
+        let teal = Palette.teal
+        let amber = Palette.amber
+        let isDark = scheme == .dark
 
         return ZStack {
             // Whisper-soft atmospheric sapphire aura breathing in open space
@@ -1150,8 +1183,8 @@ struct LivingAcousticCore: View {
                 .fill(
                     RadialGradient(
                         colors: [
-                            Palette.accent.opacity(scheme == .dark ? 0.30 : 0.16),
-                            Palette.accentBright.opacity(scheme == .dark ? 0.12 : 0.06),
+                            accent.opacity(isDark ? 0.30 : 0.16),
+                            accentBright.opacity(isDark ? 0.12 : 0.06),
                             .clear
                         ],
                         center: .center,
@@ -1168,18 +1201,18 @@ struct LivingAcousticCore: View {
                 let h = canvasSize.height
                 let midY = h * 0.54
                 let maxAmp = h * 0.36
-                let samples = 120
+                let samples = Self.sampleCount
+                let envelopes = Self.sampleEnvelopes
 
-                func sampleEnergy(at t: Double) -> Double {
+                func sampleEnergy(sampleIndex s: Int, t: Double) -> Double {
                     let pos = t * Double(curve.count - 1)
                     let i0 = min(curve.count - 1, max(0, Int(floor(pos))))
                     let i1 = min(curve.count - 1, i0 + 1)
                     let f = pos - Double(i0)
                     let smoothF = f * f * (3 - 2 * f)
-                    let env = pow(sin(t * .pi), 1.35)
                     let val = curve[i0] * (1 - smoothF) + curve[i1] * smoothF
                     let breathe = animated ? (0.88 + 0.14 * sin(phase * 1.35 + t * 5.2)) : 1.0
-                    return env * (0.14 + 0.86 * val) * breathe
+                    return envelopes[s] * (0.14 + 0.86 * val) * breathe
                 }
 
                 // Subtle horizon baseline
@@ -1189,7 +1222,7 @@ struct LivingAcousticCore: View {
                 ctx.stroke(
                     horizon,
                     with: .linearGradient(
-                        Gradient(colors: [.clear, Palette.accent.opacity(scheme == .dark ? 0.28 : 0.18), .clear]),
+                        Gradient(colors: [.clear, accent.opacity(isDark ? 0.28 : 0.18), .clear]),
                         startPoint: CGPoint(x: w * 0.06, y: midY),
                         endPoint: CGPoint(x: w * 0.94, y: midY)
                     ),
@@ -1199,23 +1232,23 @@ struct LivingAcousticCore: View {
                 let layers: [(scale: Double, phase: Double, speed: Double, fillTop: Color, fillBottom: Color, stroke: Color, width: CGFloat)] = [
                     (
                         0.72, 1.35, -1.15,
-                        Palette.accentBright.opacity(scheme == .dark ? 0.22 : 0.14),
+                        accentBright.opacity(isDark ? 0.22 : 0.14),
                         .clear,
-                        Palette.accentBright.opacity(scheme == .dark ? 0.36 : 0.26),
+                        accentBright.opacity(isDark ? 0.36 : 0.26),
                         1.4
                     ),
                     (
                         0.88, -0.75, 1.55,
-                        Palette.teal.opacity(scheme == .dark ? 0.24 : 0.15),
+                        teal.opacity(isDark ? 0.24 : 0.15),
                         .clear,
-                        Palette.teal.opacity(scheme == .dark ? 0.45 : 0.34),
+                        teal.opacity(isDark ? 0.45 : 0.34),
                         1.6
                     ),
                     (
                         1.0, 0.0, 1.95,
-                        Palette.accent.opacity(scheme == .dark ? 0.42 : 0.25),
-                        Palette.accent.opacity(0.02),
-                        Palette.accent,
+                        accent.opacity(isDark ? 0.42 : 0.25),
+                        accent.opacity(0.02),
+                        accent,
                         2.6
                     )
                 ]
@@ -1224,33 +1257,31 @@ struct LivingAcousticCore: View {
                     var upper = Path()
                     var lower = Path()
                     var fillRibbon = Path()
-
-                    var topPts: [CGPoint] = []
-                    var botPts: [CGPoint] = []
-                    topPts.reserveCapacity(samples + 1)
-                    botPts.reserveCapacity(samples + 1)
+                    var lowerPoints: [CGPoint] = []
+                    lowerPoints.reserveCapacity(samples + 1)
+                    let travel = animated ? phase * layer.speed : 0.0
 
                     for s in 0...samples {
                         let t = Double(s) / Double(samples)
                         let x = w * (0.04 + 0.92 * t)
-                        let energy = sampleEnergy(at: t)
-                        let travel = animated ? phase * layer.speed : 0.0
+                        let energy = sampleEnergy(sampleIndex: s, t: t)
                         let carrier = 0.72 + 0.28 * sin(t * .pi * 5.0 + layer.phase + travel)
                         let amp = maxAmp * layer.scale * energy * carrier
-                        topPts.append(CGPoint(x: x, y: midY - amp))
-                        botPts.append(CGPoint(x: x, y: midY + amp * 0.54))
+                        let topPt = CGPoint(x: x, y: midY - amp)
+                        let botPt = CGPoint(x: x, y: midY + amp * 0.54)
+                        lowerPoints.append(botPt)
+                        if s == 0 {
+                            upper.move(to: topPt)
+                            lower.move(to: botPt)
+                            fillRibbon.move(to: topPt)
+                        } else {
+                            upper.addLine(to: topPt)
+                            lower.addLine(to: botPt)
+                            fillRibbon.addLine(to: topPt)
+                        }
                     }
-
-                    upper.move(to: topPts[0])
-                    lower.move(to: botPts[0])
-                    fillRibbon.move(to: topPts[0])
-                    for i in 1..<topPts.count {
-                        upper.addLine(to: topPts[i])
-                        lower.addLine(to: botPts[i])
-                        fillRibbon.addLine(to: topPts[i])
-                    }
-                    for i in stride(from: botPts.count - 1, through: 0, by: -1) {
-                        fillRibbon.addLine(to: botPts[i])
+                    for botPt in lowerPoints.reversed() {
+                        fillRibbon.addLine(to: botPt)
                     }
                     fillRibbon.closeSubpath()
 
@@ -1265,7 +1296,7 @@ struct LivingAcousticCore: View {
                     ctx.stroke(
                         upper,
                         with: .linearGradient(
-                            Gradient(colors: [layer.stroke.opacity(0.15), layer.stroke, Palette.amber.opacity(layer.scale == 1.0 ? 0.85 : 0.35), layer.stroke, layer.stroke.opacity(0.15)]),
+                            Gradient(colors: [layer.stroke.opacity(0.15), layer.stroke, amber.opacity(layer.scale == 1.0 ? 0.85 : 0.35), layer.stroke, layer.stroke.opacity(0.15)]),
                             startPoint: CGPoint(x: w * 0.04, y: midY),
                             endPoint: CGPoint(x: w * 0.96, y: midY)
                         ),
@@ -1284,15 +1315,16 @@ struct LivingAcousticCore: View {
                 let startX = w * 0.11
                 for i in 0..<barCount {
                     let t = Double(i) / Double(barCount - 1)
-                    let e = sampleEnergy(at: t)
+                    let sIdx = min(samples, Int((t * Double(samples)).rounded()))
+                    let e = sampleEnergy(sampleIndex: sIdx, t: t)
                     let pulse = animated ? (0.82 + 0.24 * sin(phase * 2.4 - Double(i) * 0.42)) : 1.0
                     let barH = max(4.0, maxAmp * 0.92 * e * pulse)
                     let x = startX + CGFloat(i) * barSpacing
                     let rect = CGRect(x: x - 1.6, y: midY - barH * 0.68, width: 3.2, height: barH)
                     let capsule = Path(roundedRect: rect, cornerRadius: 1.6)
                     let barColor = e > 0.78
-                        ? Palette.amber.opacity(scheme == .dark ? 0.90 : 0.82)
-                        : Palette.accent.opacity(scheme == .dark ? (0.35 + 0.55 * e) : (0.24 + 0.60 * e))
+                        ? amber.opacity(isDark ? 0.90 : 0.82)
+                        : accent.opacity(isDark ? (0.35 + 0.55 * e) : (0.24 + 0.60 * e))
                     ctx.fill(capsule, with: .color(barColor))
                 }
             }
@@ -1316,7 +1348,7 @@ struct LivingAcousticCore: View {
                         } else {
                             Image(systemName: "waveform")
                                 .font(.system(size: 10, weight: .bold))
-                                .foregroundStyle(Palette.accent)
+                                .foregroundStyle(accent)
                                 .symbolEffect(.variableColor.iterative.reversing, options: .repeating, isActive: animated && !reduceMotion)
                         }
                         Text(badgeText)
@@ -1332,7 +1364,7 @@ struct LivingAcousticCore: View {
                     }
                     .padding(.horizontal, 12).padding(.vertical, 5.5)
                     .background(
-                        (scheme == .dark ? Color.white.opacity(0.08) : Color.white.opacity(0.86)),
+                        (isDark ? Color.white.opacity(0.08) : Color.white.opacity(0.86)),
                         in: Capsule()
                     )
                     .overlay(Capsule().strokeBorder(Palette.hairline, lineWidth: 0.6))
@@ -1393,7 +1425,6 @@ struct AmbientAcousticHalo: View {
                 )
             }
         }
-        .drawingGroup()
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
@@ -1407,23 +1438,25 @@ struct AcousticProgressBar: View {
     var height: CGFloat = 5
     var trackColor: Color = Palette.innerWell
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.appThemeColor) private var themeColor
 
     var body: some View {
+        let _ = themeColor
         let clamped = min(max(fraction, 0), 1)
-        GeometryReader { proxy in
-            ZStack(alignment: .leading) {
-                Capsule().fill(trackColor)
-                if clamped > 0 {
-                    Capsule()
-                        .fill(
-                            LinearGradient(
-                                colors: [color.opacity(0.75), color],
-                                startPoint: .leading,
-                                endPoint: .trailing
-                            )
-                        )
-                        .frame(width: max(height, proxy.size.width * clamped))
-                }
+        Canvas { ctx, size in
+            let radius = size.height / 2
+            ctx.fill(Path(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: radius), with: .color(trackColor))
+            if clamped > 0 {
+                let fillW = min(size.width, max(size.height, size.width * clamped))
+                let fillRect = CGRect(x: 0, y: 0, width: fillW, height: size.height)
+                ctx.fill(
+                    Path(roundedRect: fillRect, cornerRadius: radius),
+                    with: .linearGradient(
+                        Gradient(colors: [color.opacity(0.75), color]),
+                        startPoint: CGPoint(x: 0, y: size.height / 2),
+                        endPoint: CGPoint(x: fillW, y: size.height / 2)
+                    )
+                )
             }
         }
         .frame(height: height)
@@ -1445,8 +1478,10 @@ struct TactileSegmentedBar<Option: Hashable & Identifiable>: View {
     @Namespace private var pillNS
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.appThemeColor) private var themeColor
 
     var body: some View {
+        let _ = themeColor
         let bar = HStack(spacing: 3) {
             ForEach(options) { option in
                 let active = option == selection
@@ -1460,7 +1495,7 @@ struct TactileSegmentedBar<Option: Hashable & Identifiable>: View {
                     Text(label(option))
                         .font(.subheadline.weight(active ? .semibold : .medium))
                         .foregroundStyle(active ? Color.primary : Palette.muted)
-                        .frame(maxWidth: .infinity, minHeight: 34)
+                        .frame(maxWidth: .infinity, minHeight: 38)
                         .background {
                             if active {
                                 Capsule()
@@ -1509,8 +1544,11 @@ struct TactileCardPressStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .scaleEffect(configuration.isPressed && !reduceMotion ? scale : 1.0)
-            .opacity(configuration.isPressed ? 0.90 : 1.0)
-            .animation(reduceMotion ? nil : Motion.tactile, value: configuration.isPressed)
+            .opacity(configuration.isPressed ? 0.92 : 1.0)
+            .animation(
+                reduceMotion ? nil : (configuration.isPressed ? Motion.tactilePress : Motion.tactileRelease),
+                value: configuration.isPressed
+            )
     }
 }
 
@@ -1550,6 +1588,17 @@ enum TrendGranularity: String, CaseIterable, Identifiable {
         }
     }
 
+    /// Number of bars shifted when tapping the `<` / `>` stepper buttons.
+    /// Swipe scrolling always moves continuously bar-by-bar (1 day / 1 week / 1 month / 1 year).
+    var buttonStep: Int {
+        switch self {
+        case .day: 7
+        case .week: 4
+        case .month: 1
+        case .year: 1
+        }
+    }
+
     func zoomedIn() -> TrendGranularity {
         switch self {
         case .year: .month
@@ -1578,16 +1627,21 @@ struct OperableTrendChart: View {
     var accessibilityPrefix: String = "trend"
 
     @Environment(\.calendar) private var calendar
+    @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.locale) private var locale
+    @Environment(\.appThemeColor) private var themeColor
     @State private var chosenUnit: TrendGranularity?
     @State private var showRollingAvg = false
-    @State private var pageBack = 0
+    @State private var scrollIndex: CGFloat?
+    @State private var programmaticTarget: CGFloat?
+    @State private var programmaticTrigger: Int = 0
     @State private var scrubbedIndex: Int?
     @State private var isDragging = false
+    @State private var animatedYMax: Double = 1.0
 
     private var plotHeight: CGFloat {
         if verticalSizeClass == .compact { return compact ? 132 : 148 }
@@ -1602,49 +1656,138 @@ struct OperableTrendChart: View {
         return .month
     }
 
-    private var visibleSlice: (rows: [ListeningPeriod], startOffset: Int, canGoBack: Bool) {
-        let count = unit.pageSize
-        if unit == .day {
-            let total = report.days.count
-            let end = max(0, total - pageBack * count)
-            let start = max(0, end - count)
-            let mapped = report.days[start..<end].map { day -> ListeningPeriod in
-                var p = ListeningPeriod(date: day.date)
-                p.seconds = day.seconds
-                p.activeDays = day.seconds > 0 ? 1 : 0
-                return p
-            }
-            return (mapped, start, start > 0)
-        }
-        let data = report.periods(unit.component)
-        let end = max(0, data.count - pageBack * count)
-        let start = max(0, end - count)
-        return (Array(data[start..<end]), start, start > 0)
+    private func totalCount(for targetUnit: TrendGranularity, periods: [ListeningPeriod]) -> Int {
+        targetUnit == .day ? report.days.count : periods.count
     }
 
-    private func computeDefaultPageBack() -> Int {
-        let pageSize = unit.pageSize
-        guard pageSize > 0 else { return 0 }
-        if unit == .day {
-            guard let lastActiveIdx = report.days.lastIndex(where: { $0.seconds > 0 }) else { return 0 }
-            return ((report.days.count - 1) - lastActiveIdx) / pageSize
+    private func itemDate(at index: Int, periods: [ListeningPeriod]) -> Date {
+        unit == .day ? report.days[index].date : periods[index].date
+    }
+
+    private func itemSeconds(at index: Int, periods: [ListeningPeriod]) -> Double {
+        unit == .day ? report.days[index].seconds : periods[index].seconds
+    }
+
+    private func computeDefaultScrollIndex(for targetUnit: TrendGranularity, periods: [ListeningPeriod]) -> CGFloat {
+        let total = totalCount(for: targetUnit, periods: periods)
+        let visible = min(total, targetUnit.pageSize)
+        let maxScroll = max(0, total - visible)
+        guard maxScroll > 0 else { return 0 }
+
+        let lastActiveIdx: Int? = {
+            if targetUnit == .day {
+                return report.days.lastIndex(where: { $0.seconds > 0 })
+            }
+            return periods.lastIndex(where: { $0.seconds > 0 })
+        }()
+
+        guard let lastActiveIdx else { return CGFloat(maxScroll) }
+        return CGFloat(max(0, min(maxScroll, lastActiveIdx - visible + 1)))
+    }
+
+    private func switchUnit(to target: TrendGranularity) {
+        guard unit != target else { return }
+        withAnimation(reduceMotion ? nil : Motion.fluid) {
+            chosenUnit = target
+            scrollIndex = nil
+            programmaticTarget = nil
+            scrubbedIndex = nil
+            isDragging = false
         }
-        let periods = report.periods(unit.component)
-        guard let lastActiveIdx = periods.lastIndex(where: { $0.seconds > 0 }) else { return 0 }
-        return ((periods.count - 1) - lastActiveIdx) / pageSize
+    }
+
+    private func stepScroll(by delta: Int, current: CGFloat, maxScroll: Int) {
+        guard maxScroll > 0 else { return }
+        let base: CGFloat = {
+            if let prev = programmaticTarget,
+               abs(prev - current) > 0.05,
+               (delta < 0 && prev < current) || (delta > 0 && prev > current) {
+                return round(prev)
+            }
+            return round(current)
+        }()
+        let target = min(max(0, base + CGFloat(delta)), CGFloat(maxScroll))
+        guard abs(target - current) > 0.01 else { return }
+        scrubbedIndex = nil
+        isDragging = false
+        if reduceMotion {
+            scrollIndex = target
+        }
+        programmaticTarget = target
+        programmaticTrigger += 1
     }
 
     var body: some View {
         let _ = locale
-        let slice = visibleSlice
-        let rows = slice.rows
-        let activeIdx = scrubbedIndex.flatMap { rows.indices.contains($0) ? $0 : nil }
-        let defaultHighlightedIdx = rows.lastIndex(where: { $0.seconds > 0 }) ?? (rows.isEmpty ? nil : rows.count - 1)
+        let _ = themeColor
+        let periods = unit == .day ? [] : report.periods(unit.component)
+        let totalItems = totalCount(for: unit, periods: periods)
+        let effectiveVisibleCount = max(1, min(totalItems, unit.pageSize))
+        let maxScroll = max(0, totalItems - effectiveVisibleCount)
+        let defaultScroll = computeDefaultScrollIndex(for: unit, periods: periods)
+        let currentScroll = scrollIndex ?? defaultScroll
+        let clampedWindowStart = totalItems > 0
+            ? max(0, min(maxScroll, Int(round(currentScroll))))
+            : 0
+        let clampedWindowEnd = totalItems > 0
+            ? max(clampedWindowStart, min(totalItems - 1, clampedWindowStart + effectiveVisibleCount - 1))
+            : -1
+
+        let activeIdx: Int? = scrubbedIndex.flatMap { idx in
+            guard idx >= 0 && idx < totalItems else { return nil }
+            return idx
+        }
+        let defaultHighlightedIdx: Int? = {
+            guard totalItems > 0, clampedWindowEnd >= clampedWindowStart else { return nil }
+            for i in stride(from: clampedWindowEnd, through: clampedWindowStart, by: -1) {
+                if itemSeconds(at: i, periods: periods) > 0 { return i }
+            }
+            return clampedWindowEnd
+        }()
         let focusedIdx = activeIdx ?? defaultHighlightedIdx
-        let highlighted = focusedIdx.map { rows[$0] }
-        let sliceTotal = rows.reduce(0) { $0 + $1.seconds }
-        let activeCount = rows.filter { $0.seconds > 0 }.count
-        let sliceAvg = activeCount > 0 ? sliceTotal / Double(activeCount) : 0
+
+        let windowStats: (avg: Double, targetYMax: Double) = {
+            guard totalItems > 0, clampedWindowEnd >= clampedWindowStart else { return (0, 1.0) }
+            // Readout average uses the snapped visible window; Y-axis uses the live fractional viewport so heights smoothly adapt while dragging.
+            var sum = 0.0
+            var active = 0
+            for i in clampedWindowStart...clampedWindowEnd {
+                let sec = itemSeconds(at: i, periods: periods)
+                if sec > 0 {
+                    sum += sec
+                    active += 1
+                }
+            }
+            let avg = active > 0 ? sum / Double(active) : 0
+
+            let liveLo = max(0, min(totalItems - 1, Int(floor(currentScroll))))
+            let liveHi = max(liveLo, min(totalItems - 1, Int(ceil(currentScroll)) + effectiveVisibleCount - 1))
+            var maxBarHours = 0.0
+            var maxMAHours = 0.0
+            for i in liveLo...liveHi {
+                maxBarHours = max(maxBarHours, itemSeconds(at: i, periods: periods) / 3600.0)
+                if showRollingAvg && unit == .day && report.insights.rollingAverage.indices.contains(i) {
+                    maxMAHours = max(maxMAHours, report.insights.rollingAverage[i] / 3600.0)
+                }
+            }
+            let rawMax = max(maxBarHours, maxMAHours, 0.5)
+            let padded = rawMax * 1.15
+            let yMax: Double
+            if padded >= 10 {
+                // Crisp even integer ceiling (e.g. 46h -> 23h mid, 48h -> 24h mid) matching Apple Health Y-axis labels
+                yMax = ceil(padded / 2.0) * 2.0
+            } else {
+                yMax = max(1.0, ceil(padded * 2.0) / 2.0)
+            }
+            return (avg, yMax)
+        }()
+
+        let canGoEarlier = maxScroll > 0 && currentScroll > 0.08
+        let canGoLater = maxScroll > 0 && currentScroll < CGFloat(maxScroll) - 0.08
+        let firstStamp = Int(report.days.first?.date.timeIntervalSince1970 ?? 0)
+        let lastStamp = Int(report.days.last?.date.timeIntervalSince1970 ?? 0)
+        let reportToken = "\(firstStamp)-\(lastStamp)-\(report.days.count)-\(Int(report.seconds.rounded()))"
+        let resetToken = "\(unit.rawValue)-\(totalItems)-\(reportToken)"
 
         SculptedBentoCard(padding: 20, cornerRadius: 28, spacing: 14, fillsHeight: fillsHeight) {
             // Header + Compact Granularity Switch
@@ -1654,12 +1797,15 @@ struct OperableTrendChart: View {
                         .font(.headline.weight(.semibold))
                         .tracking(-0.2)
                         .accessibilityAddTraits(.isHeader)
-                    if sliceAvg > 0 {
-                        Text(L10n.fmt("chart.window_avg_fmt", compactDuration(sliceAvg)))
-                            .font(.caption)
-                            .monospacedDigit()
-                            .foregroundStyle(Palette.muted)
-                    }
+                    let hasWindowAvg = windowStats.avg > 0
+                    Text(hasWindowAvg ? L10n.fmt("chart.window_avg_fmt", compactDuration(windowStats.avg)) : " ")
+                        .font(.caption)
+                        .monospacedDigit()
+                        .foregroundStyle(Palette.muted)
+                        .contentTransition(.numericText())
+                        .animation(reduceMotion ? nil : Motion.snappy, value: windowStats.avg)
+                        .opacity(hasWindowAvg ? 1 : 0)
+                        .accessibilityHidden(!hasWindowAvg)
                 }
                 Spacer(minLength: 4)
                 if !typeSize.isAccessibilitySize {
@@ -1669,11 +1815,7 @@ struct OperableTrendChart: View {
                             Button {
                                 guard unit != g else { return }
                                 TactileEngine.shared.faderDetent()
-                                withAnimation(reduceMotion ? nil : Motion.fluid) {
-                                    chosenUnit = g
-                                    pageBack = 0
-                                    scrubbedIndex = nil
-                                }
+                                switchUnit(to: g)
                             } label: {
                                 Text(g.localizedLabel)
                                     .font(.caption.weight(on ? .bold : .medium))
@@ -1690,52 +1832,100 @@ struct OperableTrendChart: View {
                 }
             }
 
-            // Live 1:1 Synchronized Readout
-            if let item = highlighted {
+            // Live 1:1 Synchronized Readout (updates smoothly as you scroll month-by-month / week-by-week / day-by-day)
+            if let focusedIdx, totalItems > 0 {
+                let itemSec = itemSeconds(at: focusedIdx, periods: periods)
+                let itemDateVal = itemDate(at: focusedIdx, periods: periods)
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(item.seconds > 0 ? duration(item.seconds) : L10n.tr("common.no_playback"))
-                            .font(.system(size: 28, weight: .bold, design: .rounded))
+                        Text(itemSec > 0 ? duration(itemSec) : L10n.tr("common.no_playback"))
+                            .font(.title.weight(.bold))
+                            .fontDesign(.rounded)
                             .tracking(-0.6)
                             .monospacedDigit()
-                            .foregroundStyle(item.seconds > 0 ? Color.primary : Palette.muted)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
+                            .foregroundStyle(itemSec > 0 ? Color.primary : Palette.muted)
                             .contentTransition(.numericText())
-                            .animation(reduceMotion ? nil : Motion.snappy, value: item.seconds)
+                            .animation(reduceMotion ? nil : Motion.snappy, value: itemSec)
                             .accessibilityIdentifier("\(accessibilityPrefix)-readout")
 
                         HStack(spacing: 5) {
-                            Text(periodHeading(item.date))
+                            Text(periodHeading(itemDateVal))
                                 .font(.caption.weight(.medium))
                                 .foregroundStyle(Palette.accent)
                                 .monospacedDigit()
                                 .lineLimit(1)
-                            if let first = rows.first, let last = rows.last, activeIdx == nil {
-                                Text("· \(windowSpan(first.date, last.date))")
+                                .contentTransition(.numericText())
+                                .animation(reduceMotion ? nil : Motion.snappy, value: itemDateVal)
+                                .accessibilityIdentifier("\(accessibilityPrefix)-heading")
+                            if clampedWindowEnd >= clampedWindowStart, activeIdx == nil {
+                                let firstDate = itemDate(at: clampedWindowStart, periods: periods)
+                                let lastDate = itemDate(at: clampedWindowEnd, periods: periods)
+                                Text("· \(windowSpan(firstDate, lastDate))")
                                     .font(.caption)
                                     .foregroundStyle(Palette.subtleInk)
                                     .monospacedDigit()
                                     .lineLimit(1)
+                                    .accessibilityIdentifier("\(accessibilityPrefix)-span")
                             }
                         }
                         .minimumScaleFactor(0.84)
                     }
                     Spacer(minLength: 4)
                     HStack(spacing: 2) {
-                        pageButton("chevron.left", label: L10n.tr("chart.earlier"), enabled: slice.canGoBack) {
-                            pageBack += 1; scrubbedIndex = nil
+                        pageButton(
+                            "chevron.left",
+                            label: L10n.tr("chart.earlier"),
+                            enabled: canGoEarlier,
+                            accessibilityId: "\(accessibilityPrefix)-page-earlier"
+                        ) {
+                            stepScroll(by: -unit.buttonStep, current: currentScroll, maxScroll: maxScroll)
                         }
-                        pageButton("chevron.right", label: L10n.tr("chart.later"), enabled: pageBack > 0) {
-                            pageBack = max(0, pageBack - 1); scrubbedIndex = nil
+                        pageButton(
+                            "chevron.right",
+                            label: L10n.tr("chart.later"),
+                            enabled: canGoLater,
+                            accessibilityId: "\(accessibilityPrefix)-page-later"
+                        ) {
+                            stepScroll(by: unit.buttonStep, current: currentScroll, maxScroll: maxScroll)
                         }
                     }
                 }
             }
 
-            // Luminous Gradient Bar Chart + Pinch-to-Zoom + Floating Liquid Glass Loupe
-            if !rows.isEmpty && !typeSize.isAccessibilitySize {
-                chartPlot(rows: rows, startOffset: slice.startOffset, activeIdx: activeIdx, highlightedIdx: focusedIdx)
+            // Apple Health-Caliber Continuous Scrollable Bar Chart + Dynamic @Animatable Y-Axis + Liquid Glass Loupe + Pinch-to-Zoom
+            if totalItems > 0 && !typeSize.isAccessibilitySize {
+                VStack(spacing: 8) {
+                    continuousHealthPlot(
+                        periods: periods,
+                        totalItems: totalItems,
+                        effectiveVisibleCount: effectiveVisibleCount,
+                        maxScroll: maxScroll,
+                        defaultScroll: defaultScroll,
+                        currentScroll: currentScroll,
+                        yMaxHours: animatedYMax,
+                        activeIdx: activeIdx,
+                        focusedIdx: focusedIdx,
+                        resetToken: resetToken
+                    )
                     .frame(height: plotHeight)
-                    .gesture(
+                    .accessibilityIdentifier("\(accessibilityPrefix)-plot")
+                    .accessibilityAdjustableAction { direction in
+                        switch direction {
+                        case .decrement:
+                            guard canGoEarlier else { return }
+                            TactileEngine.shared.faderDetent()
+                            stepScroll(by: -unit.buttonStep, current: currentScroll, maxScroll: maxScroll)
+                        case .increment:
+                            guard canGoLater else { return }
+                            TactileEngine.shared.faderDetent()
+                            stepScroll(by: unit.buttonStep, current: currentScroll, maxScroll: maxScroll)
+                        @unknown default:
+                            break
+                        }
+                    }
+                    .simultaneousGesture(
                         MagnifyGesture()
                             .onEnded { value in
                                 let scale = value.magnification
@@ -1743,57 +1933,56 @@ struct OperableTrendChart: View {
                                     let target = unit.zoomedIn()
                                     if target != unit {
                                         TactileEngine.shared.lockConfirm()
-                                        withAnimation(reduceMotion ? nil : Motion.fluid) {
-                                            chosenUnit = target
-                                            pageBack = 0
-                                            scrubbedIndex = nil
-                                        }
+                                        switchUnit(to: target)
                                     }
                                 } else if scale < 0.80 {
                                     let target = unit.zoomedOut()
                                     if target != unit {
                                         TactileEngine.shared.lockConfirm()
-                                        withAnimation(reduceMotion ? nil : Motion.fluid) {
-                                            chosenUnit = target
-                                            pageBack = 0
-                                            scrubbedIndex = nil
-                                        }
+                                        switchUnit(to: target)
                                     }
                                 }
                             }
                     )
 
-                if unit == .day && !compact {
-                    HStack {
-                        Spacer()
-                        Button {
-                            TactileEngine.shared.faderDetent()
-                            withAnimation(reduceMotion ? nil : Motion.fluid) {
-                                showRollingAvg.toggle()
+                    if !compact {
+                        let showsMAToggle = unit == .day
+                        HStack {
+                            Spacer()
+                            Button {
+                                TactileEngine.shared.faderDetent()
+                                withAnimation(reduceMotion ? nil : Motion.fluid) {
+                                    showRollingAvg.toggle()
+                                }
+                            } label: {
+                                HStack(spacing: 5) {
+                                    Circle()
+                                        .fill(showRollingAvg ? Palette.amber : Palette.subtleInk)
+                                        .frame(width: 6, height: 6)
+                                    Text(L10n.tr("chart.ma7"))
+                                        .font(.caption2.weight(.semibold))
+                                        .foregroundStyle(showRollingAvg ? Palette.amber : Palette.muted)
+                                }
+                                .padding(.horizontal, 9).padding(.vertical, 4)
+                                .background(showRollingAvg ? Palette.amber.opacity(0.14) : Palette.innerWell, in: Capsule())
                             }
-                        } label: {
-                            HStack(spacing: 5) {
-                                Circle()
-                                    .fill(showRollingAvg ? Palette.amber : Palette.subtleInk)
-                                    .frame(width: 6, height: 6)
-                                Text(L10n.tr("chart.ma7"))
-                                    .font(.caption2.weight(.semibold))
-                                    .foregroundStyle(showRollingAvg ? Palette.amber : Palette.muted)
-                            }
-                            .padding(.horizontal, 9).padding(.vertical, 4)
-                            .background(showRollingAvg ? Palette.amber.opacity(0.14) : Palette.innerWell, in: Capsule())
+                            .buttonStyle(.plain)
+                            .opacity(showsMAToggle ? 1 : 0)
+                            .allowsHitTesting(showsMAToggle)
+                            .accessibilityHidden(!showsMAToggle)
+                            .animation(reduceMotion ? nil : Motion.snappy, value: showsMAToggle)
+                            .accessibilityIdentifier("\(accessibilityPrefix)-ma-toggle")
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier("\(accessibilityPrefix)-ma-toggle")
                     }
                 }
-            } else if !rows.isEmpty {
+            } else if totalItems > 0 && clampedWindowEnd >= clampedWindowStart {
+                let tailStart = max(clampedWindowStart, clampedWindowEnd - 4)
                 VStack(spacing: 8) {
-                    ForEach(rows.suffix(5).reversed()) { item in
+                    ForEach(Array(stride(from: clampedWindowEnd, through: tailStart, by: -1)), id: \.self) { idx in
                         HStack {
-                            Text(periodHeading(item.date)).font(.subheadline)
+                            Text(periodHeading(itemDate(at: idx, periods: periods))).font(.subheadline)
                             Spacer()
-                            Text(duration(item.seconds)).font(.subheadline.weight(.semibold)).monospacedDigit()
+                            Text(duration(itemSeconds(at: idx, periods: periods))).font(.subheadline.weight(.semibold)).monospacedDigit()
                         }
                         EditorialRule()
                     }
@@ -1801,189 +1990,185 @@ struct OperableTrendChart: View {
             }
         }
         .onAppear {
-            pageBack = computeDefaultPageBack()
+            animatedYMax = windowStats.targetYMax
         }
-        .onChange(of: report.seconds) { _, _ in
-            pageBack = computeDefaultPageBack()
-            scrubbedIndex = nil
+        .onChange(of: windowStats.targetYMax) { _, newYMax in
+            if reduceMotion {
+                animatedYMax = newYMax
+            } else {
+                withAnimation(.spring(duration: 0.30, bounce: 0.0)) {
+                    animatedYMax = newYMax
+                }
+            }
         }
-        .onChange(of: report.days.count) { _, _ in
-            pageBack = computeDefaultPageBack()
+        .onChange(of: reportToken) { _, _ in
+            scrollIndex = nil
+            programmaticTarget = nil
             scrubbedIndex = nil
-        }
-        .onChange(of: chosenUnit) { _, _ in
-            pageBack = computeDefaultPageBack()
-            scrubbedIndex = nil
+            isDragging = false
         }
     }
 
-    private func chartPlot(rows: [ListeningPeriod], startOffset: Int, activeIdx: Int?, highlightedIdx: Int?) -> some View {
-        let maxBarHours = (rows.map(\.seconds).max() ?? 0) / 3600.0
-        let maxMAHours: Double = {
-            guard showRollingAvg && unit == .day else { return 0 }
-            var best = 0.0
-            for i in rows.indices {
-                let globalIdx = startOffset + i
-                if report.insights.rollingAverage.indices.contains(globalIdx) {
-                    best = max(best, report.insights.rollingAverage[globalIdx] / 3600.0)
-                }
-            }
-            return best
-        }()
-        let maxHours = max(maxBarHours, maxMAHours, 0.5)
-        let yMaxHours = ceil(maxHours * 1.15 * 2) / 2
-        let halfBar: Double = rows.count > 10 ? 0.30 : 0.25
+    private func continuousHealthPlot(
+        periods: [ListeningPeriod],
+        totalItems: Int,
+        effectiveVisibleCount: Int,
+        maxScroll: Int,
+        defaultScroll: CGFloat,
+        currentScroll: CGFloat,
+        yMaxHours: Double,
+        activeIdx: Int?,
+        focusedIdx: Int?,
+        resetToken: String
+    ) -> some View {
+        let yAxisWidth: CGFloat = 40
+        let xAxisHeight: CGFloat = 22
+        let topPad: CGFloat = 10
 
-        return Chart {
-            ForEach(rows.indices, id: \.self) { i in
-                let hrs = rows[i].seconds / 3600.0
-                let isFocused = highlightedIdx == i
-                let dimmed = activeIdx != nil && activeIdx != i
-                let xL = Double(i) - halfBar
-                let xR = Double(i) + halfBar
-                if hrs > 0 {
-                    RectangleMark(
-                        xStart: .value("左", xL),
-                        xEnd: .value("右", xR),
-                        yStart: .value("底", 0.0),
-                        yEnd: .value("小时", hrs)
-                    )
-                    .cornerRadius(6)
-                    .foregroundStyle(Palette.barGradient(highlighted: isFocused))
-                    .opacity(dimmed ? 0.24 : 1.0)
-                }
-            }
+        return GeometryReader { geo in
+            let plotWidth = max(1, geo.size.width - yAxisWidth)
+            let barAreaHeight = max(1, geo.size.height - xAxisHeight)
+            let barStep = plotWidth / CGFloat(effectiveVisibleCount)
 
-            if showRollingAvg && unit == .day {
-                ForEach(rows.indices, id: \.self) { i in
-                    let globalIdx = startOffset + i
-                    if report.insights.rollingAverage.indices.contains(globalIdx) {
-                        let maHours = report.insights.rollingAverage[globalIdx] / 3600.0
-                        LineMark(
-                            x: .value("区间", Double(i)),
-                            y: .value("7日均线", maHours)
-                        )
-                        .interpolationMethod(.monotone)
-                        .foregroundStyle(Palette.amber)
-                        .lineStyle(StrokeStyle(lineWidth: 2.4, lineCap: .round))
+            ZStack(alignment: .topLeading) {
+                // Stationary Leading Y-Axis + Dashed Gridlines + Smoothly Scrolling Metal Canvas Bars & X-Axis
+                ContinuousTrendPlotCanvas(
+                    yMaxHours: yMaxHours,
+                    scrollOffset: currentScroll,
+                    visibleCount: effectiveVisibleCount,
+                    totalItems: totalItems,
+                    yAxisWidth: yAxisWidth,
+                    xAxisHeight: xAxisHeight,
+                    topPad: topPad,
+                    unit: unit,
+                    days: report.days,
+                    periods: periods,
+                    rollingAverage: report.insights.rollingAverage,
+                    showRollingAvg: showRollingAvg && unit == .day,
+                    activeIdx: activeIdx,
+                    focusedIdx: focusedIdx,
+                    calendar: calendar,
+                    isDark: scheme == .dark,
+                    themeColor: themeColor,
+                    tickLabel: { date, includeYear in
+                        axisTickLabel(date, includeYear: includeYear)
                     }
-                }
-            }
+                )
+                .allowsHitTesting(false)
 
-            if let activeIdx {
-                RuleMark(x: .value("选中", Double(activeIdx)))
-                    .foregroundStyle(Palette.accent.opacity(0.42))
-                    .lineStyle(StrokeStyle(lineWidth: 1.2, dash: [3, 3]))
-            }
-        }
-        .chartXScale(domain: -0.5...(Double(rows.count) - 0.5), range: .plotDimension(padding: 0))
-        .chartYScale(domain: 0...max(1, yMaxHours))
-        .chartXAxis {
-            AxisMarks(values: axisIndices(count: rows.count).map { Double($0) }) { value in
-                if let raw = value.as(Double.self), rows.indices.contains(Int(raw)) {
-                    let i = Int(raw)
-                    AxisValueLabel {
-                        Text(shortTickLabel(rows[i].date))
-                            .font(.caption2.weight(activeIdx == i ? .bold : .medium))
+                // Floating Liquid Glass Loupe when actively holding & scrubbing a bar
+                if isDragging, let idx = activeIdx, idx >= 0 && idx < totalItems {
+                    let centerX = yAxisWidth + (CGFloat(idx) + 0.5 - currentScroll) * barStep
+                    let clampedX = min(max(yAxisWidth + 62, centerX), geo.size.width - 62)
+                    let sec = itemSeconds(at: idx, periods: periods)
+                    let dt = itemDate(at: idx, periods: periods)
+                    HStack(spacing: 6) {
+                        Text(shortTickLabel(dt))
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(Palette.muted)
+                        Text(compactDuration(sec))
+                            .font(.caption.weight(.bold))
                             .monospacedDigit()
-                            .foregroundStyle(activeIdx == i ? Palette.accent : Palette.subtleInk)
+                            .foregroundStyle(.primary)
                     }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .glassEffect(.regular, in: .capsule)
+                    .position(x: clampedX, y: max(18, topPad + 10))
+                    .transition(.opacity.combined(with: .scale(scale: 0.94)))
+                    .allowsHitTesting(false)
                 }
-            }
-        }
-        .chartYAxis {
-            AxisMarks(position: .leading, values: .automatic(desiredCount: 3)) { value in
-                AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5, dash: [3, 4]))
-                    .foregroundStyle(Palette.hairline)
-                if let val = value.as(Double.self) {
-                    AxisValueLabel {
-                        Text("\(val.formatted(.number.precision(.fractionLength(0...1))))h")
-                            .font(.caption2)
-                            .monospacedDigit()
-                            .foregroundStyle(Palette.subtleInk)
-                    }
-                }
-            }
-        }
-        .chartOverlay { proxy in
-            GeometryReader { geo in
-                if let anchor = proxy.plotFrame {
-                    let plot = geo[anchor]
-                    ZStack(alignment: .topLeading) {
-                        if isDragging, let idx = activeIdx, rows.indices.contains(idx) {
-                            let row = rows[idx]
-                            let frac = (CGFloat(idx) + 0.5) / CGFloat(max(1, rows.count))
-                            let rawX = plot.minX + plot.width * frac
-                            let clampedX = min(max(plot.minX + 68, rawX), plot.maxX - 68)
-                            HStack(spacing: 6) {
-                                Text(shortTickLabel(row.date))
-                                    .font(.caption2.weight(.semibold))
-                                    .foregroundStyle(Palette.muted)
-                                Text(compactDuration(row.seconds))
-                                    .font(.caption.weight(.bold))
-                                    .monospacedDigit()
-                                    .foregroundStyle(.primary)
-                            }
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 6)
-                            .glassEffect(.regular, in: .capsule)
-                            .position(x: clampedX, y: max(18, plot.minY + 14))
-                            .transition(.opacity.combined(with: .scale(scale: 0.94)))
-                            .allowsHitTesting(false)
+
+                // Real UIScrollView Surface driving native iOS bar-by-bar scrolling, momentum, snap-to-bar, tap & hold-to-scrub
+                ContinuousTimelineScrollSurface(
+                    itemCount: totalItems,
+                    visibleCount: effectiveVisibleCount,
+                    resetToken: resetToken,
+                    initialScrollIndex: defaultScroll,
+                    programmaticTargetIndex: programmaticTarget,
+                    programmaticTrigger: programmaticTrigger,
+                    reduceMotion: reduceMotion,
+                    onScrollOffsetChanged: { newOffset in
+                        scrollIndex = newOffset
+                    },
+                    onBeginUserScroll: {
+                        if scrubbedIndex != nil || isDragging {
+                            scrubbedIndex = nil
+                            isDragging = false
                         }
-
-                        HorizontalPlotScrubber(
-                            onChange: { x in
-                                guard plot.width > 0, !rows.isEmpty else { return }
-                                let idx = max(0, min(Int(x / plot.width * CGFloat(rows.count)), rows.count - 1))
-                                if scrubbedIndex != idx || !isDragging {
-                                    if scrubbedIndex != idx { TactileEngine.shared.faderDetent() }
-                                    withAnimation(reduceMotion ? nil : Motion.snappy) {
-                                        isDragging = true
-                                        scrubbedIndex = idx
-                                    }
-                                }
-                            },
-                            onEnd: {
-                                withAnimation(reduceMotion ? nil : Motion.fluid) {
-                                    isDragging = false
-                                }
-                            }
-                        )
-                        .frame(width: plot.width, height: plot.height)
-                        .position(x: plot.midX, y: plot.midY)
+                    },
+                    onTapBar: { idx in
+                        guard idx >= 0 && idx < totalItems else { return }
+                        if scrubbedIndex != idx {
+                            TactileEngine.shared.faderDetent()
+                        }
+                        withAnimation(reduceMotion ? nil : Motion.snappy) {
+                            isDragging = false
+                            scrubbedIndex = idx
+                        }
+                    },
+                    onScrubChanged: { idx, began in
+                        guard idx >= 0 && idx < totalItems else { return }
+                        if began {
+                            TactileEngine.shared.faderDetent(accent: true)
+                        } else if scrubbedIndex != idx {
+                            TactileEngine.shared.faderDetent()
+                        }
+                        withAnimation(reduceMotion ? nil : Motion.snappy) {
+                            isDragging = true
+                            scrubbedIndex = idx
+                        }
+                    },
+                    onScrubEnded: {
+                        withAnimation(reduceMotion ? nil : Motion.fluid) {
+                            isDragging = false
+                        }
                     }
-                }
+                )
+                .frame(width: plotWidth, height: barAreaHeight + xAxisHeight)
+                .offset(x: yAxisWidth, y: 0)
             }
         }
     }
 
-    private func pageButton(_ icon: String, label: String, enabled: Bool, action: @escaping () -> Void) -> some View {
+    private func pageButton(
+        _ icon: String,
+        label: String,
+        enabled: Bool,
+        accessibilityId: String,
+        action: @escaping () -> Void
+    ) -> some View {
         Button {
             TactileEngine.shared.faderDetent()
-            withAnimation(reduceMotion ? nil : Motion.fluid) { action() }
+            action()
         } label: {
             Image(systemName: icon)
                 .font(.caption.weight(.bold))
                 .frame(width: 32, height: 32)
                 .background(Palette.innerWell, in: Circle())
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Circle())
         }
         .buttonStyle(.plain)
         .foregroundStyle(enabled ? Color.primary : Palette.subtleInk.opacity(0.35))
         .disabled(!enabled)
         .accessibilityLabel(label)
+        .accessibilityIdentifier(accessibilityId)
     }
 
-    private func axisIndices(count: Int) -> [Int] {
-        guard count > 0 else { return [] }
-        if count <= 6 { return Array(0..<count) }
-        let step = max(1, count / 4)
-        var result = Array(stride(from: 0, to: count, by: step))
-        if let last = result.last, last != count - 1 {
-            if count - 1 - last < step / 2 { result.removeLast() }
-            result.append(count - 1)
+    private func axisTickLabel(_ date: Date, includeYear: Bool) -> String {
+        switch unit {
+        case .day, .week:
+            return "\(calendar.component(.month, from: date))/\(calendar.component(.day, from: date))"
+        case .month:
+            if includeYear {
+                let yr = calendar.component(.year, from: date) % 100
+                return "\(String(format: "%02d", yr))/\(L10n.monthShort(date))"
+            }
+            return L10n.monthShort(date)
+        case .year:
+            return "\(calendar.component(.year, from: date))"
         }
-        return result
     }
 
     private func shortTickLabel(_ date: Date) -> String {
@@ -2021,6 +2206,7 @@ struct OperableTrendChart: View {
 
     private func compactDuration(_ seconds: Double) -> String {
         if seconds <= 0 { return "0m" }
+        if seconds < 60 { return "<1m" }
         if seconds >= 3600 {
             return (seconds / 3600).formatted(.number.precision(.fractionLength(0...1))) + "h"
         }
@@ -2042,6 +2228,7 @@ struct OperableHourlyChart: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.locale) private var locale
+    @Environment(\.appThemeColor) private var themeColor
     @State private var scrubbedHour: Int?
     @State private var isDragging = false
 
@@ -2061,6 +2248,7 @@ struct OperableHourlyChart: View {
 
     var body: some View {
         let _ = locale
+        let _ = themeColor
         let activeHour = scrubbedHour ?? peakHour
         let activeSec = hours.indices.contains(activeHour) ? hours[activeHour] : 0
         let activeShare = totalSeconds > 0 ? activeSec / totalSeconds : 0
@@ -2092,9 +2280,12 @@ struct OperableHourlyChart: View {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(activeSec > 0 ? duration(activeSec) : L10n.tr("chart.hourly_no_data"))
-                        .font(.system(size: 24, weight: .bold, design: .rounded))
+                        .font(.title2.weight(.bold))
+                        .fontDesign(.rounded)
                         .tracking(-0.5)
                         .monospacedDigit()
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
                         .contentTransition(.numericText())
                         .animation(reduceMotion ? nil : Motion.snappy, value: activeHour)
                         .foregroundStyle(activeSec > 0 ? Color.primary : Palette.muted)
@@ -2106,14 +2297,15 @@ struct OperableHourlyChart: View {
                         .monospacedDigit()
                 }
                 Spacer()
-                if activeSec > 0 {
-                    Text(L10n.fmt("chart.day_share_fmt", L10n.sharePercent(activeShare)))
-                        .font(.caption.weight(.semibold))
-                        .monospacedDigit()
-                        .foregroundStyle(Palette.accent)
-                        .padding(.horizontal, 10).padding(.vertical, 5)
-                        .background(Palette.accent.opacity(0.11), in: Capsule())
-                }
+                let hasShare = activeSec > 0
+                Text(L10n.fmt("chart.day_share_fmt", L10n.sharePercent(activeShare)))
+                    .font(.caption.weight(.semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(Palette.accent)
+                    .padding(.horizontal, 10).padding(.vertical, 5)
+                    .background(Palette.accent.opacity(0.11), in: Capsule())
+                    .opacity(hasShare ? 1 : 0)
+                    .accessibilityHidden(!hasShare)
             }
 
             if !typeSize.isAccessibilitySize {
@@ -2195,6 +2387,7 @@ struct OperableHourlyChart: View {
                                     .padding(.horizontal, 11).padding(.vertical, 6)
                                     .glassEffect(.regular, in: .capsule)
                                     .position(x: clampedX, y: max(16, plot.minY + 12))
+                                    .transition(.opacity.combined(with: .scale(scale: 0.94)))
                                     .allowsHitTesting(false)
                                 }
 
@@ -2207,10 +2400,8 @@ struct OperableHourlyChart: View {
                                                 let norm = Float(min(max(hours[h] / maxSec, 0.2), 1.0))
                                                 TactileEngine.shared.dialTick(intensityNormalized: norm)
                                             }
-                                            withAnimation(reduceMotion ? nil : Motion.snappy) {
-                                                isDragging = true
-                                                scrubbedHour = h
-                                            }
+                                            isDragging = true
+                                            scrubbedHour = h
                                         }
                                     },
                                     onEnd: {
@@ -2310,6 +2501,858 @@ struct HorizontalPlotScrubber: UIViewRepresentable {
     }
 }
 
+// MARK: - Apple Health-Style Continuous Bar-by-Bar Scroll Engine & @Animatable Metal Plot Canvas
+
+/// Transparent native `UIScrollView` surface providing genuine iOS horizontal scrolling physics:
+/// - Continuous bar-by-bar scrolling (1 month / 1 week / 1 day at a time, or rapid momentum flick)
+/// - `scrollViewWillEndDragging` snaps cleanly to integer bar boundaries
+/// - Genuine iOS edge rubber-banding and mid-flight touch-to-stop
+/// - Single tap selects any bar; 0.20s hold + drag scrubs bars with Liquid Glass loupe
+/// - Vertical swipes pass directly through to outer ScrollViews
+private struct ContinuousTimelineScrollSurface: UIViewRepresentable {
+    let itemCount: Int
+    let visibleCount: Int
+    let resetToken: String
+    let initialScrollIndex: CGFloat
+    let programmaticTargetIndex: CGFloat?
+    let programmaticTrigger: Int
+    let reduceMotion: Bool
+    let onScrollOffsetChanged: (CGFloat) -> Void
+    let onBeginUserScroll: () -> Void
+    let onTapBar: (Int) -> Void
+    let onScrubChanged: (Int, Bool) -> Void
+    let onScrubEnded: () -> Void
+
+    final class TimelineScrollView: UIScrollView {
+        var onBoundsWidthChanged: ((CGFloat) -> Void)?
+        private var lastWidth: CGFloat = 0
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            let w = bounds.width
+            if w > 0, abs(w - lastWidth) > 0.5 {
+                lastWidth = w
+                onBoundsWidthChanged?(w)
+            }
+        }
+    }
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(
+            itemCount: itemCount,
+            visibleCount: visibleCount,
+            onScrollOffsetChanged: onScrollOffsetChanged,
+            onBeginUserScroll: onBeginUserScroll,
+            onTapBar: onTapBar,
+            onScrubChanged: onScrubChanged,
+            onScrubEnded: onScrubEnded
+        )
+    }
+
+    func makeUIView(context: Context) -> TimelineScrollView {
+        let sv = TimelineScrollView()
+        sv.backgroundColor = .clear
+        sv.showsHorizontalScrollIndicator = false
+        sv.showsVerticalScrollIndicator = false
+        sv.alwaysBounceVertical = false
+        sv.bounces = true
+        sv.isDirectionalLockEnabled = true
+        sv.decelerationRate = .normal
+        sv.contentInsetAdjustmentBehavior = .never
+        sv.clipsToBounds = true
+        sv.delegate = context.coordinator
+        sv.isAccessibilityElement = false
+
+        let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleTap(_:)))
+        tap.numberOfTouchesRequired = 1
+
+        let press = UILongPressGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleLongPress(_:)))
+        press.minimumPressDuration = 0.20
+        press.allowableMovement = 10
+        press.numberOfTouchesRequired = 1
+        press.delegate = context.coordinator
+
+        let fallbackScrub = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleFallbackScrub(_:)))
+        fallbackScrub.maximumNumberOfTouches = 1
+        fallbackScrub.delegate = context.coordinator
+
+        sv.addGestureRecognizer(tap)
+        sv.addGestureRecognizer(press)
+        sv.addGestureRecognizer(fallbackScrub)
+
+        context.coordinator.scrollView = sv
+        context.coordinator.longPressRecognizer = press
+        context.coordinator.fallbackScrubRecognizer = fallbackScrub
+        context.coordinator.lastResetToken = resetToken
+        context.coordinator.lastProgrammaticTrigger = programmaticTrigger
+        context.coordinator.pendingInitialIndex = initialScrollIndex
+
+        sv.onBoundsWidthChanged = { [weak coordinator = context.coordinator] width in
+            coordinator?.handleBoundsWidthChanged(width)
+        }
+        return sv
+    }
+
+    func updateUIView(_ sv: TimelineScrollView, context: Context) {
+        let coord = context.coordinator
+        coord.itemCount = itemCount
+        coord.visibleCount = max(1, visibleCount)
+        coord.onScrollOffsetChanged = onScrollOffsetChanged
+        coord.onBeginUserScroll = onBeginUserScroll
+        coord.onTapBar = onTapBar
+        coord.onScrubChanged = onScrubChanged
+        coord.onScrubEnded = onScrubEnded
+
+        let canScroll = itemCount > max(1, visibleCount)
+        sv.alwaysBounceHorizontal = canScroll
+        if !coord.isScrubbing {
+            sv.isScrollEnabled = canScroll
+        }
+        coord.fallbackScrubRecognizer?.isEnabled = !canScroll
+
+        if coord.lastResetToken != resetToken {
+            coord.lastResetToken = resetToken
+            coord.pendingInitialIndex = initialScrollIndex
+            coord.applyLayout(width: sv.bounds.width, resetToInitial: true)
+        } else {
+            coord.applyLayout(width: sv.bounds.width, resetToInitial: false)
+        }
+
+        if coord.lastProgrammaticTrigger != programmaticTrigger {
+            coord.lastProgrammaticTrigger = programmaticTrigger
+            if let target = programmaticTargetIndex, canScroll, sv.bounds.width > 0 {
+                let step = sv.bounds.width / CGFloat(max(1, visibleCount))
+                let maxX = CGFloat(max(0, itemCount - max(1, visibleCount))) * step
+                let targetX = min(max(0, target * step), maxX)
+                sv.setContentOffset(CGPoint(x: targetX, y: 0), animated: !reduceMotion)
+                if reduceMotion {
+                    onScrollOffsetChanged(targetX / max(step, 1))
+                }
+            }
+        }
+    }
+
+    @MainActor final class Coordinator: NSObject, UIScrollViewDelegate, UIGestureRecognizerDelegate {
+        var itemCount: Int
+        var visibleCount: Int
+        var onScrollOffsetChanged: (CGFloat) -> Void
+        var onBeginUserScroll: () -> Void
+        var onTapBar: (Int) -> Void
+        var onScrubChanged: (Int, Bool) -> Void
+        var onScrubEnded: () -> Void
+
+        weak var scrollView: TimelineScrollView?
+        weak var longPressRecognizer: UILongPressGestureRecognizer?
+        weak var fallbackScrubRecognizer: UIPanGestureRecognizer?
+
+        var lastResetToken: String = ""
+        var lastProgrammaticTrigger: Int = 0
+        var pendingInitialIndex: CGFloat?
+        var isScrubbing = false
+        private var isSyncingLayout = false
+        private var currentBarStep: CGFloat = 0
+        private var lastReportedIndex: CGFloat = 0
+
+        init(
+            itemCount: Int,
+            visibleCount: Int,
+            onScrollOffsetChanged: @escaping (CGFloat) -> Void,
+            onBeginUserScroll: @escaping () -> Void,
+            onTapBar: @escaping (Int) -> Void,
+            onScrubChanged: @escaping (Int, Bool) -> Void,
+            onScrubEnded: @escaping () -> Void
+        ) {
+            self.itemCount = itemCount
+            self.visibleCount = max(1, visibleCount)
+            self.onScrollOffsetChanged = onScrollOffsetChanged
+            self.onBeginUserScroll = onBeginUserScroll
+            self.onTapBar = onTapBar
+            self.onScrubChanged = onScrubChanged
+            self.onScrubEnded = onScrubEnded
+        }
+
+        func handleBoundsWidthChanged(_ width: CGFloat) {
+            applyLayout(width: width, resetToInitial: pendingInitialIndex != nil)
+        }
+
+        func applyLayout(width: CGFloat, resetToInitial: Bool) {
+            guard let sv = scrollView, width > 0 else { return }
+            let effVisible = max(1, min(itemCount, visibleCount))
+            let newStep = width / CGFloat(effVisible)
+            let newContentW = max(width, CGFloat(itemCount) * newStep)
+            let newContentH = max(1, sv.bounds.height)
+
+            let sizeChanged = abs(sv.contentSize.width - newContentW) > 0.5 || abs(sv.contentSize.height - newContentH) > 0.5
+            let stepChanged = abs(currentBarStep - newStep) > 0.1
+
+            guard sizeChanged || stepChanged || resetToInitial else { return }
+
+            let preservedIndex: CGFloat = {
+                if let initial = pendingInitialIndex, resetToInitial {
+                    return initial
+                }
+                if currentBarStep > 0 {
+                    return sv.contentOffset.x / currentBarStep
+                }
+                return lastReportedIndex
+            }()
+
+            isSyncingLayout = true
+            currentBarStep = newStep
+            sv.contentSize = CGSize(width: newContentW, height: newContentH)
+            let maxIdx = CGFloat(max(0, itemCount - effVisible))
+            let clamped = min(max(0, preservedIndex), maxIdx)
+            sv.contentOffset = CGPoint(x: clamped * newStep, y: 0)
+            lastReportedIndex = clamped
+            if resetToInitial {
+                pendingInitialIndex = nil
+            }
+            isSyncingLayout = false
+        }
+
+        func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
+            onBeginUserScroll()
+        }
+
+        func scrollViewDidScroll(_ scrollView: UIScrollView) {
+            guard !isSyncingLayout, currentBarStep > 0 else { return }
+            let idx = scrollView.contentOffset.x / currentBarStep
+            if abs(idx - lastReportedIndex) > 0.001 {
+                lastReportedIndex = idx
+                onScrollOffsetChanged(idx)
+            }
+        }
+
+        func scrollViewWillEndDragging(
+            _ scrollView: UIScrollView,
+            withVelocity velocity: CGPoint,
+            targetContentOffset: UnsafeMutablePointer<CGPoint>
+        ) {
+            let effVisible = max(1, min(itemCount, visibleCount))
+            guard itemCount > effVisible, currentBarStep > 0 else { return }
+            let maxIdx = CGFloat(itemCount - effVisible)
+            let rawIdx = targetContentOffset.pointee.x / currentBarStep
+            let snappedIdx = min(max(0, round(rawIdx)), maxIdx)
+            targetContentOffset.pointee.x = snappedIdx * currentBarStep
+        }
+
+        private func barIndex(from gesture: UIGestureRecognizer) -> Int? {
+            guard let sv = scrollView, currentBarStep > 0, itemCount > 0 else { return nil }
+            let xInContent = gesture.location(in: sv).x
+            let raw = Int(floor(xInContent / currentBarStep))
+            return max(0, min(itemCount - 1, raw))
+        }
+
+        func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
+            if gesture === fallbackScrubRecognizer {
+                guard let pan = gesture as? UIPanGestureRecognizer else { return false }
+                let v = pan.velocity(in: pan.view)
+                return abs(v.x) > abs(v.y) * 1.25
+            }
+            return true
+        }
+
+        func gestureRecognizer(_ gesture: UIGestureRecognizer,
+                               shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+            false
+        }
+
+        @objc func handleTap(_ gesture: UITapGestureRecognizer) {
+            guard gesture.state == .ended, let idx = barIndex(from: gesture) else { return }
+            onTapBar(idx)
+        }
+
+        @objc func handleLongPress(_ gesture: UILongPressGestureRecognizer) {
+            switch gesture.state {
+            case .began:
+                isScrubbing = true
+                scrollView?.isScrollEnabled = false
+                if let idx = barIndex(from: gesture) {
+                    onScrubChanged(idx, true)
+                }
+            case .changed:
+                if let idx = barIndex(from: gesture) {
+                    onScrubChanged(idx, false)
+                }
+            case .ended, .cancelled, .failed:
+                isScrubbing = false
+                scrollView?.isScrollEnabled = itemCount > max(1, visibleCount)
+                onScrubEnded()
+            default:
+                break
+            }
+        }
+
+        @objc func handleFallbackScrub(_ gesture: UIPanGestureRecognizer) {
+            switch gesture.state {
+            case .began:
+                if let idx = barIndex(from: gesture) {
+                    onScrubChanged(idx, true)
+                }
+            case .changed:
+                if let idx = barIndex(from: gesture) {
+                    onScrubChanged(idx, false)
+                }
+            case .ended, .cancelled, .failed:
+                onScrubEnded()
+            default:
+                break
+            }
+        }
+    }
+}
+
+/// High-precision Metal-backed Canvas for Apple Health-style continuous trend chart:
+/// Only draws the ~16 visible bars inside the current viewport (zero O(N) mark overhead on multi-year histories)
+/// and smoothly animates Y-axis rescaling via SwiftUI `@Animatable`.
+@Animatable
+private struct ContinuousTrendPlotCanvas: View {
+    var yMaxHours: Double
+    @AnimatableIgnored let scrollOffset: CGFloat
+    @AnimatableIgnored let visibleCount: Int
+    @AnimatableIgnored let totalItems: Int
+    @AnimatableIgnored let yAxisWidth: CGFloat
+    @AnimatableIgnored let xAxisHeight: CGFloat
+    @AnimatableIgnored let topPad: CGFloat
+    @AnimatableIgnored let unit: TrendGranularity
+    @AnimatableIgnored let days: [ListeningDay]
+    @AnimatableIgnored let periods: [ListeningPeriod]
+    @AnimatableIgnored let rollingAverage: [Double]
+    @AnimatableIgnored let showRollingAvg: Bool
+    @AnimatableIgnored let activeIdx: Int?
+    @AnimatableIgnored let focusedIdx: Int?
+    @AnimatableIgnored let calendar: Calendar
+    @AnimatableIgnored let isDark: Bool
+    @AnimatableIgnored let themeColor: AppThemeColor
+    @AnimatableIgnored let tickLabel: (Date, Bool) -> String
+
+    private func secondsAt(_ i: Int) -> Double {
+        unit == .day ? days[i].seconds : periods[i].seconds
+    }
+
+    private func dateAt(_ i: Int) -> Date {
+        unit == .day ? days[i].date : periods[i].date
+    }
+
+    var body: some View {
+        let safeYMax = max(0.5, yMaxHours)
+        let effVisible = max(1, visibleCount)
+        let accent = themeColor.accent
+        let accentBright = themeColor.accentBright
+        let accentDeep = themeColor.accentDeep
+
+        Canvas { ctx, size in
+            let plotX = yAxisWidth
+            let plotW = max(1, size.width - yAxisWidth)
+            let baselineY = max(topPad + 1, size.height - xAxisHeight)
+            let usableH = max(1, baselineY - topPad)
+            let barStep = plotW / CGFloat(effVisible)
+            let barW = min(max(barStep * (effVisible > 10 ? 0.56 : 0.48), 5.0), 30.0)
+            let cornerR = min(6.0, barW / 2.0)
+
+            // 1. Stationary Leading Y-Axis Labels & Horizontal Dashed Gridlines (0h, mid, yMax)
+            let yTicks: [Double] = [0.0, safeYMax / 2.0, safeYMax]
+            for val in yTicks {
+                let frac = CGFloat(val / safeYMax)
+                let y = baselineY - frac * usableH
+
+                var grid = Path()
+                grid.move(to: CGPoint(x: plotX, y: y))
+                grid.addLine(to: CGPoint(x: size.width, y: y))
+                ctx.stroke(
+                    grid,
+                    with: .color(Palette.hairline),
+                    style: StrokeStyle(lineWidth: 0.5, dash: [3, 4])
+                )
+
+                let labelStr = "\(val.formatted(.number.precision(.fractionLength(0...1))))h"
+                let resolved = ctx.resolve(
+                    Text(labelStr)
+                        .font(.caption2)
+                        .monospacedDigit()
+                        .foregroundStyle(Palette.subtleInk)
+                )
+                ctx.draw(resolved, at: CGPoint(x: plotX - 6, y: y), anchor: .trailing)
+            }
+
+            guard totalItems > 0 else { return }
+
+            // Compute virtualized visible index range (+2 overscan on both sides for smooth entry/exit)
+            let firstVisible = max(0, Int(floor(scrollOffset)) - 2)
+            let lastVisible = min(totalItems - 1, Int(ceil(scrollOffset)) + effVisible + 1)
+            guard firstVisible <= lastVisible else { return }
+
+            // 2. Clipped Plot Region: Bars, 7-Day Rolling Average & Selection Dashed Rule
+            ctx.drawLayer { layerCtx in
+                let plotClip = CGRect(x: plotX, y: 0, width: plotW, height: baselineY + 1)
+                layerCtx.clip(to: Path(plotClip))
+
+                for i in firstVisible...lastVisible {
+                    let hrs = secondsAt(i) / 3600.0
+                    guard hrs > 0 else { continue }
+                    let cx = plotX + (CGFloat(i) + 0.5 - scrollOffset) * barStep
+                    let barH = max(3.5, min(usableH, CGFloat(hrs / safeYMax) * usableH))
+                    let rect = CGRect(x: cx - barW / 2.0, y: baselineY - barH, width: barW, height: barH)
+                    let path = Path(roundedRect: rect, cornerRadius: cornerR)
+
+                    let isFocused = focusedIdx == i
+                    let dimmed = activeIdx != nil && activeIdx != i
+                    let alpha: Double = dimmed ? 0.24 : 1.0
+                    let colors = isFocused
+                        ? [accentBright.opacity(alpha), accent.opacity(alpha)]
+                        : [accent.opacity(0.68 * alpha), accentDeep.opacity(0.42 * alpha)]
+
+                    layerCtx.fill(
+                        path,
+                        with: .linearGradient(
+                            Gradient(colors: colors),
+                            startPoint: CGPoint(x: cx, y: rect.minY),
+                            endPoint: CGPoint(x: cx, y: rect.maxY)
+                        )
+                    )
+                }
+
+                // Smooth continuous 7-day rolling average curve in Day mode
+                if showRollingAvg {
+                    var pts: [CGPoint] = []
+                    pts.reserveCapacity(lastVisible - firstVisible + 1)
+                    for i in firstVisible...lastVisible where rollingAverage.indices.contains(i) {
+                        let maHrs = rollingAverage[i] / 3600.0
+                        let cx = plotX + (CGFloat(i) + 0.5 - scrollOffset) * barStep
+                        let y = baselineY - min(usableH, CGFloat(maHrs / safeYMax) * usableH)
+                        pts.append(CGPoint(x: cx, y: y))
+                    }
+                    if pts.count >= 2 {
+                        let linePath = monotoneCurvePath(through: pts)
+                        layerCtx.stroke(
+                            linePath,
+                            with: .color(Palette.amber),
+                            style: StrokeStyle(lineWidth: 2.4, lineCap: .round, lineJoin: .round)
+                        )
+                    }
+                }
+
+                // Vertical dashed rule for actively tapped/scrubbed bar
+                if let activeIdx, activeIdx >= firstVisible && activeIdx <= lastVisible {
+                    let cx = plotX + (CGFloat(activeIdx) + 0.5 - scrollOffset) * barStep
+                    var rule = Path()
+                    rule.move(to: CGPoint(x: cx, y: topPad))
+                    rule.addLine(to: CGPoint(x: cx, y: baselineY))
+                    layerCtx.stroke(
+                        rule,
+                        with: .color(accent.opacity(0.42)),
+                        style: StrokeStyle(lineWidth: 1.2, dash: [3, 3])
+                    )
+                }
+            }
+
+            // 3. Clipped Scrolling X-Axis Labels (calendar-anchored with collision guard & smooth edge fade!)
+            ctx.drawLayer { axisCtx in
+                let axisClip = CGRect(x: plotX, y: baselineY, width: plotW, height: xAxisHeight)
+                axisCtx.clip(to: Path(axisClip))
+
+                let minLabelSpacing: CGFloat = (unit == .month) ? 46 : (unit == .year ? 42 : 50)
+                let tickStep = max(1, Int(ceil(minLabelSpacing / max(barStep, 1))))
+                let labelY = baselineY + xAxisHeight * 0.54
+                let activeX: CGFloat? = activeIdx.map { plotX + (CGFloat($0) + 0.5 - scrollOffset) * barStep }
+                var lastDrawnX: CGFloat = -.greatestFiniteMagnitude
+
+                for i in firstVisible...lastVisible {
+                    let dt = dateAt(i)
+                    let isSelected = activeIdx == i
+                    let monthNum = (unit == .month) ? calendar.component(.month, from: dt) : 0
+                    let isJan = (unit == .month) && monthNum == 1
+                    let isRegularTick: Bool = {
+                        if unit == .month && tickStep == 2 {
+                            // Anchor to odd calendar months (1, 3, 5, 7, 9, 11) so January ("26/1月") always lands cleanly on-grid!
+                            return monthNum % 2 == 1
+                        }
+                        if unit == .month && tickStep == 3 {
+                            return (monthNum - 1) % 3 == 0
+                        }
+                        return i % tickStep == 0
+                    }()
+                    guard isSelected || isRegularTick else { continue }
+
+                    let cx = plotX + (CGFloat(i) + 0.5 - scrollOffset) * barStep
+                    if !isSelected {
+                        if let ax = activeX, abs(cx - ax) < minLabelSpacing { continue }
+                        if cx - lastDrawnX < minLabelSpacing - 4 { continue }
+                    }
+
+                    // Smooth edge fade so entering/leaving labels never look abruptly sliced in half
+                    let distFromLeft = cx - plotX
+                    let distFromRight = (plotX + plotW) - cx
+                    let minEdgeDist = min(distFromLeft, distFromRight)
+                    let edgeFade = isSelected ? 1.0 : min(1.0, max(0.0, Double((minEdgeDist - 12.0) / 14.0)))
+                    guard edgeFade > 0.02 else { continue }
+
+                    let text = tickLabel(dt, isJan)
+                    let resolved = axisCtx.resolve(
+                        Text(text)
+                            .font(.caption2.weight(isSelected ? .bold : .medium))
+                            .monospacedDigit()
+                            .foregroundStyle((isSelected ? accent : Palette.subtleInk).opacity(edgeFade))
+                    )
+                    axisCtx.draw(resolved, at: CGPoint(x: cx, y: labelY), anchor: .center)
+                    lastDrawnX = cx
+                }
+            }
+        }
+    }
+
+    /// Fritsch-Carlson monotone cubic spline matching Swift Charts `.monotone` interpolation (zero overshoot).
+    private func monotoneCurvePath(through pts: [CGPoint]) -> Path {
+        var path = Path()
+        guard let first = pts.first else { return path }
+        path.move(to: first)
+        let n = pts.count
+        if n == 2 {
+            path.addLine(to: pts[1])
+            return path
+        }
+        var dx = [CGFloat](repeating: 0, count: n - 1)
+        var slope = [CGFloat](repeating: 0, count: n - 1)
+        for i in 0..<(n - 1) {
+            dx[i] = max(0.001, pts[i + 1].x - pts[i].x)
+            slope[i] = (pts[i + 1].y - pts[i].y) / dx[i]
+        }
+        var m = [CGFloat](repeating: 0, count: n)
+        m[0] = slope[0]
+        m[n - 1] = slope[n - 2]
+        for i in 1..<(n - 1) {
+            if slope[i - 1] * slope[i] <= 0 {
+                m[i] = 0
+            } else {
+                m[i] = (slope[i - 1] + slope[i]) / 2.0
+            }
+        }
+        for i in 0..<(n - 1) {
+            let s = slope[i]
+            if abs(s) < 1e-6 {
+                m[i] = 0
+                m[i + 1] = 0
+            } else {
+                let a = m[i] / s
+                let b = m[i + 1] / s
+                let h = hypot(a, b)
+                if h > 3.0 {
+                    let t = 3.0 / h
+                    m[i] = t * a * s
+                    m[i + 1] = t * b * s
+                }
+            }
+        }
+        for i in 0..<(n - 1) {
+            let p0 = pts[i]
+            let p1 = pts[i + 1]
+            let step = dx[i] / 3.0
+            let c1 = CGPoint(x: p0.x + step, y: p0.y + m[i] * step)
+            let c2 = CGPoint(x: p1.x - step, y: p1.y - m[i + 1] * step)
+            path.addCurve(to: p1, control1: c1, control2: c2)
+        }
+        return path
+    }
+}
+
+// MARK: - Interactive Horizontal Time Pager (For Calendar Month Grid & Year Jump Grid)
+
+struct HorizontalSwipePanGesture: UIGestureRecognizerRepresentable {
+    var isEnabled: Bool = true
+    var onChanged: (CGFloat, CGFloat) -> Void
+    var onEnded: (CGFloat, CGFloat) -> Void
+
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator {
+        Coordinator()
+    }
+
+    func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
+        let pan = UIPanGestureRecognizer()
+        pan.maximumNumberOfTouches = 1
+        pan.isEnabled = isEnabled
+        pan.delegate = context.coordinator
+        return pan
+    }
+
+    func updateUIGestureRecognizer(_ recognizer: UIPanGestureRecognizer, context: Context) {
+        recognizer.isEnabled = isEnabled
+    }
+
+    func handleUIGestureRecognizerAction(_ recognizer: UIPanGestureRecognizer, context: Context) {
+        let tx = recognizer.translation(in: recognizer.view).x
+        let vx = recognizer.velocity(in: recognizer.view).x
+        switch recognizer.state {
+        case .began, .changed:
+            onChanged(tx, vx)
+        case .ended:
+            onEnded(tx, vx)
+        case .cancelled, .failed:
+            onEnded(0, 0)
+        default:
+            break
+        }
+    }
+
+    @MainActor final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            guard let pan = gestureRecognizer as? UIPanGestureRecognizer else { return true }
+            let v = pan.velocity(in: pan.view)
+            return abs(v.x) > abs(v.y) * 1.25
+        }
+    }
+}
+
+struct InteractiveTimePager<ResetID: Equatable, PageContent: View>: View {
+    let pageCount: Int
+    let currentIndex: Int
+    let resetID: ResetID
+    var pageGap: CGFloat = 18
+    var clipInset: CGFloat = 0
+    let onSelectIndex: (Int) -> Void
+    @ViewBuilder let pageContent: (Int, Bool) -> PageContent
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var containerWidth: CGFloat = 0
+    @State private var pageHeights: [Int: CGFloat] = [:]
+    @State private var visualIndex: CGFloat
+    @State private var isPanning = false
+    @State private var panBaseIndex: CGFloat = 0
+    @State private var draggingNeighbor: Int?
+    @State private var retainedIndices: [Int] = []
+    @State private var animationToken: Int = 0
+    @State private var swipeCommittedTarget: Int?
+
+    init(
+        pageCount: Int,
+        currentIndex: Int,
+        resetID: ResetID,
+        pageGap: CGFloat = 18,
+        clipInset: CGFloat = 0,
+        onSelectIndex: @escaping (Int) -> Void,
+        @ViewBuilder pageContent: @escaping (Int, Bool) -> PageContent
+    ) {
+        self.pageCount = pageCount
+        self.currentIndex = currentIndex
+        self.resetID = resetID
+        self.pageGap = pageGap
+        self.clipInset = clipInset
+        self.onSelectIndex = onSelectIndex
+        self.pageContent = pageContent
+        self._visualIndex = State(initialValue: CGFloat(currentIndex))
+    }
+
+    private var strideWidth: CGFloat {
+        max(containerWidth, 240) + pageGap
+    }
+
+    private func pageOpacity(for index: Int) -> Double {
+        if reduceMotion { return 1.0 }
+        let dist = abs(CGFloat(index) - visualIndex)
+        return max(0.68, 1.0 - Double(dist) * 0.28)
+    }
+
+    /// Always keeps `[current - 1, current, current + 1]` plus any mid-flight retained pages inside ONE single `ForEach`.
+    /// Because pages never swap containers or lose their `ForEach` identity on release, both the drag phase and
+    /// the post-release spring settle (as well as `<` / `>` button taps) animate smoothly from exact pixel position.
+    private var renderedIndices: [Int] {
+        guard pageCount > 0 else { return [] }
+        var set = Set(retainedIndices)
+        set.insert(currentIndex)
+        if currentIndex > 0 { set.insert(currentIndex - 1) }
+        if currentIndex + 1 < pageCount { set.insert(currentIndex + 1) }
+        if let draggingNeighbor { set.insert(draggingNeighbor) }
+        return set.filter { $0 >= 0 && $0 < pageCount }.sorted()
+    }
+
+    var body: some View {
+        let stride = strideWidth
+        let resolvedHeight = pageHeights[currentIndex]
+
+        ZStack(alignment: .top) {
+            ForEach(renderedIndices, id: \.self) { idx in
+                let isCurrent = idx == currentIndex
+                pageContent(idx, isCurrent)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { h in
+                        if h > 0, abs((pageHeights[idx] ?? 0) - h) > 0.5 {
+                            pageHeights[idx] = h
+                        }
+                    }
+                    .offset(x: (CGFloat(idx) - visualIndex) * stride)
+                    .opacity(pageOpacity(for: idx))
+                    .allowsHitTesting(isCurrent)
+                    .accessibilityHidden(!isCurrent)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .top)
+        .frame(height: resolvedHeight, alignment: .top)
+        .animation(reduceMotion ? nil : .spring(duration: 0.34, bounce: 0.0), value: resolvedHeight)
+        .padding(clipInset)
+        .clipped()
+        .padding(-clipInset)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { newWidth in
+            if newWidth > 0 { containerWidth = newWidth }
+        }
+        .onAppear {
+            visualIndex = CGFloat(currentIndex)
+        }
+        .onChange(of: resetID) { _, _ in
+            animationToken += 1
+            isPanning = false
+            draggingNeighbor = nil
+            retainedIndices = []
+            swipeCommittedTarget = nil
+            pageHeights = [:]
+            visualIndex = CGFloat(currentIndex)
+        }
+        .onChange(of: currentIndex) { oldIndex, newIndex in
+            if swipeCommittedTarget == newIndex {
+                swipeCommittedTarget = nil
+                return
+            }
+            swipeCommittedTarget = nil
+            if reduceMotion || abs(newIndex - oldIndex) > 1 {
+                animationToken += 1
+                retainedIndices = []
+                draggingNeighbor = nil
+                visualIndex = CGFloat(newIndex)
+                return
+            }
+            var keep = Set(retainedIndices)
+            keep.insert(oldIndex)
+            keep.insert(newIndex)
+            if keep.count > 3 {
+                keep = Set([oldIndex, newIndex])
+            }
+            retainedIndices = Array(keep).sorted()
+            animationToken += 1
+            let token = animationToken
+            withAnimation(.spring(duration: 0.38, bounce: 0.0)) {
+                visualIndex = CGFloat(newIndex)
+            } completion: {
+                if animationToken == token && !isPanning {
+                    retainedIndices = []
+                }
+            }
+        }
+        .gesture(
+            HorizontalSwipePanGesture(
+                isEnabled: pageCount > 1,
+                onChanged: { tx, vx in
+                    handlePanChanged(translationX: tx, velocityX: vx)
+                },
+                onEnded: { tx, vx in
+                    handlePanEnded(translationX: tx, velocityX: vx)
+                }
+            )
+        )
+    }
+
+    private func handlePanChanged(translationX tx: CGFloat, velocityX _: CGFloat) {
+        guard pageCount > 0 else { return }
+        let width = max(containerWidth, 240)
+        let stride = width + pageGap
+
+        if !isPanning {
+            isPanning = true
+            animationToken += 1
+            panBaseIndex = reduceMotion ? CGFloat(currentIndex) : visualIndex
+        }
+
+        if reduceMotion {
+            // Keep view stable when Reduce Motion is enabled; page switches cleanly on release
+            return
+        }
+
+        let minIdx: CGFloat = 0
+        let maxIdx = CGFloat(max(0, pageCount - 1))
+        let clampedBase = min(max(panBaseIndex, minIdx), maxIdx)
+        let rawTarget = clampedBase - tx / stride
+
+        let effectiveVisual: CGFloat
+        if rawTarget < minIdx {
+            let overshootPx = (minIdx - rawTarget) * stride
+            effectiveVisual = minIdx - ApplePhysics.rubberband(overshootPx, dimension: width, constant: 0.36) / stride
+        } else if rawTarget > maxIdx {
+            let overshootPx = (rawTarget - maxIdx) * stride
+            effectiveVisual = maxIdx + ApplePhysics.rubberband(overshootPx, dimension: width, constant: 0.36) / stride
+        } else {
+            let delta = rawTarget - CGFloat(currentIndex)
+            if abs(delta) <= 1.0 {
+                effectiveVisual = rawTarget
+            } else {
+                let sign: CGFloat = delta > 0 ? 1 : -1
+                let extraPx = (abs(delta) - 1.0) * stride
+                effectiveVisual = CGFloat(currentIndex) + sign * (1.0 + ApplePhysics.rubberband(extraPx, dimension: width, constant: 0.30) / stride)
+            }
+        }
+
+        visualIndex = effectiveVisual
+
+        if effectiveVisual < CGFloat(currentIndex) - 0.005, currentIndex > 0 {
+            draggingNeighbor = currentIndex - 1
+        } else if effectiveVisual > CGFloat(currentIndex) + 0.005, currentIndex + 1 < pageCount {
+            draggingNeighbor = currentIndex + 1
+        } else {
+            draggingNeighbor = nil
+        }
+    }
+
+    private func handlePanEnded(translationX tx: CGFloat, velocityX vx: CGFloat) {
+        guard pageCount > 0 else { return }
+        let width = max(containerWidth, 240)
+        let stride = width + pageGap
+        let projected = tx + ApplePhysics.project(velocity: vx, decelerationRate: 0.994)
+        let threshold = max(48, width * 0.24)
+
+        let delta: Int
+        if (tx > threshold || (projected > threshold && tx > 12)) && currentIndex > 0 {
+            delta = -1
+        } else if (tx < -threshold || (projected < -threshold && tx < -12)) && currentIndex + 1 < pageCount {
+            delta = 1
+        } else {
+            delta = 0
+        }
+
+        let targetIndex = currentIndex + delta
+        let neighborToKeep = draggingNeighbor
+        isPanning = false
+        draggingNeighbor = nil
+
+        if delta != 0 {
+            TactileEngine.shared.faderDetent()
+            swipeCommittedTarget = targetIndex
+            retainedIndices = [currentIndex, targetIndex].sorted()
+            onSelectIndex(targetIndex)
+        } else if let neighborToKeep {
+            retainedIndices = [currentIndex, neighborToKeep].sorted()
+        }
+
+        animationToken += 1
+        let token = animationToken
+
+        if reduceMotion {
+            visualIndex = CGFloat(targetIndex)
+            retainedIndices = []
+            return
+        }
+
+        let remaining = CGFloat(targetIndex) - visualIndex
+        let velocityPages = -vx / stride
+        let initialVelocity: CGFloat = abs(remaining) > 0.02
+            ? min(max(velocityPages / remaining, 0.0), 5.0)
+            : 0
+
+        let spring = Animation.interpolatingSpring(duration: 0.38, bounce: 0.0, initialVelocity: initialVelocity)
+        withAnimation(spring) {
+            visualIndex = CGFloat(targetIndex)
+        } completion: {
+            if animationToken == token && !isPanning {
+                retainedIndices = []
+            }
+        }
+    }
+}
+
 // MARK: - Custom Date Range Sheet, Loading Skeleton & Methodology
 
 struct CustomDateSheet: View {
@@ -2395,7 +3438,6 @@ struct CustomDateSheet: View {
             .onChange(of: draftStart) { _, d in if draftEnd < d { draftEnd = d } }
         }
         .presentationDetents([.medium])
-        .presentationDragIndicator(.visible)
         .presentationCornerRadius(32)
     }
 
@@ -2420,14 +3462,14 @@ struct DashboardLoadingPlaceholder: View {
 
     var body: some View {
         VStack(spacing: 16) {
-            RoundedRectangle(cornerRadius: 30)
+            RoundedRectangle(cornerRadius: 30, style: .continuous)
                 .fill(Palette.surface)
                 .frame(height: 290)
             HStack(spacing: 12) {
-                RoundedRectangle(cornerRadius: 24).fill(Palette.surface).frame(height: 120)
-                RoundedRectangle(cornerRadius: 24).fill(Palette.surface).frame(height: 120)
+                RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Palette.surface).frame(height: 120)
+                RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Palette.surface).frame(height: 120)
             }
-            RoundedRectangle(cornerRadius: 28)
+            RoundedRectangle(cornerRadius: 28, style: .continuous)
                 .fill(Palette.surface)
                 .frame(height: 220)
         }
@@ -2456,16 +3498,17 @@ struct MethodologySheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button(L10n.tr("common.done")) { dismiss() } } }
         }
-        .presentationDragIndicator(.visible)
         .presentationCornerRadius(32)
     }
 }
 
 struct MethodologyContent: View {
     @Environment(\.locale) private var locale
+    @Environment(\.appThemeColor) private var themeColor
 
     var body: some View {
         let _ = locale
+        let _ = themeColor
         VStack(alignment: .leading, spacing: 16) {
             methodCard(
                 icon: "clock",

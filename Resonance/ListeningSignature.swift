@@ -41,18 +41,13 @@ struct OverviewStage: View {
     let devices: [DeviceListeningTotal]
     let periodLabel: String
     let duration: (Double) -> String
-    let onOpenHourly: () -> Void
     let onRefresh: () async -> Void
 
     @Environment(\.colorScheme) private var scheme
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.locale) private var locale
-    @AppStorage("allHeadphonesHeroStyle") private var heroStyleRaw: String = LiquidHeroStyle.cleanGlassIsland.rawValue
-
-    private var heroStyle: LiquidHeroStyle {
-        LiquidHeroStyle(rawValue: heroStyleRaw) ?? .cleanGlassIsland
-    }
+    @Environment(\.appThemeColor) private var themeColor
 
     private var totalDevicesSeconds: Double {
         devices.reduce(0) { $0 + $1.seconds }
@@ -60,18 +55,16 @@ struct OverviewStage: View {
 
     var body: some View {
         let _ = locale
+        let _ = themeColor
         ScrollView(showsIndicators: false) {
             AdaptiveDashboardColumns(columnSpacing: 18, rowSpacing: 18, leadingWeight: 0.50) { ctx in
                 AllHeadphonesLiquidHeroCard(
-                    style: heroStyle,
                     report: report,
                     signature: signature,
-                    persona: persona,
                     devices: devices,
                     totalDevicesSeconds: totalDevicesSeconds,
-                    isActiveSlide: true,
-                    duration: duration,
-                    onOpenHourly: onOpenHourly
+                    fillsHeight: ctx.isWideUnfolded,
+                    duration: duration
                 )
                 .dashboardColumn(ctx.isWideUnfolded ? .rowLeading : .leading)
 
@@ -81,8 +74,7 @@ struct OverviewStage: View {
                 OperableHourlyChart(
                     hours: signature.hours,
                     duration: duration,
-                    title: L10n.tr("chart.hourly_wave_title"),
-                    onOpenDetail: onOpenHourly
+                    title: L10n.tr("chart.hourly_wave_title")
                 )
                 .dashboardColumn(ctx.isWideUnfolded ? .fullWidth : .trailing)
 
@@ -191,7 +183,6 @@ struct OverviewStage: View {
                         style: StrokeStyle(lineWidth: 2.1, lineCap: .round, lineJoin: .round)
                     )
                 }
-                .drawingGroup()
                 .frame(minHeight: 52, maxHeight: fillsHeight ? 110 : 52)
                 .accessibilityHidden(true)
             }
@@ -293,6 +284,7 @@ struct AcousticPersonaCard: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.locale) private var locale
+    @Environment(\.appThemeColor) private var themeColor
 
     private var archetypeAccent: Color {
         switch persona.archetype {
@@ -306,6 +298,7 @@ struct AcousticPersonaCard: View {
 
     var body: some View {
         let _ = locale
+        let _ = themeColor
         let shape = RoundedRectangle(cornerRadius: 28, style: .continuous)
         let cols = typeSize.isAccessibilitySize
             ? [GridItem(.flexible())]
@@ -357,7 +350,7 @@ struct AcousticPersonaCard: View {
 
                 // Poetic NetEase-style motto + concrete data-woven portrait sentence
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("「\(persona.motto)」")
+                    Text(ReportLocalizationCache.usesCJKPunctuation ? "「\(persona.motto)」" : "“\(persona.motto)”")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.primary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -371,17 +364,31 @@ struct AcousticPersonaCard: View {
                 }
 
                 // 3 signature #hashtags
-                HStack(spacing: 7) {
-                    ForEach(persona.tags, id: \.self) { tag in
-                        Text(tag)
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(.primary.opacity(0.84))
-                            .padding(.horizontal, 9.5)
-                            .padding(.vertical, 4.5)
-                            .background(Palette.innerWell, in: Capsule())
-                            .lineLimit(1)
+                if typeSize.isAccessibilitySize {
+                    VStack(alignment: .leading, spacing: 6) {
+                        ForEach(persona.tags, id: \.self) { tag in
+                            Text(tag)
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(.primary.opacity(0.84))
+                                .padding(.horizontal, 9.5)
+                                .padding(.vertical, 4.5)
+                                .background(Palette.innerWell, in: Capsule())
+                        }
                     }
-                    Spacer(minLength: 0)
+                } else {
+                    HStack(spacing: 7) {
+                        ForEach(persona.tags, id: \.self) { tag in
+                            Text(tag)
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(.primary.opacity(0.84))
+                                .padding(.horizontal, 9.5)
+                                .padding(.vertical, 4.5)
+                                .background(Palette.innerWell, in: Capsule())
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.78)
+                        }
+                        Spacer(minLength: 0)
+                    }
                 }
 
                 EditorialRule()
@@ -434,38 +441,30 @@ struct AcousticPersonaCard: View {
                     .foregroundStyle(rightDominant ? .primary : Palette.muted)
             }
 
-            GeometryReader { proxy in
-                let w = proxy.size.width
+            Canvas { ctx, size in
+                let w = size.width
+                let midY = size.height / 2
                 let knobX = w * clamped
-                ZStack(alignment: .leading) {
-                    Capsule()
-                        .fill(Palette.innerWell)
-                        .frame(height: 5)
+                let trackRect = CGRect(x: 0, y: midY - 2.5, width: w, height: 5)
+                ctx.fill(Path(roundedRect: trackRect, cornerRadius: 2.5), with: .color(Palette.innerWell))
 
-                    // Subtle fill from center or leading to indicator
-                    let startX = min(w * 0.5, knobX)
-                    let segW = max(6, abs(knobX - w * 0.5))
-                    Capsule()
-                        .fill(
-                            LinearGradient(
-                                colors: [archetypeAccent.opacity(0.65), archetypeAccent],
-                                startPoint: .leading,
-                                endPoint: .trailing
-                            )
-                        )
-                        .frame(width: segW, height: 5)
-                        .offset(x: startX)
+                let startX = min(w * 0.5, knobX)
+                let segW = max(6, abs(knobX - w * 0.5))
+                let segRect = CGRect(x: startX, y: midY - 2.5, width: segW, height: 5)
+                ctx.fill(
+                    Path(roundedRect: segRect, cornerRadius: 2.5),
+                    with: .linearGradient(
+                        Gradient(colors: [archetypeAccent.opacity(0.65), archetypeAccent]),
+                        startPoint: CGPoint(x: startX, y: midY),
+                        endPoint: CGPoint(x: startX + segW, y: midY)
+                    )
+                )
 
-                    Circle()
-                        .fill(Palette.surface)
-                        .frame(width: 11, height: 11)
-                        .overlay {
-                            Circle()
-                                .strokeBorder(archetypeAccent, lineWidth: 2.2)
-                        }
-                        .shadow(color: archetypeAccent.opacity(0.28), radius: 3, y: 1)
-                        .offset(x: min(max(0, knobX - 5.5), max(0, w - 11)))
-                }
+                let cx = min(max(5.5, knobX), max(5.5, w - 5.5))
+                let knobRect = CGRect(x: cx - 5.5, y: midY - 5.5, width: 11, height: 11)
+                let knobPath = Path(ellipseIn: knobRect)
+                ctx.fill(knobPath, with: .color(Palette.surface))
+                ctx.stroke(knobPath, with: .color(archetypeAccent), lineWidth: 2.2)
             }
             .frame(height: 11)
             .accessibilityHidden(true)
