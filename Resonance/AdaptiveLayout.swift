@@ -280,6 +280,7 @@ private struct FoldGeometryObserver: ViewModifier {
     @Binding var metrics: AdaptiveContainerMetrics
 
     func body(content: Content) -> some View {
+        #if compiler(>=6.4)
         if #available(iOS 27.1, *) {
             content.onGeometryChange(for: AdaptiveContainerMetrics.self) { proxy in
                 let w = proxy.size.width
@@ -302,12 +303,19 @@ private struct FoldGeometryObserver: ViewModifier {
                 }
             }
         } else {
-            content.onGeometryChange(for: CGFloat.self) { proxy in
-                proxy.size.width
-            } action: { newWidth in
-                if abs(newWidth - metrics.width) > 2 {
-                    metrics = AdaptiveContainerMetrics(width: newWidth)
-                }
+            widthOnlyObserver(for: content)
+        }
+        #else
+        widthOnlyObserver(for: content)
+        #endif
+    }
+
+    private func widthOnlyObserver(for content: Content) -> some View {
+        content.onGeometryChange(for: CGFloat.self) { proxy in
+            proxy.size.width
+        } action: { newWidth in
+            if abs(newWidth - metrics.width) > 2 {
+                metrics = AdaptiveContainerMetrics(width: newWidth)
             }
         }
     }
