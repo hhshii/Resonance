@@ -1763,6 +1763,17 @@ struct MonthJumpSheet: View {
                 let sec = entry?.seconds ?? 0
                 let ratio = sec / maxSeconds
 
+                let titleColor: Color = isSelected
+                    ? .white
+                    : (entry != nil ? Color.primary : Palette.subtleInk.opacity(0.4))
+                let subtitleColor: Color = isSelected
+                    ? Color.white.opacity(0.88)
+                    : (sec > 0 ? Palette.muted : Palette.subtleInk.opacity(0.35))
+                let fillOpacity: Double = scheme == .dark ? (0.12 + 0.28 * ratio) : (0.07 + 0.22 * ratio)
+                let fillColor: Color = isSelected
+                    ? Palette.accent
+                    : (sec > 0 ? Palette.accent.opacity(fillOpacity) : Palette.innerWell.opacity(0.55))
+
                 Button {
                     guard let target = entry?.date else { return }
                     TactileEngine.shared.lockConfirm()
@@ -1772,28 +1783,17 @@ struct MonthJumpSheet: View {
                     VStack(spacing: 4) {
                         Text(L10n.monthNumber(m, year: year, calendar: calendar))
                             .font(.subheadline.weight(isSelected ? .bold : .semibold))
-                            .foregroundStyle(
-                                isSelected ? .white : (entry != nil ? Color.primary : Palette.subtleInk.opacity(0.4))
-                            )
+                            .foregroundStyle(titleColor)
                         Text(sec > 0 ? duration(sec) : "—")
                             .font(.caption2.weight(.medium))
                             .monospacedDigit()
-                            .foregroundStyle(
-                                isSelected ? Color.white.opacity(0.88) : (sec > 0 ? Palette.muted : Palette.subtleInk.opacity(0.35))
-                            )
+                            .foregroundStyle(subtitleColor)
                             .lineLimit(1)
                             .minimumScaleFactor(0.75)
                     }
                     .frame(maxWidth: .infinity, minHeight: 58)
                     .padding(.horizontal, 6)
-                    .background(
-                        isSelected
-                            ? Palette.accent
-                            : (sec > 0
-                                ? Palette.accent.opacity(scheme == .dark ? (0.12 + 0.28 * ratio) : (0.07 + 0.22 * ratio))
-                                : Palette.innerWell.opacity(0.55)),
-                        in: RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    )
+                    .background(fillColor, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 }
                 .buttonStyle(.plain)
                 .disabled(entry == nil)
