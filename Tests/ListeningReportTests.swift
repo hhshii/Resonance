@@ -454,6 +454,32 @@ import Foundation
         precondition(abs(dstDayDetail.totalSeconds - 25 * 3600) < 0.001)
         precondition(abs(dstDayDetail.hourlySeconds[1] - 7200) < 0.001)
 
-        print("PASS: overlap, fragmentation-invariant max-dB, sessions & counted average, energy, bands, fractional seconds, DST 23/23.5/24.5/25h transitions, per-device union & sessions, per-day breakdown, 24h profiles, hourly dB, streaks, persona, HeadphoneCatalog multi-gen/Lightning/A2931/recorder/internalID disambiguation, full history, inclusive dates and cached weekly/monthly/yearly aggregates")
+        // WidgetSnapshot builder & midnight rollover invariants
+        let widgetReport = ListeningReport.make(energyTestRows, range: .all, device: "all", today: midnight, calendar: calendar)
+        let widgetHP = [Headphones(id: "a", name: "AirPods Pro 2", visualKind: .airPodsProCase)]
+        let widgetSnap = ResonanceWidgetSnapshot.make(
+            report: widgetReport,
+            samples: energyTestRows,
+            headphones: widgetHP,
+            today: midnight,
+            calendar: calendar,
+            themeColorRaw: "emerald"
+        )
+        precondition(widgetSnap.themeColorRaw == "emerald")
+        precondition(abs(widgetSnap.effectiveTodaySeconds(at: midnight, calendar: calendar) - 9000) < 0.001)
+        precondition(widgetSnap.effectiveTodaySessions(at: midnight, calendar: calendar) == 2)
+        precondition(widgetSnap.effectiveTodayTopDeviceName(at: midnight, calendar: calendar) == "AirPods Pro 2")
+        precondition(widgetSnap.topDevices.count == 1 && abs(widgetSnap.topDevices[0].share - 1.0) < 0.001)
+        precondition(widgetSnap.last7Days.count == 7 && abs(widgetSnap.last7TotalSeconds - 12600) < 0.001)
+        // Next calendar day rollover resets Today pulse cleanly to 0 without erasing history
+        let nextDay = calendar.date(byAdding: .day, value: 1, to: midnight)!
+        precondition(!widgetSnap.isSameDay(as: nextDay, calendar: calendar))
+        precondition(widgetSnap.effectiveTodaySeconds(at: nextDay, calendar: calendar) == 0)
+        precondition(widgetSnap.effectiveTodayDecibels(at: nextDay, calendar: calendar) == nil)
+        precondition(widgetSnap.effectiveTodaySessions(at: nextDay, calendar: calendar) == 0)
+        precondition(widgetSnap.effectiveTodayTopDeviceName(at: nextDay, calendar: calendar) == nil)
+        precondition(widgetSnap.allTimeSeconds == 12600)
+
+        print("PASS: overlap, fragmentation-invariant max-dB, sessions & counted average, energy, bands, fractional seconds, DST 23/23.5/24.5/25h transitions, per-device union & sessions, per-day breakdown, widget snapshot & day rollover, 24h profiles, hourly dB, streaks, persona, HeadphoneCatalog multi-gen/Lightning/A2931/recorder/internalID disambiguation, full history, inclusive dates and cached weekly/monthly/yearly aggregates")
     }
 }

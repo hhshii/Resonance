@@ -199,7 +199,6 @@ struct ChartsStudioStage: View {
         let monthTotal: Double
         let monthActiveDays: Int
         let monthPeak: ListeningDay?
-        let maxMonthSec: Double
     }
 
     private var activeMonthContext: ActiveMonthContext {
@@ -214,7 +213,6 @@ struct ChartsStudioStage: View {
         let monthTotal = days.reduce(0) { $0 + $1.seconds }
         let monthActiveDays = days.filter { $0.seconds > 0 }.count
         let monthPeak = days.max(by: { $0.seconds < $1.seconds }).flatMap { $0.seconds > 0 ? $0 : nil }
-        let maxMonthSec = max(months.map(\.seconds).max() ?? 1, 1)
         return ActiveMonthContext(
             months: months,
             monthIndex: monthIndex,
@@ -223,8 +221,7 @@ struct ChartsStudioStage: View {
             selected: selected,
             monthTotal: monthTotal,
             monthActiveDays: monthActiveDays,
-            monthPeak: monthPeak,
-            maxMonthSec: maxMonthSec
+            monthPeak: monthPeak
         )
     }
 
@@ -236,7 +233,6 @@ struct ChartsStudioStage: View {
         let selected = ctx.selected
         let monthTotal = ctx.monthTotal
         let monthActiveDays = ctx.monthActiveDays
-        let maxMonthSec = ctx.maxMonthSec
 
         return SculptedBentoCard(padding: 20, cornerRadius: 28, spacing: 14, fillsHeight: fillsHeight) {
             // Top bar: Year-Month grid sheet trigger (left) + paired compact stepper arrows (right)
@@ -282,60 +278,6 @@ struct ChartsStudioStage: View {
                         accessibilityId: "calendar-next-month"
                     ) {
                         chooseMonth(months[monthIndex + 1].date)
-                    }
-                }
-            }
-
-            // 1-Tap Horizontally Scrollable Month Ribbon (instant switching without opening popups!)
-            if months.count > 1 {
-                ScrollViewReader { proxy in
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        LazyHStack(spacing: 6) {
-                            ForEach(months) { item in
-                                let isCurrent = calendar.isDate(item.date, equalTo: month, toGranularity: .month)
-                                let yearNum = calendar.component(.year, from: item.date)
-                                let isJan = calendar.component(.month, from: item.date) == 1
-                                let ratio = item.seconds / maxMonthSec
-                                Button {
-                                    TactileEngine.shared.faderDetent(accent: true)
-                                    chooseMonth(item.date)
-                                } label: {
-                                    VStack(spacing: 4) {
-                                        Text(isJan
-                                             ? "\(String(yearNum % 100))/\(L10n.monthShort(item.date))"
-                                             : L10n.monthShort(item.date))
-                                            .font(.caption.weight(isCurrent ? .bold : .medium))
-                                            .monospacedDigit()
-                                            .foregroundStyle(isCurrent ? .white : (item.seconds > 0 ? Color.primary : Palette.subtleInk))
-                                            .lineLimit(1)
-                                        Capsule()
-                                            .fill(
-                                                isCurrent
-                                                    ? Color.white.opacity(0.85)
-                                                    : (item.seconds > 0 ? Palette.accent.opacity(0.28 + 0.70 * ratio) : Color.clear)
-                                            )
-                                            .frame(width: max(6, 22 * ratio), height: 2.5)
-                                    }
-                                    .padding(.horizontal, 12)
-                                    .padding(.vertical, 7)
-                                    .background(
-                                        isCurrent ? Palette.accent : Palette.innerWell,
-                                        in: Capsule()
-                                    )
-                                }
-                                .buttonStyle(.plain)
-                                .id(item.id)
-                            }
-                        }
-                        .padding(.vertical, 2)
-                    }
-                    .defaultScrollAnchor(.trailing)
-                    .onChange(of: month) { _, newMonth in
-                        if let match = months.first(where: { calendar.isDate($0.date, equalTo: newMonth, toGranularity: .month) }) {
-                            withAnimation(reduceMotion ? nil : Motion.fluid) {
-                                proxy.scrollTo(match.id, anchor: .center)
-                            }
-                        }
                     }
                 }
             }
@@ -1151,7 +1093,6 @@ struct TimelineDaySheet: View {
     @State private var breakdown: ListeningDayBreakdown?
     @State private var selectedDeviceID: String?
     @State private var isSessionsExpanded = false
-    @State private var sheetDetent: PresentationDetent = .large
 
     private struct BreakdownTaskKey: Equatable {
         let day: Date
@@ -1304,8 +1245,8 @@ struct TimelineDaySheet: View {
                 }
             }
         }
-        .presentationDetents([.medium, .large], selection: $sheetDetent)
-        .presentationDragIndicator(.visible)
+        .presentationDetents([.large])
+        .presentationDragIndicator(.hidden)
         .presentationCornerRadius(34)
         .task(id: breakdownKey) {
             let targetDate = day.date
@@ -1810,7 +1751,7 @@ struct MonthJumpSheet: View {
         .padding(.top, 12)
         .background(Palette.canvas)
         .presentationDetents([.medium])
-        .presentationDragIndicator(.visible)
+        .presentationDragIndicator(.hidden)
         .presentationCornerRadius(32)
     }
 

@@ -138,6 +138,7 @@ struct SettingsSheet: View {
     @AppStorage("appThemeColor") private var themeColorRaw: String = AppThemeColor.sapphire.rawValue
     @AppStorage("defaultListeningRange") private var defaultRangeRaw: Int = ListeningRange.all.rawValue
     @State private var activeAppIcon: AppIconOption = .from(alternateIconName: UIApplication.shared.alternateIconName)
+    @State private var briefingCenter = ListeningBriefingCenter.shared
 
     private var activeThemeColor: AppThemeColor {
         AppThemeColor.resolved(rawValue: themeColorRaw)
@@ -261,6 +262,29 @@ struct SettingsSheet: View {
                             onApplyDefaultRange(parsed)
                         }
                     }
+
+                    NavigationLink {
+                        NotificationSettingsView(store: store, onDone: { dismiss() })
+                    } label: {
+                        LabeledContent {
+                            Text(briefingCenter.settingsRowSummary)
+                                .lineLimit(1)
+                                .padding(.trailing, -6)
+                        } label: {
+                            Label {
+                                Text(L10n.tr("settings.notifications.title"))
+                            } icon: {
+                                SettingsRowIconBadge(
+                                    symbol: "bell.badge.fill",
+                                    colors: [
+                                        Color(red: 1.00, green: 0.36, blue: 0.32),
+                                        Color(red: 0.90, green: 0.16, blue: 0.24)
+                                    ]
+                                )
+                            }
+                        }
+                    }
+                    .accessibilityIdentifier("settings-notifications-link")
 
                     NavigationLink {
                         ManageHeadphonesView(store: store, onDone: { dismiss() })
@@ -442,6 +466,7 @@ struct SettingsSheet: View {
         .task {
             activeAppIcon = .from(alternateIconName: UIApplication.shared.alternateIconName)
             await store.checkAuthorizationRequestStatus()
+            await briefingCenter.refreshAuthorizationStatus()
         }
     }
 }

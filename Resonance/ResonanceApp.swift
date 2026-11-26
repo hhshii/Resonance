@@ -1,5 +1,6 @@
 import Observation
 import SwiftUI
+import WidgetKit
 
 enum ResonanceSpace: Hashable {
     case overview, charts, headphones
@@ -14,6 +15,7 @@ enum ResonanceSpace: Hashable {
 }
 
 @main struct ResonanceApp: App {
+    @UIApplicationDelegateAdaptor(ResonanceAppDelegate.self) private var appDelegate
     @AppStorage("appColorScheme") private var appearanceRaw: Int = AppAppearancePreference.system.rawValue
     @AppStorage("appThemeColor") private var appThemeColorRaw: String = AppThemeColor.sapphire.rawValue
 
@@ -49,6 +51,10 @@ enum ResonanceSpace: Hashable {
                 }
                 .onChange(of: appThemeColorRaw) { _, newRaw in
                     Palette.setTheme(AppThemeColor.resolved(rawValue: newRaw))
+                    Task.detached(priority: .utility) {
+                        ResonanceWidgetBridge.updateThemeColor(newRaw)
+                        WidgetCenter.shared.reloadAllTimelines()
+                    }
                 }
         }
     }
@@ -109,6 +115,9 @@ struct ListeningView: View {
     @State private var isRetryingHealth = false
     @State private var retryEmptyHintVisible = false
     @State private var retryHintTask: Task<Void, Never>?
+    @State private var lastWidgetPublishKey: String = ""
+    @State private var launchRouter = AppLaunchRouter.shared
+    @State private var briefingCenter = ListeningBriefingCenter.shared
 
     private var normalizedCustomRange: ClosedRange<Date>? {
         guard store.range == .custom else { return nil }
@@ -232,20 +241,39 @@ struct ListeningView: View {
         .task(id: inspectedDeviceKey) { await buildInspectedDeviceReport() }
         .task {
             TactileEngine.shared.prepare()
+            launchRouter.registerHomeScreenShortcuts()
             await store.restoreSource()
+            applyPendingLaunchRoutes()
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
                 let start = calendar.startOfDay(for: .now)
                 if start != todayStart { todayStart = start }
                 TactileEngine.shared.prepare()
+                launchRouter.registerHomeScreenShortcuts()
+                applyPendingLaunchRoutes()
                 Task { await store.refreshWhenActive() }
+                if !store.samples.isEmpty {
+                    briefingCenter.scheduleSync(samples: store.samples, headphones: store.headphones, calendar: calendar)
+                }
             }
+        }
+        .onChange(of: launchRouter.pendingQuickAction) { _, _ in
+            applyPendingLaunchRoutes()
+        }
+        .onChange(of: launchRouter.pendingBriefingRoute) { _, _ in
+            applyPendingLaunchRoutes()
+        }
+        .onChange(of: displayedAllSnapshot?.key) { _, _ in
+            applyPendingLaunchRoutes()
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
             let start = calendar.startOfDay(for: .now)
             if start != todayStart { todayStart = start }
             Task { await store.refreshWhenActive() }
+        }
+        .onOpenURL { url in
+            handleWidgetDeepLink(url)
         }
         .sheet(item: $inspectedDevice, onDismiss: {
             inspectedDeviceReport = nil
@@ -976,6 +1004,14 @@ struct ListeningView: View {
             snapshotOrder.removeAll()
             if isAll { lastAllSnapshot = nil }
             lastOverviewSnapshot = nil
+            let confirmedEmptyLive = !store.isLoading && !store.isRestoringLaunchCache && !store.isAwaitingInitialLiveRead && store.lastRead != nil
+            if store.allHeadphonesExcluded || confirmedEmptyLive {
+                lastWidgetPublishKey = ""
+                Task.detached(priority: .utility) {
+                    ResonanceWidgetBridge.clear()
+                    WidgetCenter.shared.reloadAllTimelines()
+                }
+            }
             return
         }
         let headphones = store.headphones
@@ -1031,6 +1067,143 @@ struct ListeningView: View {
                 day: expected.day,
                 calendar: expected.calendar
             )
+        }
+        if expected.device == "all" {
+            publishWidgetSnapshotIfNeeded(
+                revision: expected.revision,
+                day: expected.day,
+                calendar: expected.calendar,
+                samples: samples,
+                headphones: headphones,
+                allHistoryReport: expected.range == .all ? result.report : nil
+            )
+            briefingCenter.scheduleSync(
+                samples: samples,
+                headphones: headphones,
+                calendar: expected.calendar
+            )
+        }
+    }
+
+    private func applyPendingLaunchRoutes() {
+        if let action = launchRouter.pendingQuickAction {
+            guard store.hasDisplayableData else { return }
+            if action == .poster && (displayedAllSnapshot?.report.seconds ?? 0) <= 0 {
+                return
+            }
+            guard let consumed = launchRouter.consumeQuickAction() else { return }
+            modal = nil
+            inspectedDevice = nil
+            inspectedDay = nil
+            withAnimation(reduceMotion ? nil : Motion.fluid) {
+                switch consumed {
+                case .poster:
+                    space = .overview
+                    modal = .poster
+                case .clock:
+                    space = .charts
+                    chartSection = .clock
+                case .trend:
+                    space = .charts
+                    chartSection = .trend
+                case .headphones:
+                    space = .headphones
+                }
+            }
+        }
+
+        if let route = launchRouter.pendingBriefingRoute {
+            guard store.hasDisplayableData else { return }
+            guard let consumed = launchRouter.consumeBriefingRoute() else { return }
+            modal = nil
+            inspectedDevice = nil
+            inspectedDay = nil
+            withAnimation(reduceMotion ? nil : Motion.fluid) {
+                switch consumed {
+                case .daily:
+                    space = .charts
+                    chartSection = .clock
+                case .weekly:
+                    space = .overview
+                    store.range = .week
+                case .monthly:
+                    space = .overview
+                    store.range = .month
+                case .preview:
+                    space = .overview
+                }
+            }
+        }
+    }
+
+    private func publishWidgetSnapshotIfNeeded(
+        revision: Int,
+        day: Date,
+        calendar: Calendar,
+        samples: [ListeningSample],
+        headphones: [Headphones],
+        allHistoryReport: ListeningReport?
+    ) {
+        let publishKey = "\(revision)-\(Int(day.timeIntervalSince1970))-\(calendar.timeZone.identifier)"
+        guard publishKey != lastWidgetPublishKey else { return }
+        lastWidgetPublishKey = publishKey
+        let themeRaw = appThemeColorRaw
+
+        Task.detached(priority: .utility) {
+            let baseReport: ListeningReport
+            if let existing = allHistoryReport {
+                baseReport = existing
+            } else {
+                baseReport = ListeningReport.analyze(
+                    samples,
+                    range: .all,
+                    device: "all",
+                    today: day,
+                    calendar: calendar
+                ).report
+            }
+            guard baseReport.seconds > 0 else {
+                ResonanceWidgetBridge.clear()
+                WidgetCenter.shared.reloadAllTimelines()
+                return
+            }
+            let widgetSnapshot = ResonanceWidgetSnapshot.make(
+                report: baseReport,
+                samples: samples,
+                headphones: headphones,
+                today: day,
+                calendar: calendar,
+                themeColorRaw: themeRaw
+            )
+            ResonanceWidgetBridge.save(widgetSnapshot)
+            WidgetCenter.shared.reloadAllTimelines()
+        }
+    }
+
+    private func handleWidgetDeepLink(_ url: URL) {
+        guard url.scheme?.lowercased() == "resonance" else { return }
+        let target = (url.host ?? url.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))).lowercased()
+        modal = nil
+        inspectedDevice = nil
+        inspectedDay = nil
+        withAnimation(reduceMotion ? nil : Motion.fluid) {
+            switch target {
+            case "overview":
+                space = .overview
+            case "trend":
+                space = .charts
+                chartSection = .trend
+            case "clock":
+                space = .charts
+                chartSection = .clock
+            case "calendar":
+                space = .charts
+                chartSection = .calendar
+            case "headphones":
+                space = .headphones
+            default:
+                space = .overview
+            }
         }
     }
 
