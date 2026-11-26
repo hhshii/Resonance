@@ -31,20 +31,23 @@ import Foundation
         let overlap = report([sample(-30, 30, 70), sample(0, 60, 90, "b"), sample(240, 300, 80)])
         precondition(overlap.seconds == 150 && overlap.sessions == 1 && overlap.longest == 150)
         precondition(overlap.days.suffix(2).map(\.seconds) == [30, 120])
-        precondition(abs((overlap.decibels ?? 0) - 83.8738982634) < 0.001)
-        precondition(abs(overlap.loudShare - 0.6) < 0.00001)
-        precondition(overlap.byVolume == [0, 0, 60, 60, 30])
+        // Disjoint max-dB sweep: [-30,0)@70 (30s), [0,60)@90 (60s), [240,300)@80 (60s)
+        let expectedOverlapDB = 10 * log10((30 * pow(10, 7.0) + 60 * pow(10, 9.0) + 60 * pow(10, 8.0)) / 150.0)
+        precondition(abs((overlap.decibels ?? 0) - expectedOverlapDB) < 0.0001)
+        precondition(abs(overlap.loudShare - 0.8) < 0.00001)
+        precondition(overlap.byVolume == [0, 0, 30, 60, 60])
         precondition(overlap.hoursByWeekday[3 * 24 + 23] == 30) // Thursday
         precondition(overlap.hoursByWeekday[4 * 24] == 120) // Friday
         precondition(overlap.hoursByWeekday.reduce(0, +) == overlap.seconds)
         precondition(overlap.byVolume.reduce(0, +) == overlap.seconds)
         let midnightBuckets = overlap.days.suffix(2)
         precondition(abs((midnightBuckets.first?.decibels ?? 0) - 70) < 0.001)
-        precondition(abs((midnightBuckets.last?.loudShare ?? 0) - 0.75) < 0.00001)
+        precondition(abs((midnightBuckets.last?.loudShare ?? 0) - 1.0) < 0.00001)
         let bandRows = [sample(-40, -20, 59.9), sample(-22, -10, 60), sample(-10, 10, 70),
                         sample(0, 20, 80, "b"), sample(20, 25, 89.99), sample(25, 30, 90)]
         let bandDays = report(bandRows)
-        precondition(bandDays.days.suffix(2).map(\.byVolume) == [[20, 10, 10, 0, 0], [0, 0, 10, 15, 5]])
+        // Disjoint max-dB sweep: [-40,-22)@59.9 (18s), [-22,-10)@60 (12s), [-10,0)@70 (10s), [0,25)@80..89.99 (25s), [25,30)@90 (5s)
+        precondition(bandDays.days.suffix(2).map(\.byVolume) == [[18, 12, 10, 0, 0], [0, 0, 0, 25, 5]])
         precondition(bandDays.days.dropLast(2).allSatisfy { $0.byVolume == [0, 0, 0, 0, 0] })
         precondition(bandDays.days.allSatisfy { $0.seconds == $0.byVolume.reduce(0, +) })
         for band in VolumeBand.allCases {
@@ -53,8 +56,8 @@ import Foundation
         precondition(report(bandRows, "b").days.last?.byVolume == [0, 0, 0, 20, 0])
         let oneDate = ListeningReport.make(bandRows, range: .custom, device: "all", today: midnight,
                                            calendar: calendar, custom: midnight...midnight)
-        precondition(oneDate.days.count == 1 && oneDate.days[0].byVolume == [0, 0, 10, 15, 5])
-        precondition(oneDate.days[0].loudShare == 20.0 / 30)
+        precondition(oneDate.days.count == 1 && oneDate.days[0].byVolume == [0, 0, 0, 25, 5])
+        precondition(oneDate.days[0].loudShare == 1.0)
         let splitHour = report([sample(3590, 3610, 60), sample(9000, 9060, 79.9)])
         precondition(splitHour.hoursByWeekday[4 * 24] == 10)
         precondition(splitHour.hoursByWeekday[4 * 24 + 1] == 10)
@@ -72,6 +75,18 @@ import Foundation
         precondition(separate.seconds == 79 && separate.sessions == 2)
         let shortExcluded = report([sample(0, 61, 80), sample(243, 288, 80)])
         precondition(shortExcluded.sessions == 1 && shortExcluded.seconds == 106)
+        // F03 regression: averageSessionSeconds must divide counted session seconds by counted sessions (61 / 1 == 61, never > longest!)
+        precondition(shortExcluded.longest == 61)
+        precondition(abs(shortExcluded.averageSessionSeconds - 61.0) < 0.0001)
+        precondition(shortExcluded.averageSessionSeconds <= shortExcluded.longest)
+
+        // F04 regression: contained loud overlap must yield identical dB & loudShare regardless of how the quiet record is fragmented
+        let containedWhole = report([sample(0, 120, 60), sample(30, 90, 90)])
+        let containedSplit = report([sample(0, 30, 60), sample(30, 120, 60), sample(30, 90, 90)])
+        precondition(containedWhole.seconds == 120 && containedSplit.seconds == 120)
+        precondition(abs((containedWhole.decibels ?? 0) - (containedSplit.decibels ?? 0)) < 0.000001)
+        precondition(abs(containedWhole.loudShare - 0.5) < 0.00001 && abs(containedSplit.loudShare - 0.5) < 0.00001)
+        precondition(containedWhole.byVolume == [0, 60, 0, 0, 60] && containedWhole.byVolume == containedSplit.byVolume)
         let oneDevice = report([sample(0, 50, 65), sample(0, 120, 75, "b")], "a")
         precondition(oneDevice.seconds == 50 && oneDevice.sessions == 1)
         let rangeStart = -6 * 86400.0
@@ -209,7 +224,7 @@ import Foundation
         precondition(energyReport.insights.currentStreak == 2)
         precondition(energyReport.longest == 5400)
         precondition(energyReport.longestSessionDate == midnight.addingTimeInterval(3600 * 21))
-        precondition(abs(energyReport.averageSessionSeconds - (energyReport.seconds / Double(energyReport.sessions))) < 0.0001)
+        precondition(abs(energyReport.averageSessionSeconds - (12600.0 / 3.0)) < 0.0001)
         let persona = AcousticPersona(report: energyReport)
         precondition(!persona.title.isEmpty && !persona.levelTag.isEmpty)
 
@@ -242,10 +257,19 @@ import Foundation
         let pidPro2Upper = HeadphoneCatalog.resolve(name: "AirPods Pro", manufacturer: "Apple Inc.", model: "0X004C,0X2014", hardwareVersion: nil)!
         let pidPro2Dec = HeadphoneCatalog.resolve(name: "AirPods Pro", manufacturer: "Apple Inc.", model: nil, hardwareVersion: "Device1,8212")!
         let pidPro2Code = HeadphoneCatalog.resolve(name: "AirPods Pro", manufacturer: "Apple Inc.", model: "A2698", hardwareVersion: nil)!
+        let pidPro2A2931 = HeadphoneCatalog.resolve(name: "AirPods Pro", manufacturer: "Apple Inc.", model: "A2931", hardwareVersion: nil)!
         precondition(pidPro2.name == "AirPods Pro 2" && pidPro2.modelCode == "A2698" && pidPro2.bluetoothPID == "0x2014")
-        precondition(pidPro2.modelLabel == "第 2 代 · USB-C" && pidPro2.visualKind == .airPodsPro)
-        precondition(pidPro2.id == pidPro2Upper.id && pidPro2.id == pidPro2Dec.id && pidPro2.id == pidPro2Code.id,
-                     "0x2014, Device1,8212, and A2698 must unify to the same canonical AirPods Pro 2 device")
+        precondition(pidPro2.modelLabel == "第 2 代 · Lightning" && pidPro2.visualKind == .airPodsPro)
+        precondition(pidPro2.id == pidPro2Upper.id && pidPro2.id == pidPro2Dec.id && pidPro2.id == pidPro2Code.id && pidPro2.id == pidPro2A2931.id,
+                     "0x2014, Device1,8212, A2698, and A2931 must unify to the same canonical AirPods Pro 2 Lightning device")
+
+        // F07 & F17 regressions: recorder detection prioritizes headphone specs, rejects Mac14,2, and preserves embedded (iProd8,1)
+        let nicknamedPro2 = HeadphoneCatalog.resolve(name: "My iPhone AirPods", manufacturer: "Apple Inc.", model: "A3048", hardwareVersion: nil)!
+        precondition(nicknamedPro2.id == pro2USBC.id, "Recognized headphone model must not be rejected due to 'iPhone' in nickname")
+        let macRecorder = HeadphoneCatalog.resolve(name: "Mac", manufacturer: "Apple Inc.", model: "Mac14,2", hardwareVersion: nil)
+        precondition(macRecorder == nil, "Mac14,2 recorder must be filtered out")
+        let embeddedInternal = HeadphoneCatalog.resolve(name: "AirPods Pro", manufacturer: "Apple Inc.", model: nil, hardwareVersion: "(iProd8,1)")!
+        precondition(embeddedInternal.id == pro1L.id, "Wrapped internal ID (iProd8,1) must match iProd8,1")
 
         let pidAirPods2 = HeadphoneCatalog.resolve(name: "AirPods", manufacturer: "Apple Inc.", model: "0x200f", hardwareVersion: nil)!
         precondition(pidAirPods2.name == "AirPods 2" && pidAirPods2.modelCode == "A2032" && pidAirPods2.bluetoothPID == "0x200F")
@@ -325,9 +349,21 @@ import Foundation
         let perDevCheck = ListeningReport.analyze(perDeviceSessionRows, range: .week, device: "all", today: midnight, calendar: calendar)
         let statA = perDevCheck.report.deviceSummaries["a"]!
         let statB = perDevCheck.report.deviceSummaries["b"]!
-        precondition(statA.sessions == 1 && abs(statA.longestSession - 130) < 0.001)
-        precondition(statB.sessions == 2 && abs(statB.longestSession - 40) < 0.001)
+        precondition(statA.sessions == 1 && abs(statA.longestSession - 130) < 0.001 && abs(statA.averageSessionSeconds - 130) < 0.001)
+        precondition(statB.sessions == 2 && abs(statB.longestSession - 40) < 0.001 && abs(statB.averageSessionSeconds - 35) < 0.001)
 
-        print("PASS: overlap, sessions, energy, bands, fractional seconds, DST and half-hour transitions, per-device union & sessions, 24h profiles, hourly dB, streaks, persona, HeadphoneCatalog multi-gen disambiguation, full history, inclusive dates and cached weekly/monthly/yearly aggregates")
+        // Complete 25-hour fall-back DST day (America/New_York 2026-11-01) conservation check
+        let fullFallback = ListeningReport.analyze([
+            .init(start: fallback, end: fallback.addingTimeInterval(25 * 3600), decibels: 75, device: "a", name: "a")
+        ], range: .custom, device: "all", today: fallback, calendar: eastern, custom: fallback...fallback)
+        precondition(fullFallback.report.days.count == 1 && fullFallback.report.seconds == 25 * 3600)
+        precondition(fullFallback.report.hoursByWeekday[6 * 24 + 1] == 7200)
+        precondition(fullFallback.report.hoursByWeekday.reduce(0, +) == fullFallback.report.seconds)
+
+        // F08 check: exclusive midnight endpoint [23:00, 00:00) spans 1 local active day
+        let midnightEndSummary = ListeningReport.analyze([sample(-3600, 0, 72, "a")], range: .week, device: "all", today: midnight, calendar: calendar).report.deviceSummaries["a"]!
+        precondition(midnightEndSummary.activeDays == 1 && midnightEndSummary.lastDate == midnight)
+
+        print("PASS: overlap, fragmentation-invariant max-dB, sessions & counted average, energy, bands, fractional seconds, DST 23/23.5/24.5/25h transitions, per-device union & sessions, 24h profiles, hourly dB, streaks, persona, HeadphoneCatalog multi-gen/Lightning/A2931/recorder/internalID disambiguation, full history, inclusive dates and cached weekly/monthly/yearly aggregates")
     }
 }

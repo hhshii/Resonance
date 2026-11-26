@@ -30,10 +30,22 @@ struct DeviceListeningTotal: Identifiable, Sendable {
         return String(format: "%02d:00–%02d:00", h, h + 1)
     }
 
+    /// Half-open `[firstDate, lastDate)` intervals whose endpoint falls exactly on a local midnight
+    /// belong to the preceding calendar day rather than adding a phantom extra day.
+    func inclusiveEndDate(calendar: Calendar) -> Date? {
+        guard let first = firstDate, let last = lastDate else { return lastDate }
+        let startDay = calendar.startOfDay(for: first)
+        let endDay = calendar.startOfDay(for: last)
+        if last > first && last == endDay && endDay > startDay {
+            return calendar.date(byAdding: .day, value: -1, to: endDay) ?? startDay
+        }
+        return endDay
+    }
+
     func companionshipDays(calendar: Calendar) -> Int? {
-        guard let first = firstDate, let last = lastDate else { return nil }
+        guard let first = firstDate, let endDay = inclusiveEndDate(calendar: calendar) else { return nil }
         let s = calendar.startOfDay(for: first)
-        let e = calendar.startOfDay(for: last)
+        let e = calendar.startOfDay(for: endDay)
         return max(1, (calendar.dateComponents([.day], from: s, to: e).day ?? 0) + 1)
     }
 }
@@ -90,13 +102,14 @@ struct ListeningHighlights: Sendable {
         calendar: Calendar,
         duration: (Double) -> String
     ) {
-        let totalDevSeconds = max(devices.reduce(0) { $0 + $1.seconds }, 1)
+        let totalDevSeconds = devices.reduce(0) { $0 + $1.seconds }
 
         var builtAwards: [HeadphoneAward] = []
         if devices.count >= 2 {
             // 1. Most Total Listening Time (使用时间最长)
             if let topDuration = devices.max(by: { $0.seconds < $1.seconds }) {
-                let shareText = L10n.fmt("hero.share_fmt", L10n.sharePercent(topDuration.seconds / totalDevSeconds))
+                let share = totalDevSeconds > 0 ? topDuration.seconds / totalDevSeconds : 0
+                let shareText = L10n.fmt("hero.share_fmt", L10n.sharePercent(share))
                 builtAwards.append(HeadphoneAward(
                     id: "mostDuration",
                     kind: .mostDuration,
@@ -295,9 +308,9 @@ struct ListeningHighlights: Sendable {
             ))
         }
 
-        // Compute Weekday vs Weekend Style Tag (for DNA Share Poster)
+        // Compute Weekday vs Weekend Style Tag (for DNA Share Poster) using active-day averages only
         var wdSeconds = 0.0, wdDays = 0, weSeconds = 0.0, weDays = 0
-        for day in report.days {
+        for day in report.days where day.seconds > 0 {
             let wd = (calendar.component(.weekday, from: day.date) + 5) % 7
             if wd < 5 {
                 wdDays += 1
@@ -1678,7 +1691,19 @@ struct OperableTrendChart: View {
     }
 
     private func chartPlot(rows: [ListeningPeriod], startOffset: Int, activeIdx: Int?, highlightedIdx: Int?) -> some View {
-        let maxHours = max((rows.map(\.seconds).max() ?? 3600) / 3600.0, 0.5)
+        let maxBarHours = (rows.map(\.seconds).max() ?? 0) / 3600.0
+        let maxMAHours: Double = {
+            guard showRollingAvg && unit == .day else { return 0 }
+            var best = 0.0
+            for i in rows.indices {
+                let globalIdx = startOffset + i
+                if report.insights.rollingAverage.indices.contains(globalIdx) {
+                    best = max(best, report.insights.rollingAverage[globalIdx] / 3600.0)
+                }
+            }
+            return best
+        }()
+        let maxHours = max(maxBarHours, maxMAHours, 0.5)
         let yMaxHours = ceil(maxHours * 1.15 * 2) / 2
         let halfBar: Double = rows.count > 10 ? 0.30 : 0.25
 
@@ -1711,7 +1736,7 @@ struct OperableTrendChart: View {
                             x: .value("区间", Double(i)),
                             y: .value("7日均线", maHours)
                         )
-                        .interpolationMethod(.catmullRom)
+                        .interpolationMethod(.monotone)
                         .foregroundStyle(Palette.amber)
                         .lineStyle(StrokeStyle(lineWidth: 2.4, lineCap: .round))
                     }
@@ -1904,14 +1929,14 @@ struct OperableHourlyChart: View {
     }
 
     private var totalSeconds: Double {
-        max(hours.reduce(0, +), 1)
+        hours.reduce(0, +)
     }
 
     var body: some View {
         let _ = locale
         let activeHour = scrubbedHour ?? peakHour
         let activeSec = hours.indices.contains(activeHour) ? hours[activeHour] : 0
-        let activeShare = activeSec / totalSeconds
+        let activeShare = totalSeconds > 0 ? activeSec / totalSeconds : 0
 
         SculptedBentoCard(padding: 20, cornerRadius: 28, spacing: 14, fillsHeight: fillsHeight) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -2166,10 +2191,22 @@ struct CustomDateSheet: View {
     let onApply: () -> Void
     @Environment(\.dismiss) private var dismiss
     @Environment(\.calendar) private var calendar
+    @State private var draftStart: Date
+    @State private var draftEnd: Date
+
+    init(customStart: Binding<Date>, customEnd: Binding<Date>, onApply: @escaping () -> Void) {
+        self._customStart = customStart
+        self._customEnd = customEnd
+        self.onApply = onApply
+        let lo = min(customStart.wrappedValue, customEnd.wrappedValue)
+        let hi = max(customStart.wrappedValue, customEnd.wrappedValue)
+        self._draftStart = State(initialValue: lo)
+        self._draftEnd = State(initialValue: hi)
+    }
 
     private var dayCount: Int {
-        let s = calendar.startOfDay(for: customStart)
-        let e = calendar.startOfDay(for: max(customStart, customEnd))
+        let s = calendar.startOfDay(for: min(draftStart, draftEnd))
+        let e = calendar.startOfDay(for: max(draftStart, draftEnd))
         return (calendar.dateComponents([.day], from: s, to: e).day ?? 0) + 1
     }
 
@@ -2180,32 +2217,32 @@ struct CustomDateSheet: View {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 8) {
                             preset(L10n.tr("custom.last_14")) {
-                                customEnd = .now
-                                customStart = calendar.date(byAdding: .day, value: -13, to: .now) ?? .now
+                                draftEnd = .now
+                                draftStart = calendar.date(byAdding: .day, value: -13, to: .now) ?? .now
                             }
                             preset(L10n.tr("custom.this_month")) {
-                                customEnd = .now
-                                customStart = calendar.dateInterval(of: .month, for: .now)?.start ?? .now
+                                draftEnd = .now
+                                draftStart = calendar.dateInterval(of: .month, for: .now)?.start ?? .now
                             }
                             preset(L10n.tr("custom.last_month")) {
                                 if let cur = calendar.dateInterval(of: .month, for: .now)?.start,
                                    let pEnd = calendar.date(byAdding: .day, value: -1, to: cur),
                                    let pStart = calendar.dateInterval(of: .month, for: pEnd)?.start {
-                                    customStart = pStart
-                                    customEnd = pEnd
+                                    draftStart = pStart
+                                    draftEnd = pEnd
                                 }
                             }
                             preset(L10n.tr("custom.ytd")) {
-                                customEnd = .now
-                                customStart = calendar.dateInterval(of: .year, for: .now)?.start ?? .now
+                                draftEnd = .now
+                                draftStart = calendar.dateInterval(of: .year, for: .now)?.start ?? .now
                             }
                         }
                         .padding(.vertical, 2)
                     }
                 }
                 Section(L10n.tr("custom.pick_dates")) {
-                    DatePicker(L10n.tr("custom.start_date"), selection: $customStart, in: ...Date.now, displayedComponents: .date)
-                    DatePicker(L10n.tr("custom.end_date"), selection: $customEnd, in: min(customStart, Date.now)...Date.now, displayedComponents: .date)
+                    DatePicker(L10n.tr("custom.start_date"), selection: $draftStart, in: ...Date.now, displayedComponents: .date)
+                    DatePicker(L10n.tr("custom.end_date"), selection: $draftEnd, in: min(draftStart, Date.now)...Date.now, displayedComponents: .date)
                 }
                 Section {
                     Text(L10n.fmt("custom.selected_days_fmt", dayCount))
@@ -2220,13 +2257,15 @@ struct CustomDateSheet: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button(L10n.tr("common.apply")) {
                         TactileEngine.shared.lockConfirm()
+                        customStart = min(draftStart, draftEnd)
+                        customEnd = max(draftStart, draftEnd)
                         onApply()
                         dismiss()
                     }
                     .fontWeight(.semibold)
                 }
             }
-            .onChange(of: customStart) { _, d in if customEnd < d { customEnd = d } }
+            .onChange(of: draftStart) { _, d in if draftEnd < d { draftEnd = d } }
         }
         .presentationDetents([.medium])
         .presentationDragIndicator(.visible)

@@ -37,12 +37,16 @@ struct HeadphonesStudioStage: View {
     @Environment(\.locale) private var locale
 
     private var totalSeconds: Double {
-        max(devices.reduce(0) { $0 + $1.seconds }, 1)
+        devices.reduce(0) { $0 + $1.seconds }
+    }
+
+    private func shareRatio(for seconds: Double) -> Double {
+        totalSeconds > 0 ? seconds / totalSeconds : 0
     }
 
     private var timeDistributionInsight: String? {
         guard devices.count >= 2, let top = devices.first else { return nil }
-        let share = L10n.sharePercent(top.seconds / totalSeconds, maxFractionDigits: 0)
+        let share = L10n.sharePercent(shareRatio(for: top.seconds), maxFractionDigits: 0)
         let topName = top.headphone.disambiguatedName(among: allHeadphones)
         return L10n.fmt("gear.lead_insight_fmt", topName, share)
     }
@@ -346,7 +350,7 @@ struct HeadphonesStudioStage: View {
     }
 
     private func keynoteHardwareCard(_ item: DeviceListeningTotal, rank: Int) -> some View {
-        let share = item.seconds / totalSeconds
+        let share = shareRatio(for: item.seconds)
         let shape = RoundedRectangle(cornerRadius: 30)
         let spanText = item.companionshipDays(calendar: calendar).map { L10n.fmt("gear.companion_days_fmt", $0) }
         let spotlight = Palette.stageSpotlight(for: item.headphone.visualKind, scheme: scheme)
@@ -493,7 +497,7 @@ struct HeadphonesStudioStage: View {
     }
 
     private func compactHardwareRow(_ item: DeviceListeningTotal, rank: Int) -> some View {
-        let share = item.seconds / totalSeconds
+        let share = shareRatio(for: item.seconds)
         let isFocused = (focusedDeviceID ?? devices.first?.id) == item.id
         let segColor = segmentColor(rank: rank)
 
@@ -594,7 +598,7 @@ struct HeadphonesStudioStage: View {
                 ShareSegment(
                     id: d.id,
                     deviceID: d.id,
-                    share: d.seconds / totalSeconds,
+                    share: shareRatio(for: d.seconds),
                     color: segmentColor(rank: idx)
                 )
             }
@@ -603,7 +607,7 @@ struct HeadphonesStudioStage: View {
             ShareSegment(
                 id: d.id,
                 deviceID: d.id,
-                share: d.seconds / totalSeconds,
+                share: shareRatio(for: d.seconds),
                 color: segmentColor(rank: idx)
             )
         }
@@ -613,7 +617,7 @@ struct HeadphonesStudioStage: View {
             ShareSegment(
                 id: "other-devices",
                 deviceID: tail.first?.id,
-                share: tailSeconds / totalSeconds,
+                share: shareRatio(for: tailSeconds),
                 color: Palette.subtleInk.opacity(0.65)
             )
         ]
@@ -835,9 +839,9 @@ struct HeadphoneDetailOverlay: View {
                                 EditorialRule()
                                 metaRow(L10n.tr("gear.meta.fw"), value: fw)
                             }
-                            if let first = device.firstDate, let last = device.lastDate {
+                            if let first = device.firstDate, let endDay = device.inclusiveEndDate(calendar: calendar) {
                                 EditorialRule()
-                                metaRow(L10n.tr("gear.meta.span"), value: L10n.intervalYMAbbrD(first, last))
+                                metaRow(L10n.tr("gear.meta.span"), value: L10n.intervalYMAbbrD(first, endDay))
                             }
                             if let db = device.decibels {
                                 EditorialRule()

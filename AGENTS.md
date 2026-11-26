@@ -40,7 +40,7 @@
 ```sh
 mkdir -p .build/ModuleCache.noindex
 swiftc -module-cache-path "$PWD/.build/ModuleCache.noindex" \
-  Resonance/ListeningReport.swift Tests/ListeningReportTests.swift \
+  Resonance/HeadphoneCatalog.swift Resonance/ListeningReport.swift Tests/ListeningReportTests.swift \
   -o .build/report-tests
 .build/report-tests
 

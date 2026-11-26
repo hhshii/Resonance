@@ -119,23 +119,38 @@ struct ListeningView: View {
     @State private var inspectedDevice: DeviceListeningTotal?
     @State private var inspectedDeviceReport: ListeningReport?
 
+    private var normalizedCustomRange: ClosedRange<Date>? {
+        guard store.range == .custom else { return nil }
+        return min(customStart, customEnd)...max(customStart, customEnd)
+    }
+
     private var allKey: ReportKey {
         .init(revision: store.revision, range: store.range, device: "all",
-              custom: store.range == .custom ? customStart...customEnd : nil,
+              custom: normalizedCustomRange,
               day: calendar.startOfDay(for: today), calendar: calendar, language: appLanguageRaw)
     }
 
     private var overviewKey: ReportKey {
         .init(revision: store.revision, range: store.range, device: store.selectedDevice,
-              custom: store.range == .custom ? customStart...customEnd : nil,
+              custom: normalizedCustomRange,
               day: calendar.startOfDay(for: today), calendar: calendar, language: appLanguageRaw)
+    }
+
+    private var inspectedDeviceKey: ReportKey? {
+        guard let target = inspectedDevice else { return nil }
+        return .init(revision: store.revision, range: store.range, device: target.id,
+                     custom: normalizedCustomRange,
+                     day: calendar.startOfDay(for: today), calendar: calendar, language: appLanguageRaw)
     }
 
     private var currentAll: ReportSnapshot? { snapshots.first { $0.key == allKey } }
     private var currentOverview: ReportSnapshot? { snapshots.first { $0.key == overviewKey } }
 
     private var coldLaunchSnapshot: ReportSnapshot? {
-        guard let cached = store.cachedLaunch else { return nil }
+        guard let cached = store.cachedLaunch,
+              cached.isCompatible(range: store.range, day: calendar.startOfDay(for: today), calendar: calendar) else {
+            return nil
+        }
         let totals = cached.headphones.compactMap { item -> DeviceListeningTotal? in
             guard let seconds = cached.deviceTotals[item.id], seconds > 0 else { return nil }
             let summary = cached.report.deviceSummaries[item.id]
@@ -280,7 +295,7 @@ struct ListeningView: View {
                 await buildReport(overviewKey, isAll: false)
             }
         }
-        .task(id: inspectedDevice?.id) { await buildInspectedDeviceReport() }
+        .task(id: inspectedDeviceKey) { await buildInspectedDeviceReport() }
         .task {
             TactileEngine.shared.prepare()
             await store.restoreSource()
@@ -300,9 +315,10 @@ struct ListeningView: View {
             inspectedDeviceReport = nil
         }) { inspected in
             let allDevices = displayedAllSnapshot?.devices ?? [inspected]
+            let liveDevice = allDevices.first(where: { $0.id == inspected.id }) ?? inspected
             let allSec = allDevices.reduce(0) { $0 + $1.seconds }
             HeadphoneDetailOverlay(
-                device: inspected,
+                device: liveDevice,
                 totalAllDevicesSeconds: allSec,
                 deviceReport: inspectedDeviceReport,
                 allDevices: allDevices,
@@ -319,8 +335,11 @@ struct ListeningView: View {
             )
         }
         .sheet(item: $inspectedDay) { day in
+            let liveDay = displayedAllSnapshot?.report.days.first(where: {
+                calendar.isDate($0.date, inSameDayAs: day.date)
+            }) ?? day
             TimelineDaySheet(
-                day: day,
+                day: liveDay,
                 averageDaySeconds: displayedAllSnapshot?.report.insights.activeDayAverage ?? 0,
                 duration: L10n.duration
             )
@@ -825,40 +844,41 @@ struct ListeningView: View {
         snapshots = [result] + snapshots.filter { $0.key != expected }.prefix(23)
         if isAll { lastAllSnapshot = result }
         if overviewKey == expected { lastOverviewSnapshot = result }
-        if expected.range == .all && expected.device == "all" {
-            store.persistLaunchCache(report: result.report, deviceTotals: rawDevices, headphones: headphones)
+        if expected.device == "all" && expected.range != .custom {
+            store.persistLaunchCache(
+                report: result.report,
+                deviceTotals: rawDevices,
+                headphones: headphones,
+                range: expected.range,
+                day: expected.day,
+                calendar: expected.calendar
+            )
         }
     }
 
     private func buildInspectedDeviceReport() async {
-        guard let target = inspectedDevice else {
+        guard let target = inspectedDevice, let targetKey = inspectedDeviceKey else {
             inspectedDeviceReport = nil
             return
         }
-        let targetKey = ReportKey(
-            revision: store.revision,
-            range: store.range,
-            device: target.id,
-            custom: store.range == .custom ? customStart...customEnd : nil,
-            day: calendar.startOfDay(for: today),
-            calendar: calendar,
-            language: appLanguageRaw
-        )
         if let cached = snapshots.first(where: { $0.key == targetKey }) {
             inspectedDeviceReport = cached.report
             return
         }
         let samples = store.samples
-        guard !samples.isEmpty else { return }
-        let range = store.range
-        let custom = range == .custom ? customStart...customEnd : nil
-        let day = calendar.startOfDay(for: today)
-        let cal = calendar
+        guard !samples.isEmpty else {
+            inspectedDeviceReport = nil
+            return
+        }
+        let range = targetKey.range
+        let custom = targetKey.custom
+        let day = targetKey.day
+        let cal = targetKey.calendar
         let task = Task.detached(priority: .userInitiated) {
             ListeningReport.make(samples, range: range, device: target.id, today: day, calendar: cal, custom: custom)
         }
         let report = await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
-        guard !Task.isCancelled, inspectedDevice?.id == target.id else { return }
+        guard !Task.isCancelled, inspectedDeviceKey == targetKey else { return }
         inspectedDeviceReport = report
     }
 

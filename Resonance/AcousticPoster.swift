@@ -121,6 +121,9 @@ struct PosterStudioSheet: View {
     @State private var showCustomDate = false
     @State private var hasChangedFilter = false
     @State private var isRecomputing = false
+    @State private var dataRevision = 0
+    @State private var recomputeGeneration = 0
+    @State private var completedFilterKey: String
 
     @State private var scrolledStyle: PosterStyle? = .summary
     @State private var theme: PosterTheme = .obsidian
@@ -157,6 +160,9 @@ struct PosterStudioSheet: View {
         _posterRange = State(initialValue: initialRange)
         _posterCustomStart = State(initialValue: initialCustomStart)
         _posterCustomEnd = State(initialValue: initialCustomEnd)
+        let initLo = min(initialCustomStart, initialCustomEnd)
+        let initHi = max(initialCustomStart, initialCustomEnd)
+        _completedFilterKey = State(initialValue: "\(targetDeviceID)-\(initialRange.rawValue)-\(Int(initLo.timeIntervalSince1970))-\(Int(initHi.timeIntervalSince1970))")
     }
 
     private var isSingleDevice: Bool { selectedDeviceID != "all" }
@@ -178,11 +184,17 @@ struct PosterStudioSheet: View {
     }
 
     private var filterTaskKey: String {
-        "\(selectedDeviceID)-\(posterRange.rawValue)-\(Int(posterCustomStart.timeIntervalSince1970))-\(Int(posterCustomEnd.timeIntervalSince1970))"
+        let lo = min(posterCustomStart, posterCustomEnd)
+        let hi = max(posterCustomStart, posterCustomEnd)
+        return "\(selectedDeviceID)-\(posterRange.rawValue)-\(Int(lo.timeIntervalSince1970))-\(Int(hi.timeIntervalSince1970))"
+    }
+
+    private var isSnapshotUpToDate: Bool {
+        completedFilterKey == filterTaskKey && !isRecomputing
     }
 
     private var renderTaskKey: String {
-        "\(theme.rawValue)-\(activeStyle.rawValue)-\(filterTaskKey)-\(Int(report.seconds))"
+        "\(theme.rawValue)-\(activeStyle.rawValue)-\(completedFilterKey)-\(dataRevision)-\(isSnapshotUpToDate ? 1 : 0)"
     }
 
     private var availableStyles: [PosterStyle] {
@@ -458,7 +470,7 @@ struct PosterStudioSheet: View {
 
                 // Bottom Action Dock: Single Prominent Native Share Button (includes Save Image in iOS Share Sheet)
                 VStack(spacing: 10) {
-                    if report.seconds > 0, let image = renderedImage {
+                    if isSnapshotUpToDate, report.seconds > 0, let image = renderedImage {
                         ShareLink(
                             item: Image(uiImage: image),
                             preview: SharePreview(L10n.tr("app.title"), image: Image(uiImage: image))
@@ -504,7 +516,7 @@ struct PosterStudioSheet: View {
             await recomputeForSelectedFilter()
         }
         .task(id: renderTaskKey) {
-            if report.seconds > 0 {
+            if isSnapshotUpToDate && report.seconds > 0 {
                 renderPoster()
             } else {
                 renderedImage = nil
@@ -513,13 +525,21 @@ struct PosterStudioSheet: View {
     }
 
     private func recomputeForSelectedFilter() async {
+        let expectedKey = filterTaskKey
+        recomputeGeneration += 1
+        let gen = recomputeGeneration
         isRecomputing = true
-        defer { isRecomputing = false }
+        renderedImage = nil
+        defer {
+            if recomputeGeneration == gen {
+                isRecomputing = false
+            }
+        }
 
         let allSamples = samples
         let headphones = allHeadphones
         let range = posterRange
-        let custom = range == .custom ? posterCustomStart...posterCustomEnd : nil
+        let custom = range == .custom ? min(posterCustomStart, posterCustomEnd)...max(posterCustomStart, posterCustomEnd) : nil
         let target = selectedDeviceID
         let cal = calendar
         let day = cal.startOfDay(for: Date.now)
@@ -570,7 +590,7 @@ struct PosterStudioSheet: View {
         } onCancel: {
             worker.cancel()
         }
-        guard !Task.isCancelled else { return }
+        guard !Task.isCancelled, recomputeGeneration == gen else { return }
 
         report = newReport
         signature = ListeningSignature(report: newReport)
@@ -578,6 +598,8 @@ struct PosterStudioSheet: View {
         devices = newDevices
         topDevice = newTop
         periodLabel = newPeriod
+        completedFilterKey = expectedKey
+        dataRevision += 1
         if let cur = scrolledStyle, !availableStyles.contains(cur) {
             scrolledStyle = availableStyles.first ?? .summary
         }
@@ -730,8 +752,8 @@ struct PosterStudioSheet: View {
                 }
 
                 if let top = topDevice {
-                    let totalDevSec = max(devices.reduce(0) { $0 + $1.seconds }, 1)
-                    let topShare = L10n.sharePercent(top.seconds / totalDevSec)
+                    let totalDevSec = devices.reduce(0) { $0 + $1.seconds }
+                    let topShare = L10n.sharePercent(totalDevSec > 0 ? top.seconds / totalDevSec : 0)
                     let mostFreq = devices.max(by: { ($0.sessions, $0.activeDays) < ($1.sessions, $1.activeDays) })
 
                     VStack(spacing: 7) {
@@ -1026,6 +1048,9 @@ struct PosterStudioSheet: View {
 
     private func yearWallPosterCanvas() -> some View {
         let recent = Array(report.days.suffix(182)) // 26 crisp weeks fit edge-to-edge without tiny unreadable pixels!
+        let isSliced = recent.count < report.days.count
+        let sliceInsights = isSliced ? ListeningInsights(days: recent) : report.insights
+        let sliceSeconds = isSliced ? recent.reduce(0) { $0 + $1.seconds } : report.seconds
         let nonZero = recent.map(\.seconds).filter { $0 > 0 }.sorted()
         let q1 = nonZero.isEmpty ? 900 : nonZero[nonZero.count / 4]
         let q2 = nonZero.isEmpty ? 2700 : nonZero[nonZero.count / 2]
@@ -1035,6 +1060,12 @@ struct PosterStudioSheet: View {
         let padded: [ListeningDay?] = Array(repeating: nil, count: leadingPad) + recent.map { Optional($0) }
         let weekCount = max(1, Int(ceil(Double(padded.count) / 7.0)))
         let rate = L10n.sharePercent(recent.isEmpty ? 0 : Double(activeCount) / Double(recent.count), maxFractionDigits: 0)
+        let endsToday = recent.last.map { calendar.isDate($0.date, inSameDayAs: .now) } ?? false
+        let slicePeriodLabel: String = {
+            guard isSliced, let start = recent.first?.date, let end = recent.last?.date else { return periodLabel }
+            if start == end { return L10n.dateYMD(start) }
+            return L10n.intervalYMAbbrD(start, end)
+        }()
 
         return ZStack {
             LinearGradient(colors: theme.backgroundColors, startPoint: .topLeading, endPoint: .bottomTrailing)
@@ -1060,7 +1091,7 @@ struct PosterStudioSheet: View {
 
                 VStack(alignment: .leading, spacing: 4) {
                     Text(
-                        recent.count >= 150
+                        (recent.count >= 150 && endsToday)
                             ? L10n.fmt("poster.yearwall.headline_fmt", activeCount, recent.count)
                             : L10n.fmt("heatmap.active_of_total_fmt", activeCount, recent.count)
                     )
@@ -1068,7 +1099,7 @@ struct PosterStudioSheet: View {
                         .tracking(-0.5)
                         .monospacedDigit()
                         .foregroundStyle(theme.primaryInk)
-                    Text("\(duration(report.seconds)) · \(L10n.fmt("rhythm.active_rate_fmt", rate)) · \(L10n.fmt("bento.best_streak_fmt", L10n.days(report.insights.longestStreak)))")
+                    Text("\(duration(sliceSeconds)) · \(L10n.fmt("rhythm.active_rate_fmt", rate)) · \(L10n.fmt("bento.best_streak_fmt", L10n.days(sliceInsights.longestStreak)))")
                         .font(.caption.weight(.medium))
                         .monospacedDigit()
                         .foregroundStyle(theme.secondaryInk)
@@ -1113,15 +1144,19 @@ struct PosterStudioSheet: View {
                 .background(theme.tileFill, in: RoundedRectangle(cornerRadius: 18))
 
                 HStack(spacing: 10) {
-                    posterTile(L10n.tr("bento.daily_avg"), value: duration(report.insights.activeDayAverage))
-                    if let peak = report.insights.peak {
+                    posterTile(L10n.tr("bento.daily_avg"), value: duration(sliceInsights.activeDayAverage))
+                    if let peak = sliceInsights.peak {
                         posterTile(L10n.tr("rhythm.peak_day"), value: duration(peak.seconds))
                     }
-                    posterTile(L10n.tr("rhythm.total_sessions"), value: L10n.sessions(report.sessions))
+                    if isSliced {
+                        posterTile(L10n.tr("bento.longest_streak"), value: L10n.days(sliceInsights.longestStreak))
+                    } else {
+                        posterTile(L10n.tr("rhythm.total_sessions"), value: L10n.sessions(report.sessions))
+                    }
                 }
 
                 HStack(spacing: 4) {
-                    Text(periodLabel)
+                    Text(slicePeriodLabel)
                         .font(.caption2)
                         .monospacedDigit()
                         .foregroundStyle(theme.secondaryInk)

@@ -148,8 +148,8 @@ struct HeadphoneCatalog {
         // 2022
         Spec(
             canonicalKey: "airpods-pro-2-rev1", family: .airPods, brandKey: "apple",
-            productName: "AirPods Pro 2", generationKey: "catalog.gen2_usbc", fallbackGeneration: "第 2 代 · USB-C", releaseYear: 2022,
-            modelCodes: ["A2698", "A2699", "A2700"],
+            productName: "AirPods Pro 2", generationKey: "catalog.gen2_lightning", fallbackGeneration: "第 2 代 · Lightning", releaseYear: 2022,
+            modelCodes: ["A2698", "A2699", "A2700", "A2931"],
             bluetoothPIDs: [0x2014],
             internalIDs: ["airpodspro1,2", "airpods3,1"],
             visualKind: .airPodsPro
@@ -402,15 +402,20 @@ struct HeadphoneCatalog {
         let hardware = clean(rawHardware)
         let firmware = clean(rawFirmware)
 
-        let recorder = [name, model].contains { field in
-            let value = field.lowercased()
-            return ["iphone", "ipad", "apple watch", "macbook"].contains(where: value.contains)
-                || value.hasPrefix("watch")
+        guard !name.isEmpty || !model.isEmpty || !hardware.isEmpty else { return nil }
+
+        // Strong recorder model/hardware identifiers (e.g. iPhone18,2, iPad16,3, Watch7,5, Mac14,2) always reject.
+        if isRecorderHardwareIdentifier(model) || isRecorderHardwareIdentifier(hardware) {
+            return nil
         }
-        guard !recorder, !name.isEmpty || !model.isEmpty || !hardware.isEmpty else { return nil }
 
         let extractedPID = extractBluetoothPID(model: model, hardware: hardware, name: name)
         let matchedSpec = matchSpec(pid: extractedPID, model: model, hardware: hardware, name: name)
+
+        // When no authoritative headphone spec/PID matched, filter out generic phone/watch/computer recorder names.
+        if matchedSpec == nil && extractedPID == nil && (isRecorderName(name) || isRecorderName(model)) {
+            return nil
+        }
 
         // Always prefer official Apple Store product name when matched to an authoritative Apple/Beats spec.
         let displayName: String = {
@@ -516,6 +521,32 @@ struct HeadphoneCatalog {
         text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
     }
 
+    private static func isRecorderHardwareIdentifier(_ field: String) -> Bool {
+        let lower = field.lowercased()
+        guard !lower.isEmpty else { return false }
+        let prefixes = [
+            "iphone", "ipad", "watch", "macbook", "macmini", "macpro", "macstudio", "imac", "appletv", "realitydevice"
+        ]
+        if prefixes.contains(where: { lower.hasPrefix($0) }) { return true }
+        // Apple Silicon Mac identifiers like "Mac14,2", "Mac15,10"
+        if lower.hasPrefix("mac"), let firstAfter = lower.dropFirst(3).first, firstAfter.isNumber {
+            return true
+        }
+        return false
+    }
+
+    private static func isRecorderName(_ field: String) -> Bool {
+        let lower = field.lowercased()
+        guard !lower.isEmpty else { return false }
+        let exact: Set<String> = [
+            "iphone", "ipad", "apple watch", "watch", "mac", "imac", "macbook", "mac mini", "mac pro", "mac studio"
+        ]
+        if exact.contains(lower) { return true }
+        return ["iphone", "ipad", "apple watch", "macbook", "mac mini", "mac studio", "mac pro", "imac"]
+            .contains(where: lower.contains)
+            || lower.hasPrefix("watch")
+    }
+
     private static func isRawCodeIdentifier(_ text: String) -> Bool {
         let lower = text.lowercased()
         if lower.hasPrefix("0x") && lower.count >= 6 { return true }
@@ -584,11 +615,14 @@ struct HeadphoneCatalog {
             return hit
         }
 
+        // Preserve commas inside internal identifiers (e.g. "(iProd8,1)", "[AirPodsPro1,2]").
+        let internalSeparators = CharacterSet(charactersIn: " ;:()[]/_-\\|=")
         for raw in candidates where !raw.isEmpty {
             let lowered = raw.lowercased()
             if let hit = internalIDTable[lowered] { return hit }
-            for token in lowered.components(separatedBy: separators) where !token.isEmpty {
-                if let hit = internalIDTable[token] { return hit }
+            for token in lowered.components(separatedBy: internalSeparators) where !token.isEmpty {
+                let trimmed = token.trimmingCharacters(in: CharacterSet(charactersIn: ","))
+                if let hit = internalIDTable[trimmed] { return hit }
             }
         }
 

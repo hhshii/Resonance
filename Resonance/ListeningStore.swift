@@ -3,10 +3,25 @@ import HealthKit
 import Combine
 
 struct CachedLaunchSnapshot: Codable, Sendable {
+    static let currentSchemaVersion = 3
+
+    let schemaVersion: Int
+    let rangeRawValue: Int
+    let dayTimestamp: TimeInterval
+    let timeZoneIdentifier: String
+    let calendarIdentifier: String
     let report: ListeningReport
     let headphones: [Headphones]
     let deviceTotals: [String: Double]
     let savedAt: Date
+
+    func isCompatible(range: ListeningRange, day: Date, calendar: Calendar) -> Bool {
+        guard schemaVersion == Self.currentSchemaVersion else { return false }
+        guard rangeRawValue == range.rawValue else { return false }
+        guard timeZoneIdentifier == calendar.timeZone.identifier else { return false }
+        guard calendarIdentifier == String(describing: calendar.identifier) else { return false }
+        return calendar.isDate(Date(timeIntervalSince1970: dayTimestamp), inSameDayAs: day)
+    }
 }
 
 private enum LocalLaunchCache {
@@ -15,18 +30,28 @@ private enum LocalLaunchCache {
             .appendingPathComponent("resonance_launch_snapshot_v1.json")
     }
 
-    private static var fileURL: URL? {
+    private static var legacyV2URL: URL? {
         FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
             .appendingPathComponent("resonance_launch_snapshot_v2.json")
     }
 
+    private static var fileURL: URL? {
+        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
+            .appendingPathComponent("resonance_launch_snapshot_v3.json")
+    }
+
     static func load() -> CachedLaunchSnapshot? {
         guard let url = fileURL, let data = try? Data(contentsOf: url) else { return nil }
-        return try? JSONDecoder().decode(CachedLaunchSnapshot.self, from: data)
+        guard let decoded = try? JSONDecoder().decode(CachedLaunchSnapshot.self, from: data),
+              decoded.schemaVersion == CachedLaunchSnapshot.currentSchemaVersion else {
+            return nil
+        }
+        return decoded
     }
 
     static func save(_ snapshot: CachedLaunchSnapshot) {
         if let legacy = legacyV1URL { try? FileManager.default.removeItem(at: legacy) }
+        if let legacy2 = legacyV2URL { try? FileManager.default.removeItem(at: legacy2) }
         guard let url = fileURL, let data = try? JSONEncoder().encode(snapshot) else { return }
         try? data.write(to: url, options: [.atomic, .completeFileProtectionUnlessOpen])
         var resourceValues = URLResourceValues()
@@ -37,6 +62,7 @@ private enum LocalLaunchCache {
 
     static func clear() {
         if let legacy = legacyV1URL { try? FileManager.default.removeItem(at: legacy) }
+        if let legacy2 = legacyV2URL { try? FileManager.default.removeItem(at: legacy2) }
         guard let url = fileURL else { return }
         try? FileManager.default.removeItem(at: url)
     }
@@ -47,6 +73,7 @@ private enum LocalLaunchCache {
     private let type = HKQuantityType(.headphoneAudioExposure)
     private let defaults = UserDefaults.standard
     private var sourceRestored = false
+    private var hasLoadedLiveLibrary = false
     private var sourceGeneration = 0
     private var healthRead: Task<ListeningLibrary?, Error>?
     private var lastAttempt: Date?
@@ -90,16 +117,32 @@ private enum LocalLaunchCache {
            let parsed = ListeningRange(rawValue: savedDefault), parsed != .custom {
             range = parsed
         }
-        if requested && !usesUITestSeed, let cached = LocalLaunchCache.load(), cached.report.seconds > 0 {
+        let initialDay = Calendar.current.startOfDay(for: .now)
+        if requested && !usesUITestSeed,
+           let cached = LocalLaunchCache.load(),
+           cached.report.seconds > 0,
+           cached.isCompatible(range: range, day: initialDay, calendar: .current) {
             cachedLaunch = cached
             headphones = cached.headphones
             lastRead = cached.savedAt
         }
     }
 
-    func persistLaunchCache(report: ListeningReport, deviceTotals: [String: Double], headphones: [Headphones]) {
-        guard !usesUITestSeed, report.seconds > 0 else { return }
+    func persistLaunchCache(
+        report: ListeningReport,
+        deviceTotals: [String: Double],
+        headphones: [Headphones],
+        range: ListeningRange,
+        day: Date,
+        calendar: Calendar
+    ) {
+        guard !usesUITestSeed, range != .custom, report.seconds > 0 else { return }
         let snapshot = CachedLaunchSnapshot(
+            schemaVersion: CachedLaunchSnapshot.currentSchemaVersion,
+            rangeRawValue: range.rawValue,
+            dayTimestamp: calendar.startOfDay(for: day).timeIntervalSince1970,
+            timeZoneIdentifier: calendar.timeZone.identifier,
+            calendarIdentifier: String(describing: calendar.identifier),
             report: report,
             headphones: headphones,
             deviceTotals: deviceTotals,
@@ -196,8 +239,16 @@ private enum LocalLaunchCache {
     private func load(generation: Int) async {
         error = nil
         lastAttempt = .now
-        let previous = lastRead == nil ? nil : samples
-        let read = Task { try await ListeningLibrary.read(from: store, type: type, previous: previous) }
+        let previousSamples: [ListeningSample]? = hasLoadedLiveLibrary ? samples : nil
+        let previousHeadphones: [Headphones]? = hasLoadedLiveLibrary ? headphones : nil
+        let read = Task {
+            try await ListeningLibrary.read(
+                from: store,
+                type: type,
+                previousSamples: previousSamples,
+                previousHeadphones: previousHeadphones
+            )
+        }
         healthRead = read
         defer { if sourceGeneration == generation { healthRead = nil } }
         do {
@@ -207,6 +258,7 @@ private enum LocalLaunchCache {
                 read.cancel()
             }
             guard generation == sourceGeneration, !Task.isCancelled else { return }
+            hasLoadedLiveLibrary = true
             if let library {
                 apply(library)
             } else {
@@ -256,7 +308,8 @@ private struct ListeningLibrary: Sendable {
     }
 
     @concurrent static func read(from store: HKHealthStore, type: HKQuantityType,
-                                 previous: [ListeningSample]?) async throws -> Self? {
+                                 previousSamples: [ListeningSample]?,
+                                 previousHeadphones: [Headphones]?) async throws -> Self? {
         let predicate = HKQuery.predicateForSamples(withStart: nil, end: .now, options: .strictEndDate)
         let query = HKSampleQueryDescriptor(
             predicates: [.quantitySample(type: type, predicate: predicate)],
@@ -279,6 +332,11 @@ private struct ListeningLibrary: Sendable {
 
         for row in rows {
             try Task.checkCancellation()
+            let decibels = row.quantity.doubleValue(for: unit)
+            let preCheck = ListeningSample(start: row.startDate, end: row.endDate,
+                                           decibels: decibels, device: "", name: "")
+            guard ListeningReport.isValid(preCheck) else { continue }
+
             let headphones: Headphones
             if let device = row.device {
                 if let known = knownDevices[device] {
@@ -290,7 +348,7 @@ private struct ListeningLibrary: Sendable {
             } else {
                 headphones = unknown
             }
-            // Keep the richest/latest metadata (e.g. latest firmwareVersion) for each canonical device ID.
+            // Keep the richest/latest metadata (e.g. latest firmwareVersion) for each canonical valid device ID.
             if let existing = catalog[headphones.id] {
                 catalog[headphones.id] = Headphones(
                     id: existing.id,
@@ -307,13 +365,16 @@ private struct ListeningLibrary: Sendable {
             } else {
                 catalog[headphones.id] = headphones
             }
-            let sample = ListeningSample(start: row.startDate, end: row.endDate,
-                                         decibels: row.quantity.doubleValue(for: unit),
-                                         device: headphones.id, name: headphones.name)
-            if ListeningReport.isValid(sample) { samples.append(sample) }
+            samples.append(ListeningSample(start: row.startDate, end: row.endDate,
+                                           decibels: decibels,
+                                           device: headphones.id, name: headphones.name))
         }
-        if let previous, samples == previous { return nil }
-        return Self(samples: samples, catalog: catalog)
+        let built = Self(samples: samples, catalog: catalog)
+        if let previousSamples, let previousHeadphones,
+           built.samples == previousSamples && built.headphones == previousHeadphones {
+            return nil
+        }
+        return built
     }
 
     private static func identify(_ device: HKDevice) -> Headphones? {

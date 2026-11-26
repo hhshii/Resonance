@@ -55,7 +55,7 @@ struct OverviewStage: View {
     }
 
     private var totalDevicesSeconds: Double {
-        max(devices.reduce(0) { $0 + $1.seconds }, 1)
+        devices.reduce(0) { $0 + $1.seconds }
     }
 
     var body: some View {

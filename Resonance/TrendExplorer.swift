@@ -464,18 +464,20 @@ struct ChartsStudioStage: View {
                     }
                 }
 
+                let dayDuration = max(1.0, calendar.dateInterval(of: .day, for: selected.date)?.duration ?? 86400.0)
+                let dayShare = min(1.0, selected.seconds / dayDuration)
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
                         Text(L10n.tr("calendar.share_of_24h"))
                             .font(.caption.weight(.medium))
                             .foregroundStyle(Palette.muted)
                         Spacer()
-                        Text(L10n.sharePercent(selected.seconds / 86400.0))
+                        Text(L10n.sharePercent(dayShare))
                             .font(.caption.weight(.bold))
                             .monospacedDigit()
                             .foregroundStyle(.primary)
                     }
-                    AcousticProgressBar(fraction: min(1, selected.seconds / 86400.0), color: Palette.accent, height: 6)
+                    AcousticProgressBar(fraction: dayShare, color: Palette.accent, height: 6)
 
                     if let db = selected.decibels {
                         EditorialRule().padding(.top, 2)
@@ -664,8 +666,13 @@ private struct GitHubListeningHeatmap: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.appThemeColor) private var themeColor
     @Environment(\.locale) private var locale
-    @State private var selectedDay: ListeningDay?
+    @State private var selectedDate: Date?
     @State private var revealProgress: CGFloat = 0
+
+    private var selectedDay: ListeningDay? {
+        guard let target = selectedDate else { return nil }
+        return days.first { calendar.isDate($0.date, inSameDayAs: target) }
+    }
 
     private func resolvedGridMetrics(weekCount: Int) -> (cellSize: CGFloat, cellGap: CGFloat) {
         guard availableWidth >= 680, weekCount > 0 else { return (11.5, 3.2) }
@@ -854,7 +861,7 @@ private struct GitHubListeningHeatmap: View {
                             let lvl = level(for: day.seconds, q1: q1, q2: q2, q3: q3)
                             TactileEngine.shared.dialTick(intensityNormalized: lvl > 0 ? 0.5 : 0.2)
                             withAnimation(reduceMotion ? nil : Motion.snappy) {
-                                selectedDay = day
+                                selectedDate = day.date
                             }
                         }
                     }
@@ -1019,9 +1026,12 @@ struct TimelineDaySheet: View {
     let averageDaySeconds: Double
     let duration: (Double) -> String
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.calendar) private var calendar
 
     var body: some View {
         let ratio = averageDaySeconds > 0 ? day.seconds / averageDaySeconds : 1.0
+        let dayDuration = max(1.0, calendar.dateInterval(of: .day, for: day.date)?.duration ?? 86400.0)
+        let dayShare = min(1.0, day.seconds / dayDuration)
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
@@ -1046,11 +1056,11 @@ struct TimelineDaySheet: View {
                                 .font(.subheadline)
                                 .foregroundStyle(Palette.muted)
                             Spacer()
-                            Text(L10n.sharePercent(day.seconds / 86400.0))
+                            Text(L10n.sharePercent(dayShare))
                                 .font(.subheadline.weight(.bold))
                                 .monospacedDigit()
                         }
-                        AcousticProgressBar(fraction: min(1, day.seconds / 86400.0), color: Palette.accent, height: 6)
+                        AcousticProgressBar(fraction: dayShare, color: Palette.accent, height: 6)
 
                         if let db = day.decibels {
                             EditorialRule().padding(.top, 2)

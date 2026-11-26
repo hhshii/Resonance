@@ -203,6 +203,7 @@ struct DeviceAcousticSummary: Sendable, Equatable, Codable {
     var loudSeconds = 0.0
     var activeDays = 0
     var sessions = 0
+    var countedSessionSeconds = 0.0
     var longestSession = 0.0
     var hours = Array(repeating: 0.0, count: 24)
     var byVolume = VolumeBand.zeroDurations
@@ -212,6 +213,7 @@ struct DeviceAcousticSummary: Sendable, Equatable, Codable {
     var decibels: Double? { seconds > 0 && energy > 0 ? 10 * log10(energy / seconds) : nil }
     var loudShare: Double { seconds > 0 ? loudSeconds / seconds : 0 }
     var activeDayAverage: Double { activeDays > 0 ? seconds / Double(activeDays) : 0 }
+    var averageSessionSeconds: Double { sessions > 0 ? countedSessionSeconds / Double(sessions) : 0 }
 }
 
 struct AcousticPersona: Sendable, Equatable {
@@ -268,6 +270,7 @@ struct ListeningReport: Sendable, Codable {
 
     var seconds = 0.0
     var sessions = 0
+    var countedSessionSeconds = 0.0
     var longest = 0.0
     var longestSessionDate: Date?
     var decibels: Double?
@@ -285,13 +288,13 @@ struct ListeningReport: Sendable, Codable {
     private var years: [ListeningPeriod] = []
 
     private enum CodingKeys: String, CodingKey {
-        case seconds, sessions, longest, longestSessionDate, decibels, loudShare
+        case seconds, sessions, countedSessionSeconds, longest, longestSessionDate, decibels, loudShare
         case days, hoursByWeekday, energyByWeekday, loudByWeekday, byVolume
         case insights, deviceSummaries, weeks, months, years
     }
 
     var averageSessionSeconds: Double {
-        sessions > 0 ? seconds / Double(sessions) : 0
+        sessions > 0 ? countedSessionSeconds / Double(sessions) : 0
     }
 
     func decibels(weekday: Int, hour: Int) -> Double? {
@@ -405,77 +408,153 @@ struct ListeningReport: Sendable, Codable {
         return result
     }
 
-    private struct DeviceUnion {
-        private struct SessionState {
-            var current: Session?
-            var allCount = 0
-            var significantCount = 0
-            var longest = 0.0
+    private struct SessionAccumulator {
+        var current: Session?
+        var allCount = 0
+        var allSeconds = 0.0
+        var significantCount = 0
+        var significantSeconds = 0.0
+        var longest = 0.0
+        var longestDate: Date?
 
-            mutating func finishCurrent() {
-                guard let session = current else { return }
-                allCount += 1
-                if session.seconds >= 60 { significantCount += 1 }
-                if session.seconds > longest { longest = session.seconds }
-                current = nil
+        mutating func finishCurrent() {
+            guard let session = current else { return }
+            allCount += 1
+            allSeconds += session.seconds
+            if session.seconds >= 60 {
+                significantCount += 1
+                significantSeconds += session.seconds
             }
+            if session.seconds > longest {
+                longest = session.seconds
+                longestDate = session.start
+            }
+            current = nil
+        }
 
-            mutating func append(start: Date, end: Date, added: Double) {
-                if let active = current, start.timeIntervalSince(active.end) <= 180 {
-                    current = Session(start: active.start, end: max(active.end, end), seconds: active.seconds + added)
-                } else {
-                    finishCurrent()
-                    current = Session(start: start, end: end, seconds: added)
-                }
+        mutating func append(start: Date, end: Date) {
+            let added = end.timeIntervalSince(start)
+            guard added > 0 else { return }
+            if let active = current, start.timeIntervalSince(active.end) <= 180 {
+                current = Session(start: active.start, end: max(active.end, end), seconds: active.seconds + added)
+            } else {
+                finishCurrent()
+                current = Session(start: start, end: end, seconds: added)
             }
         }
 
-        var ends: [String: Date] = [:]
-        var totals: [String: Double] = [:]
-        var summaries: [String: DeviceAcousticSummary] = [:]
-        private var dayCursors: [String: Int] = [:]
-        private var lastActiveDays: [String: Int] = [:]
-        private var sessionStates: [String: SessionState] = [:]
+        var finalCount: Int {
+            significantCount > 0 ? significantCount : allCount
+        }
 
-        mutating func include(_ device: String, from start: Date, to end: Date,
-                              decibels: Double? = nil, offsets: [Date]? = nil, calendar: Calendar? = nil) {
-            let uncovered = max(start, ends[device] ?? start)
-            guard uncovered < end else { return }
-            let added = end.timeIntervalSince(uncovered)
-            totals[device, default: 0] += added
-            ends[device] = end
-            guard let decibels else { return }
-            var state = sessionStates[device] ?? SessionState()
-            state.append(start: start, end: end, added: added)
-            sessionStates[device] = state
+        var finalCountedSeconds: Double {
+            significantCount > 0 ? significantSeconds : allSeconds
+        }
+    }
 
-            var summary = summaries[device] ?? DeviceAcousticSummary()
+    /// Disjoint time segment produced by sweeping overlapping samples with deterministic max-dB attribution.
+    /// Ensures duration, equivalent dB(A), loud share, and volume bands are 100% invariant to sample fragmentation.
+    private struct AcousticSegment {
+        let start: Date
+        let end: Date
+        let decibels: Double
+    }
+
+    /// Converts start-sorted, clipped, valid samples into disjoint contiguous segments using max active dB(A).
+    /// Non-overlapping samples take an O(1) fast path without extra allocations.
+    private static func resolveDisjointSegments(_ sortedClipped: [(start: Date, end: Date, decibels: Double)]) -> [AcousticSegment] {
+        guard !sortedClipped.isEmpty else { return [] }
+        var result: [AcousticSegment] = []
+        result.reserveCapacity(sortedClipped.count)
+
+        var idx = 0
+        let count = sortedClipped.count
+        while idx < count {
+            let first = sortedClipped[idx]
+            var clusterEnd = first.end
+            var j = idx + 1
+            while j < count && sortedClipped[j].start < clusterEnd {
+                if sortedClipped[j].end > clusterEnd { clusterEnd = sortedClipped[j].end }
+                j += 1
+            }
+
+            if j == idx + 1 {
+                // Fast path: isolated non-overlapping sample
+                result.append(AcousticSegment(start: first.start, end: first.end, decibels: first.decibels))
+            } else {
+                // Sweep connected overlapping cluster into disjoint elementary intervals with max active dB
+                var points: [Date] = []
+                points.reserveCapacity((j - idx) * 2)
+                for k in idx..<j {
+                    points.append(sortedClipped[k].start)
+                    points.append(sortedClipped[k].end)
+                }
+                points.sort()
+                var uniquePoints: [Date] = []
+                uniquePoints.reserveCapacity(points.count)
+                for pt in points where uniquePoints.last != pt {
+                    uniquePoints.append(pt)
+                }
+                for p in 0..<(uniquePoints.count - 1) {
+                    let segStart = uniquePoints[p]
+                    let segEnd = uniquePoints[p + 1]
+                    guard segEnd > segStart else { continue }
+                    var maxDB: Double?
+                    for k in idx..<j {
+                        let item = sortedClipped[k]
+                        if item.start <= segStart && item.end >= segEnd {
+                            if let cur = maxDB {
+                                if item.decibels > cur { maxDB = item.decibels }
+                            } else {
+                                maxDB = item.decibels
+                            }
+                        }
+                    }
+                    if let db = maxDB {
+                        if let last = result.last, last.end == segStart, last.decibels == db {
+                            result[result.count - 1] = AcousticSegment(start: last.start, end: segEnd, decibels: db)
+                        } else {
+                            result.append(AcousticSegment(start: segStart, end: segEnd, decibels: db))
+                        }
+                    }
+                }
+            }
+            idx = j
+        }
+        return result
+    }
+
+    private static func summarizeDeviceSegments(
+        _ segments: [AcousticSegment],
+        offsets: [Date],
+        calendar: Calendar
+    ) -> DeviceAcousticSummary {
+        var summary = DeviceAcousticSummary()
+        var sessionAcc = SessionAccumulator()
+        var dayIndex = 0
+        var lastActiveDay = -1
+
+        for seg in segments {
+            let added = seg.end.timeIntervalSince(seg.start)
+            guard added > 0 else { continue }
             summary.seconds += added
-            summary.energy += added * pow(10, decibels / 10)
-            if decibels >= 80 { summary.loudSeconds += added }
-            summary.byVolume[VolumeBand(decibels).rawValue] += added
-            if let existingFirst = summary.firstDate {
-                if uncovered < existingFirst { summary.firstDate = uncovered }
-            } else {
-                summary.firstDate = uncovered
-            }
-            if let existingLast = summary.lastDate {
-                if end > existingLast { summary.lastDate = end }
-            } else {
-                summary.lastDate = end
-            }
-            if let offsets, offsets.count > 1 {
-                var dayIndex = dayCursors[device] ?? 0
-                var lastDay = lastActiveDays[device] ?? -1
-                var cursor = uncovered
-                while cursor < end, dayIndex + 1 < offsets.count {
+            summary.energy += added * pow(10, seg.decibels / 10)
+            if seg.decibels >= 80 { summary.loudSeconds += added }
+            summary.byVolume[VolumeBand(seg.decibels).rawValue] += added
+            if summary.firstDate == nil { summary.firstDate = seg.start }
+            summary.lastDate = seg.end
+            sessionAcc.append(start: seg.start, end: seg.end)
+
+            if offsets.count > 1 {
+                var cursor = seg.start
+                while cursor < seg.end, dayIndex + 1 < offsets.count {
                     while dayIndex + 1 < offsets.count && !(cursor < offsets[dayIndex + 1]) {
                         dayIndex += 1
                     }
                     guard dayIndex + 1 < offsets.count else { break }
-                    if dayIndex != lastDay {
+                    if dayIndex != lastActiveDay {
                         summary.activeDays += 1
-                        lastDay = dayIndex
+                        lastActiveDay = dayIndex
                     }
                     let dayStart = offsets[dayIndex]
                     let dayEnd = offsets[dayIndex + 1]
@@ -484,33 +563,24 @@ struct ListeningReport: Sendable, Codable {
                     if dayEnd.timeIntervalSince(dayStart) == 86400 {
                         hour = min(Int(cursor.timeIntervalSince(dayStart) / 3600), 23)
                         nextHour = dayStart.addingTimeInterval(Double(hour + 1) * 3600)
-                    } else if let calendar, let interval = calendar.dateInterval(of: .hour, for: cursor), interval.end > cursor {
+                    } else if let interval = calendar.dateInterval(of: .hour, for: cursor), interval.end > cursor {
                         hour = calendar.component(.hour, from: cursor)
                         nextHour = min(interval.end, dayEnd)
                     } else {
-                        cursor = min(end, dayEnd)
+                        cursor = min(seg.end, dayEnd)
                         continue
                     }
-                    let stop = min(end, nextHour)
+                    let stop = min(seg.end, nextHour)
                     summary.hours[hour] += stop.timeIntervalSince(cursor)
                     cursor = stop
                 }
-                dayCursors[device] = dayIndex
-                lastActiveDays[device] = lastDay
-            }
-            summaries[device] = summary
-        }
-
-        mutating func finalizeSessions() {
-            for (device, var state) in sessionStates {
-                state.finishCurrent()
-                if var summary = summaries[device] {
-                    summary.sessions = state.significantCount > 0 ? state.significantCount : state.allCount
-                    summary.longestSession = state.longest
-                    summaries[device] = summary
-                }
             }
         }
+        sessionAcc.finishCurrent()
+        summary.sessions = sessionAcc.finalCount
+        summary.countedSessionSeconds = sessionAcc.finalCountedSeconds
+        summary.longestSession = sessionAcc.longest
+        return summary
     }
 
     static func deviceSeconds(_ samples: [ListeningSample], range: ListeningRange,
@@ -519,11 +589,17 @@ struct ListeningReport: Sendable, Codable {
         let first = range == .all ? samples.lazy.filter(isValid).map(\.start).min() : nil
         guard let interval = window(range, today: today, calendar: calendar, firstRecord: first, custom: custom)
         else { return [:] }
-        var union = DeviceUnion()
+        var perDeviceEnds: [String: Date] = [:]
+        var totals: [String: Double] = [:]
         for sample in orderedSamples(samples, in: interval) {
-            union.include(sample.device, from: max(sample.start, interval.start), to: min(sample.end, interval.end))
+            let start = max(sample.start, interval.start)
+            let end = min(sample.end, interval.end)
+            let uncovered = max(start, perDeviceEnds[sample.device] ?? start)
+            guard uncovered < end else { continue }
+            totals[sample.device, default: 0] += end.timeIntervalSince(uncovered)
+            perDeviceEnds[sample.device] = end
         }
-        return union.totals
+        return totals
     }
 
     static func isValid(_ sample: ListeningSample) -> Bool {
@@ -561,41 +637,42 @@ struct ListeningReport: Sendable, Codable {
         let offsets = dayBounds(range, today: today, calendar: calendar, firstRecord: first, custom: custom)
         guard let lower = offsets.first, let upper = offsets.last, upper > lower else { return (.init(), [:]) }
         let interval = DateInterval(start: lower, end: upper)
-        var buckets = Array(repeating: DayBucket(), count: offsets.count - 1)
-        var report = Self()
-        var deviceUnion = DeviceUnion()
-        var covered = interval.start
-        var energy = 0.0
-        var loud = 0.0
-        var allCount = 0
-        var significantCount = 0
-        var longest = 0.0
-        var longestDate: Date?
-        var session: Session?
-        func finish(_ session: Session?) {
-            guard let session else { return }
-            allCount += 1
-            if session.seconds >= 60 { significantCount += 1 }
-            if session.seconds > longest {
-                longest = session.seconds
-                longestDate = session.start
-            }
-        }
-        var dayIndex = 0
-        var weekday = (calendar.component(.weekday, from: offsets[0]) + 5) % 7
-        for (index, sample) in orderedSamples(samples, in: interval).enumerated() {
-            if index.isMultiple(of: 512), Task.isCancelled { return (.init(), [:]) }
+        let ordered = orderedSamples(samples, in: interval)
+        if Task.isCancelled { return (.init(), [:]) }
+
+        var perDeviceClipped: [String: [(start: Date, end: Date, decibels: Double)]] = [:]
+        var targetClipped: [(start: Date, end: Date, decibels: Double)] = []
+        targetClipped.reserveCapacity(ordered.count)
+
+        for (index, sample) in ordered.enumerated() {
+            if index.isMultiple(of: 1024), Task.isCancelled { return (.init(), [:]) }
             let start = max(interval.start, sample.start)
             let end = min(interval.end, sample.end)
-            deviceUnion.include(sample.device, from: start, to: end, decibels: sample.decibels,
-                                offsets: offsets, calendar: calendar)
-            guard (device == "all" || sample.device == device), end > covered else { continue }
-            var cursor = max(start, covered)
-            let added = end.timeIntervalSince(cursor)
-            let power = pow(10, sample.decibels / 10)
-            let isLoud = sample.decibels >= 80
-            let band = VolumeBand(sample.decibels)
-            while cursor < end {
+            guard end > start else { continue }
+            let clipped = (start: start, end: end, decibels: sample.decibels)
+            perDeviceClipped[sample.device, default: []].append(clipped)
+            if device == "all" || sample.device == device {
+                targetClipped.append(clipped)
+            }
+        }
+
+        let targetSegments = resolveDisjointSegments(targetClipped)
+        var buckets = Array(repeating: DayBucket(), count: offsets.count - 1)
+        var report = Self()
+        var energy = 0.0
+        var loud = 0.0
+        var sessionAcc = SessionAccumulator()
+        var dayIndex = 0
+        var weekday = (calendar.component(.weekday, from: offsets[0]) + 5) % 7
+
+        for (index, seg) in targetSegments.enumerated() {
+            if index.isMultiple(of: 512), Task.isCancelled { return (.init(), [:]) }
+            var cursor = seg.start
+            let added = seg.end.timeIntervalSince(seg.start)
+            let power = pow(10, seg.decibels / 10)
+            let isLoud = seg.decibels >= 80
+            let band = VolumeBand(seg.decibels)
+            while cursor < seg.end {
                 if !(cursor < offsets[dayIndex + 1]) {
                     repeat { dayIndex += 1 } while !(cursor < offsets[dayIndex + 1])
                     weekday = (calendar.component(.weekday, from: offsets[dayIndex]) + 5) % 7
@@ -614,7 +691,7 @@ struct ListeningReport: Sendable, Codable {
                     else { break }
                     nextHour = min(next, dayEnd)
                 }
-                let stop = min(end, nextHour)
+                let stop = min(seg.end, nextHour)
                 let seconds = stop.timeIntervalSince(cursor)
                 let slot = weekday * 24 + hour
                 buckets[dayIndex].seconds += seconds
@@ -629,19 +706,26 @@ struct ListeningReport: Sendable, Codable {
             energy += added * power
             if isLoud { loud += added }
             report.byVolume[band.rawValue] += added
-            covered = max(covered, end)
-            if let current = session, start.timeIntervalSince(current.end) <= 180 {
-                session = .init(start: current.start, end: max(current.end, end), seconds: current.seconds + added)
-            } else {
-                finish(session)
-                session = .init(start: start, end: end, seconds: added)
+            sessionAcc.append(start: seg.start, end: seg.end)
+        }
+        sessionAcc.finishCurrent()
+
+        var deviceTotals: [String: Double] = [:]
+        var deviceSummaries: [String: DeviceAcousticSummary] = [:]
+        for (devID, devRows) in perDeviceClipped {
+            if Task.isCancelled { return (.init(), [:]) }
+            let devSegments = resolveDisjointSegments(devRows)
+            let summary = summarizeDeviceSegments(devSegments, offsets: offsets, calendar: calendar)
+            if summary.seconds > 0 {
+                deviceTotals[devID] = summary.seconds
+                deviceSummaries[devID] = summary
             }
         }
-        finish(session)
-        deviceUnion.finalizeSessions()
-        report.sessions = significantCount > 0 ? significantCount : allCount
-        report.longest = longest
-        report.longestSessionDate = longestDate
+
+        report.sessions = sessionAcc.finalCount
+        report.countedSessionSeconds = sessionAcc.finalCountedSeconds
+        report.longest = sessionAcc.longest
+        report.longestSessionDate = sessionAcc.longestDate
         report.decibels = report.seconds > 0 && energy > 0 ? 10 * log10(energy / report.seconds) : nil
         report.loudShare = report.seconds > 0 ? loud / report.seconds : 0
         report.days = zip(offsets, buckets).map { date, bucket in
@@ -661,7 +745,7 @@ struct ListeningReport: Sendable, Codable {
         report.weeks = report.periods(.weekOfYear, calendar: weeklyCalendar)
         report.months = report.periods(.month, calendar: calendar)
         report.years = report.periods(.year, calendar: calendar)
-        report.deviceSummaries = deviceUnion.summaries
-        return (report, deviceUnion.totals)
+        report.deviceSummaries = deviceSummaries
+        return (report, deviceTotals)
     }
 }
