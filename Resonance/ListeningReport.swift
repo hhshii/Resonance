@@ -217,32 +217,139 @@ struct DeviceAcousticSummary: Sendable, Equatable, Codable {
 }
 
 struct AcousticPersona: Sendable, Equatable {
+    enum Archetype: String, Sendable, Equatable {
+        case nightWanderer
+        case midnightDreamer
+        case dawnListener
+        case commuteDrifter
+        case afternoonArchitect
+        case duskPoet
+        case eveningResonator
+        case allDayCompanion
+    }
+
+    struct TraitAxis: Sendable, Equatable, Identifiable {
+        let id: String
+        let leftLabel: String
+        let rightLabel: String
+        /// Normalized position in 0...1 (0 = left pole, 1 = right pole)
+        let value: Double
+    }
+
+    let archetype: Archetype
     let title: String
+    let motto: String
+    let code: String
     let subtitle: String
     let symbol: String
     let levelTag: String
+    let tags: [String]
+    let axes: [TraitAxis]
+    let peakHour: Int
+    let decibels: Double?
+    let longestSession: Double
+    let activeDayRatio: Double
 
     init(report: ListeningReport) {
         var hours = Array(repeating: 0.0, count: 24)
         for (idx, sec) in report.hoursByWeekday.enumerated() {
             hours[idx % 24] += sec
         }
+        let totalHoursSec = hours.reduce(0, +)
         let blocks = (0..<4).map { b in hours[(b * 6)..<(b * 6 + 6)].reduce(0, +) }
         let peakBlock = blocks.indices.reduce(0) { blocks[$1] > blocks[$0] ? $1 : $0 }
+        let peakHr = hours.indices.max(by: { hours[$0] < hours[$1] }) ?? 21
 
-        switch peakBlock {
-        case 0:
-            title = reportLocalized("persona.night", value: "深夜常听")
+        let blockShares = blocks.map { totalHoursSec > 0 ? $0 / totalHoursSec : 0.25 }
+        let maxBlockShare = blockShares.max() ?? 0.25
+
+        // Bipolar axis 1: Chronotype (Morning 06-17 vs Night 18-05)
+        let nightSec = hours[0..<6].reduce(0, +) + hours[18..<24].reduce(0, +)
+        let nightScore = totalHoursSec > 0 ? min(max(nightSec / totalHoursSec, 0.06), 0.94) : 0.5
+
+        // Bipolar axis 2: Immersion (Average session length: 8m -> 0.12, 65m+ -> 0.94)
+        let avgSessionMin = report.averageSessionSeconds / 60.0
+        let immersionScore = report.sessions > 0
+            ? min(max((avgSessionMin - 5.0) / 60.0, 0.10), 0.95)
+            : 0.5
+
+        // Bipolar axis 3: Acoustic Intensity (dB: 54 dB -> 0.10, 84 dB -> 0.95)
+        let intensityScore: Double = {
+            guard let db = report.decibels else { return 0.45 }
+            return min(max((db - 52.0) / 34.0, 0.08), 0.96)
+        }()
+
+        // Bipolar axis 4: Companionship (Active day ratio)
+        let companionScore = min(max(report.insights.activeDayRatio, 0.08), 0.96)
+
+        // Choose one of 8 NetEase-style evocative archetypes driven by real listening habits
+        let chosen: Archetype
+        if totalHoursSec > 0 && maxBlockShare < 0.34 && report.insights.activeDayRatio >= 0.55 {
+            chosen = .allDayCompanion
+        } else {
+            switch peakBlock {
+            case 0:
+                if (report.decibels ?? 68) >= 74 || immersionScore >= 0.62 {
+                    chosen = .midnightDreamer
+                } else {
+                    chosen = .nightWanderer
+                }
+            case 1:
+                chosen = .dawnListener
+            case 2:
+                if avgSessionMin >= 28 {
+                    chosen = .afternoonArchitect
+                } else {
+                    chosen = .commuteDrifter
+                }
+            default:
+                if (report.decibels ?? 68) < 70 && report.loudShare < 0.12 {
+                    chosen = .duskPoet
+                } else {
+                    chosen = .eveningResonator
+                }
+            }
+        }
+
+        self.archetype = chosen
+        self.peakHour = peakHr
+        self.decibels = report.decibels
+        self.longestSession = report.longest
+        self.activeDayRatio = report.insights.activeDayRatio
+
+        switch chosen {
+        case .nightWanderer:
+            title = reportLocalized("persona.arch.night_wanderer.title", value: "零点漫游者")
+            motto = reportLocalized("persona.arch.night_wanderer.motto", value: "世界安静下来时，你的声场才刚刚亮起")
             symbol = "moon.stars.fill"
-        case 1:
-            title = reportLocalized("persona.morning", value: "早间常听")
-            symbol = "sunrise.fill"
-        case 2:
-            title = reportLocalized("persona.afternoon", value: "午后常听")
-            symbol = "sun.max.fill"
-        default:
-            title = reportLocalized("persona.evening", value: "晚间常听")
+        case .midnightDreamer:
+            title = reportLocalized("persona.arch.midnight_dreamer.title", value: "夜色造梦师")
+            motto = reportLocalized("persona.arch.midnight_dreamer.motto", value: "在午夜的声浪里，把情绪调到刚刚好的频率")
             symbol = "sparkles"
+        case .dawnListener:
+            title = reportLocalized("persona.arch.dawn_listener.title", value: "晨光拾音人")
+            motto = reportLocalized("persona.arch.dawn_listener.motto", value: "戴上耳机的那一刻，新的一天才算正式开场")
+            symbol = "sunrise.fill"
+        case .commuteDrifter:
+            title = reportLocalized("persona.arch.commute_drifter.title", value: "城市漫步客")
+            motto = reportLocalized("persona.arch.commute_drifter.motto", value: "把每一次穿梭与间隙，都剪辑成专属配乐")
+            symbol = "figure.walk"
+        case .afternoonArchitect:
+            title = reportLocalized("persona.arch.afternoon_architect.title", value: "白日筑梦师")
+            motto = reportLocalized("persona.arch.afternoon_architect.motto", value: "一段足够长的声音，能为你隔出整片心流结界")
+            symbol = "sun.max.fill"
+        case .duskPoet:
+            title = reportLocalized("persona.arch.dusk_poet.title", value: "黄昏留声机")
+            motto = reportLocalized("persona.arch.dusk_poet.motto", value: "不急不躁，用温和的音量接住每个傍晚")
+            symbol = "sunset.fill"
+        case .eveningResonator:
+            title = reportLocalized("persona.arch.evening_resonator.title", value: "暮色共鸣者")
+            motto = reportLocalized("persona.arch.evening_resonator.motto", value: "晚风与旋律同频，是最治愈的日常仪式")
+            symbol = "waveform.badge.magnifyingglass"
+        case .allDayCompanion:
+            title = reportLocalized("persona.arch.all_day.title", value: "全天候声景师")
+            motto = reportLocalized("persona.arch.all_day.motto", value: "从早到晚都有声波作伴，耳机早已长在生活里")
+            symbol = "infinity"
         }
 
         if let db = report.decibels {
@@ -256,8 +363,88 @@ struct AcousticPersona: Sendable, Equatable {
             levelTag = reportLocalized("persona.level.silent", value: "静谧无声")
         }
 
+        // Concise 3-trait code badge (e.g. "夜行 · 沉浸 · 温和")
+        let rhythmTrait = nightScore >= 0.52
+            ? reportLocalized("persona.pole.night", value: "夜行")
+            : reportLocalized("persona.pole.day", value: "昼行")
+        let focusTrait = immersionScore >= 0.52
+            ? reportLocalized("persona.pole.immersive", value: "沉浸")
+            : reportLocalized("persona.pole.breezy", value: "随听")
+        let volumeTrait = intensityScore >= 0.56
+            ? reportLocalized("persona.pole.vivid", value: "澎湃")
+            : reportLocalized("persona.pole.gentle", value: "轻柔")
+        self.code = "\(rhythmTrait) · \(focusTrait) · \(volumeTrait)"
+
+        // 3 NetEase-style #hashtags derived from actual stats
+        var builtTags: [String] = []
+        switch peakBlock {
+        case 0: builtTags.append(reportLocalized("persona.tag.midnight", value: "#深夜电台"))
+        case 1: builtTags.append(reportLocalized("persona.tag.morning", value: "#早安电波"))
+        case 2: builtTags.append(reportLocalized("persona.tag.dayflow", value: "#白日心流"))
+        default: builtTags.append(reportLocalized("persona.tag.evening", value: "#晚风BGM"))
+        }
+        if immersionScore >= 0.58 {
+            builtTags.append(reportLocalized("persona.tag.deep_dive", value: "#长时沉浸"))
+        } else {
+            builtTags.append(reportLocalized("persona.tag.quick_charge", value: "#碎片充能"))
+        }
+        if report.insights.activeDayRatio >= 0.65 {
+            builtTags.append(reportLocalized("persona.tag.loyal", value: "#长情陪伴"))
+        } else if (report.decibels ?? 70) < 68 {
+            builtTags.append(reportLocalized("persona.tag.soft_ears", value: "#克制音量"))
+        } else {
+            builtTags.append(reportLocalized("persona.tag.free_spirit", value: "#随性拾音"))
+        }
+        self.tags = builtTags
+
+        self.axes = [
+            TraitAxis(
+                id: "rhythm",
+                leftLabel: reportLocalized("persona.pole.day", value: "昼行"),
+                rightLabel: reportLocalized("persona.pole.night", value: "夜行"),
+                value: nightScore
+            ),
+            TraitAxis(
+                id: "focus",
+                leftLabel: reportLocalized("persona.pole.breezy", value: "随听"),
+                rightLabel: reportLocalized("persona.pole.immersive", value: "沉浸"),
+                value: immersionScore
+            ),
+            TraitAxis(
+                id: "volume",
+                leftLabel: reportLocalized("persona.pole.gentle", value: "轻柔"),
+                rightLabel: reportLocalized("persona.pole.vivid", value: "澎湃"),
+                value: intensityScore
+            ),
+            TraitAxis(
+                id: "companionship",
+                leftLabel: reportLocalized("persona.pole.casual", value: "偶遇"),
+                rightLabel: reportLocalized("persona.pole.loyal", value: "长情"),
+                value: companionScore
+            ),
+        ]
+
         let ratioText = report.insights.activeDayRatio.formatted(.percent.precision(.fractionLength(0)))
         subtitle = "\(levelTag) · \(ratioText)"
+    }
+
+    func narrative(duration: (Double) -> String) -> String {
+        let hourStr = String(format: "%02d:00", peakHour)
+        let longestStr = longestSession > 0 ? duration(longestSession) : "—"
+        if let db = decibels {
+            let dbStr = "\(Int(db.rounded())) dB"
+            let fmt = reportLocalized(
+                "persona.narrative_db_fmt",
+                value: "%@ 是你最常戴上耳机的时刻。在 %@ 的声场里，最长一次连续沉浸了 %@。"
+            )
+            return String(format: fmt, hourStr, dbStr, longestStr)
+        } else {
+            let fmt = reportLocalized(
+                "persona.narrative_simple_fmt",
+                value: "%@ 是你最常戴上耳机的时刻，最长一次连续沉浸了 %@。"
+            )
+            return String(format: fmt, hourStr, longestStr)
+        }
     }
 }
 

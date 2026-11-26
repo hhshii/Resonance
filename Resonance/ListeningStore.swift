@@ -3,23 +3,25 @@ import HealthKit
 import Combine
 
 struct CachedLaunchSnapshot: Codable, Sendable {
-    static let currentSchemaVersion = 3
+    static let currentSchemaVersion = 4
 
     let schemaVersion: Int
     let rangeRawValue: Int
     let dayTimestamp: TimeInterval
     let timeZoneIdentifier: String
     let calendarIdentifier: String
+    let excludedDeviceIDs: [String]
     let report: ListeningReport
     let headphones: [Headphones]
     let deviceTotals: [String: Double]
     let savedAt: Date
 
-    func isCompatible(range: ListeningRange, day: Date, calendar: Calendar) -> Bool {
+    func isCompatible(range: ListeningRange, day: Date, calendar: Calendar, excludedDeviceIDs: [String]) -> Bool {
         guard schemaVersion == Self.currentSchemaVersion else { return false }
         guard rangeRawValue == range.rawValue else { return false }
         guard timeZoneIdentifier == calendar.timeZone.identifier else { return false }
         guard calendarIdentifier == String(describing: calendar.identifier) else { return false }
+        guard self.excludedDeviceIDs == excludedDeviceIDs else { return false }
         return calendar.isDate(Date(timeIntervalSince1970: dayTimestamp), inSameDayAs: day)
     }
 }
@@ -35,9 +37,14 @@ private enum LocalLaunchCache {
             .appendingPathComponent("resonance_launch_snapshot_v2.json")
     }
 
-    private static var fileURL: URL? {
+    private static var legacyV3URL: URL? {
         FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
             .appendingPathComponent("resonance_launch_snapshot_v3.json")
+    }
+
+    private static var fileURL: URL? {
+        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
+            .appendingPathComponent("resonance_launch_snapshot_v4.json")
     }
 
     static func load() -> CachedLaunchSnapshot? {
@@ -52,6 +59,7 @@ private enum LocalLaunchCache {
     static func save(_ snapshot: CachedLaunchSnapshot) {
         if let legacy = legacyV1URL { try? FileManager.default.removeItem(at: legacy) }
         if let legacy2 = legacyV2URL { try? FileManager.default.removeItem(at: legacy2) }
+        if let legacy3 = legacyV3URL { try? FileManager.default.removeItem(at: legacy3) }
         guard let url = fileURL, let data = try? JSONEncoder().encode(snapshot) else { return }
         try? data.write(to: url, options: [.atomic, .completeFileProtectionUnlessOpen])
         var resourceValues = URLResourceValues()
@@ -63,12 +71,16 @@ private enum LocalLaunchCache {
     static func clear() {
         if let legacy = legacyV1URL { try? FileManager.default.removeItem(at: legacy) }
         if let legacy2 = legacyV2URL { try? FileManager.default.removeItem(at: legacy2) }
+        if let legacy3 = legacyV3URL { try? FileManager.default.removeItem(at: legacy3) }
         guard let url = fileURL else { return }
         try? FileManager.default.removeItem(at: url)
     }
 }
 
 @MainActor final class ListeningStore: ObservableObject {
+    private static let excludedIDsDefaultsKey = "excludedHeadphoneIDs"
+    private static let excludedCatalogDefaultsKey = "excludedHeadphoneCatalog"
+
     private let store = HKHealthStore()
     private let type = HKQuantityType(.headphoneAudioExposure)
     private let defaults = UserDefaults.standard
@@ -79,6 +91,10 @@ private enum LocalLaunchCache {
     private var lastAttempt: Date?
     private var reportCalendar = Calendar.current
     private var reportDate = Date.now
+    private var rawSamples: [ListeningSample] = []
+    private var rawHeadphones: [Headphones] = []
+    private var rawDeviceSeconds: [String: Double] = [:]
+    private var excludedCatalog: [String: Headphones] = [:]
 
     #if targetEnvironment(simulator)
     private let usesUITestSeed = ProcessInfo.processInfo.arguments.contains("-ResonanceUITestSeed")
@@ -88,6 +104,10 @@ private enum LocalLaunchCache {
 
     @Published private(set) var samples: [ListeningSample] = []
     @Published private(set) var headphones: [Headphones] = []
+    @Published private(set) var managedHeadphones: [Headphones] = []
+    @Published private(set) var managedDeviceSeconds: [String: Double] = [:]
+    @Published private(set) var excludedDeviceIDs: Set<String> = []
+    @Published private(set) var excludedHeadphones: [Headphones] = []
     @Published private(set) var cachedLaunch: CachedLaunchSnapshot?
     @Published private(set) var isLoading = false
     @Published private(set) var error: String?
@@ -102,8 +122,23 @@ private enum LocalLaunchCache {
         HKHealthStore.isHealthDataAvailable()
     }
 
+    var allHeadphonesExcluded: Bool {
+        !rawSamples.isEmpty && samples.isEmpty && !excludedDeviceIDs.isEmpty
+    }
+
     var hasDisplayableData: Bool {
-        !samples.isEmpty || cachedLaunch != nil
+        !rawSamples.isEmpty || !samples.isEmpty || cachedLaunch != nil
+    }
+
+    var allKnownHeadphones: [Headphones] {
+        var seen = Set<String>()
+        var combined: [Headphones] = []
+        for item in headphones + excludedHeadphones {
+            if seen.insert(item.id).inserted {
+                combined.append(item)
+            }
+        }
+        return combined
     }
 
     var needsHealthAuthPrompt: Bool {
@@ -117,14 +152,33 @@ private enum LocalLaunchCache {
            let parsed = ListeningRange(rawValue: savedDefault), parsed != .custom {
             range = parsed
         }
+        if !usesUITestSeed {
+            if let savedIDs = defaults.stringArray(forKey: Self.excludedIDsDefaultsKey) {
+                excludedDeviceIDs = Set(savedIDs)
+            }
+            if let data = defaults.data(forKey: Self.excludedCatalogDefaultsKey),
+               let decoded = try? JSONDecoder().decode([String: Headphones].self, from: data) {
+                excludedCatalog = decoded
+            }
+            excludedHeadphones = resolvedExcludedHeadphones()
+        }
         let initialDay = Calendar.current.startOfDay(for: .now)
         if requested && !usesUITestSeed,
            let cached = LocalLaunchCache.load(),
            cached.report.seconds > 0,
-           cached.isCompatible(range: range, day: initialDay, calendar: .current) {
+           cached.isCompatible(
+               range: range,
+               day: initialDay,
+               calendar: .current,
+               excludedDeviceIDs: excludedDeviceIDs.sorted()
+           ) {
             cachedLaunch = cached
             headphones = cached.headphones
+            managedDeviceSeconds = cached.deviceTotals
+            managedHeadphones = resolvedManagedHeadphones(base: cached.headphones, secondsMap: cached.deviceTotals)
             lastRead = cached.savedAt
+        } else {
+            managedHeadphones = excludedHeadphones
         }
     }
 
@@ -143,6 +197,7 @@ private enum LocalLaunchCache {
             dayTimestamp: calendar.startOfDay(for: day).timeIntervalSince1970,
             timeZoneIdentifier: calendar.timeZone.identifier,
             calendarIdentifier: String(describing: calendar.identifier),
+            excludedDeviceIDs: excludedDeviceIDs.sorted(),
             report: report,
             headphones: headphones,
             deviceTotals: deviceTotals,
@@ -152,6 +207,135 @@ private enum LocalLaunchCache {
         Task.detached(priority: .utility) {
             LocalLaunchCache.save(snapshot)
         }
+    }
+
+    func isHeadphoneExcluded(_ id: String) -> Bool {
+        excludedDeviceIDs.contains(id)
+    }
+
+    func setHeadphoneIncluded(_ headphone: Headphones, included: Bool) {
+        if included {
+            restoreHeadphone(id: headphone.id)
+        } else {
+            excludeHeadphone(headphone)
+        }
+    }
+
+    func excludeHeadphone(_ headphone: Headphones) {
+        guard !excludedDeviceIDs.contains(headphone.id) else { return }
+        excludedDeviceIDs.insert(headphone.id)
+        excludedCatalog[headphone.id] = headphone
+        persistExclusions()
+        rebuildFilteredLibrary(clearCache: true)
+        if rawSamples.isEmpty && didRequest && !usesUITestSeed && !isLoading {
+            Task { await refresh() }
+        }
+    }
+
+    func restoreHeadphone(id: String) {
+        guard excludedDeviceIDs.remove(id) != nil else { return }
+        excludedCatalog.removeValue(forKey: id)
+        persistExclusions()
+        rebuildFilteredLibrary(clearCache: true)
+        if rawSamples.isEmpty && didRequest && !usesUITestSeed && !isLoading {
+            Task { await refresh() }
+        }
+    }
+
+    func restoreAllExcludedHeadphones() {
+        guard !excludedDeviceIDs.isEmpty else { return }
+        excludedDeviceIDs.removeAll()
+        excludedCatalog.removeAll()
+        persistExclusions()
+        rebuildFilteredLibrary(clearCache: true)
+        if rawSamples.isEmpty && didRequest && !usesUITestSeed && !isLoading {
+            Task { await refresh() }
+        }
+    }
+
+    private func persistExclusions() {
+        guard !usesUITestSeed else { return }
+        let sortedIDs = excludedDeviceIDs.sorted()
+        if sortedIDs.isEmpty {
+            defaults.removeObject(forKey: Self.excludedIDsDefaultsKey)
+            defaults.removeObject(forKey: Self.excludedCatalogDefaultsKey)
+        } else {
+            defaults.set(sortedIDs, forKey: Self.excludedIDsDefaultsKey)
+            let prunedCatalog = excludedCatalog.filter { excludedDeviceIDs.contains($0.key) }
+            excludedCatalog = prunedCatalog
+            if let encoded = try? JSONEncoder().encode(prunedCatalog) {
+                defaults.set(encoded, forKey: Self.excludedCatalogDefaultsKey)
+            }
+        }
+    }
+
+    private func resolvedExcludedHeadphones() -> [Headphones] {
+        let rawByID = Dictionary(uniqueKeysWithValues: rawHeadphones.map { ($0.id, $0) })
+        return excludedDeviceIDs.map { id in
+            if let live = rawByID[id] { return live }
+            if let cached = excludedCatalog[id] { return cached }
+            return Headphones(
+                id: id,
+                name: id == "unknown" ? L10n.tr("common.unknown_headphone") : id,
+                visualKind: id == "unknown" ? .unknown : .studioOverEar
+            )
+        }.sorted { lhs, rhs in
+            if lhs.localizedName != rhs.localizedName {
+                return lhs.localizedName.localizedStandardCompare(rhs.localizedName) == .orderedAscending
+            }
+            return lhs.id < rhs.id
+        }
+    }
+
+    private func resolvedManagedHeadphones(base: [Headphones], secondsMap: [String: Double]) -> [Headphones] {
+        var byID: [String: Headphones] = [:]
+        for hp in resolvedExcludedHeadphones() {
+            byID[hp.id] = hp
+        }
+        for hp in base {
+            byID[hp.id] = hp
+        }
+        return byID.values.sorted { lhs, rhs in
+            let ls = secondsMap[lhs.id] ?? 0
+            let rs = secondsMap[rhs.id] ?? 0
+            if ls != rs { return ls > rs }
+            if lhs.localizedName != rhs.localizedName {
+                return lhs.localizedName.localizedStandardCompare(rhs.localizedName) == .orderedAscending
+            }
+            return lhs.id < rhs.id
+        }
+    }
+
+    private func rebuildFilteredLibrary(clearCache: Bool) {
+        let excluded = excludedDeviceIDs
+        let filteredSamples = excluded.isEmpty ? rawSamples : rawSamples.filter { !excluded.contains($0.device) }
+        let filteredHeadphones = excluded.isEmpty ? rawHeadphones : rawHeadphones.filter { !excluded.contains($0.id) }
+
+        // Keep persisted metadata up to date with any freshly read HealthKit device info.
+        var catalogUpdated = false
+        for hp in rawHeadphones where excluded.contains(hp.id) {
+            if excludedCatalog[hp.id] != hp {
+                excludedCatalog[hp.id] = hp
+                catalogUpdated = true
+            }
+        }
+        if catalogUpdated {
+            persistExclusions()
+        }
+
+        if selectedDevice != "all", !filteredHeadphones.contains(where: { $0.id == selectedDevice }) {
+            selectedDevice = "all"
+        }
+        samples = filteredSamples
+        headphones = filteredHeadphones
+        excludedHeadphones = resolvedExcludedHeadphones()
+        managedDeviceSeconds = rawDeviceSeconds
+        managedHeadphones = resolvedManagedHeadphones(base: rawHeadphones, secondsMap: rawDeviceSeconds)
+        if clearCache || filteredSamples.isEmpty {
+            cachedLaunch = nil
+            Task.detached(priority: .utility) { LocalLaunchCache.clear() }
+        }
+        revision += 1
     }
 
     func restoreSource() async {
@@ -239,8 +423,8 @@ private enum LocalLaunchCache {
     private func load(generation: Int) async {
         error = nil
         lastAttempt = .now
-        let previousSamples: [ListeningSample]? = hasLoadedLiveLibrary ? samples : nil
-        let previousHeadphones: [Headphones]? = hasLoadedLiveLibrary ? headphones : nil
+        let previousSamples: [ListeningSample]? = hasLoadedLiveLibrary ? rawSamples : nil
+        let previousHeadphones: [Headphones]? = hasLoadedLiveLibrary ? rawHeadphones : nil
         let read = Task {
             try await ListeningLibrary.read(
                 from: store,
@@ -272,35 +456,60 @@ private enum LocalLaunchCache {
     }
 
     private func apply(_ library: ListeningLibrary) {
-        if selectedDevice != "all", !library.headphones.contains(where: { $0.id == selectedDevice }) {
-            selectedDevice = "all"
-        }
-        samples = library.samples
-        headphones = library.headphones
-        if library.samples.isEmpty {
-            cachedLaunch = nil
-            Task.detached(priority: .utility) { LocalLaunchCache.clear() }
-        }
+        rawSamples = library.samples
+        rawHeadphones = library.headphones
+        rawDeviceSeconds = library.deviceSeconds
         reportDate = .now
         reportCalendar = .current
         lastRead = reportDate
-        revision += 1
+        rebuildFilteredLibrary(clearCache: false)
     }
 }
 
 private struct ListeningLibrary: Sendable {
     let samples: [ListeningSample]
     let headphones: [Headphones]
+    let deviceSeconds: [String: Double]
 
     init(samples: [ListeningSample], catalog: [String: Headphones] = [:]) {
         self.samples = samples
         var latest: [String: (date: Date, headphones: Headphones)] = [:]
+        var intervalsByDevice: [String: [(Date, Date)]] = [:]
         for sample in samples {
+            intervalsByDevice[sample.device, default: []].append((sample.start, sample.end))
             if let previous = latest[sample.device], !(previous.date < sample.end) { continue }
             let resolved = catalog[sample.device]
                 ?? Headphones(id: sample.device, name: sample.name, visualKind: sample.device == "unknown" ? .unknown : .studioOverEar)
             latest[sample.device] = (sample.end, resolved)
         }
+        var totals: [String: Double] = [:]
+        totals.reserveCapacity(intervalsByDevice.count)
+        for (deviceID, spans) in intervalsByDevice {
+            let sorted = spans.sorted { $0.0 < $1.0 }
+            var total = 0.0
+            var curStart: Date?
+            var curEnd: Date?
+            for (s, e) in sorted {
+                guard e > s else { continue }
+                if let cs = curStart, let ce = curEnd {
+                    if s <= ce {
+                        if e > ce { curEnd = e }
+                    } else {
+                        total += ce.timeIntervalSince(cs)
+                        curStart = s
+                        curEnd = e
+                    }
+                } else {
+                    curStart = s
+                    curEnd = e
+                }
+            }
+            if let cs = curStart, let ce = curEnd {
+                total += ce.timeIntervalSince(cs)
+            }
+            totals[deviceID] = total
+        }
+        deviceSeconds = totals
         headphones = latest.values.sorted { first, second in
             if first.date != second.date { return first.date > second.date }
             return first.headphones.id < second.headphones.id

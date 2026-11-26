@@ -227,6 +227,11 @@ import Foundation
         precondition(abs(energyReport.averageSessionSeconds - (12600.0 / 3.0)) < 0.0001)
         let persona = AcousticPersona(report: energyReport)
         precondition(!persona.title.isEmpty && !persona.levelTag.isEmpty)
+        precondition(!persona.motto.isEmpty && !persona.code.isEmpty)
+        precondition(persona.tags.count == 3 && persona.axes.count == 4)
+        precondition(persona.axes.allSatisfy { $0.value >= 0.0 && $0.value <= 1.0 })
+        let narrative = persona.narrative { "\(Int($0 / 60)) 分钟" }
+        precondition(narrative.contains("08:00") || narrative.contains("21:00"))
 
         // Current streak grants grace when today has 0 records so far but yesterday was active.
         let graceRows = [

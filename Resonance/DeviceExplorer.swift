@@ -411,12 +411,14 @@ struct HeadphonesStudioStage: View {
                 }
 
                 ZStack {
+                    let isFocusedCard = (focusedDeviceID ?? devices.first?.id) == item.id
                     AmbientAcousticHalo(hours: item.hours, tint: segmentColor(rank: rank - 1))
                         .frame(width: 212, height: 212)
 
                     HardwareProductView(
                         kind: item.headphone.visualKind,
-                        size: 200
+                        size: 200,
+                        isAnimating: isFocusedCard
                     )
 
                     VStack {
@@ -736,7 +738,8 @@ struct HeadphoneDetailOverlay: View {
 
                                 HardwareProductView(
                                     kind: device.headphone.visualKind,
-                                    size: 206
+                                    size: 206,
+                                    isAnimating: true
                                 )
                             }
                             .frame(maxWidth: .infinity)

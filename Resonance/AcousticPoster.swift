@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import Photos
 
 enum PosterTheme: String, CaseIterable, Identifiable {
     case obsidian, porcelain, sapphire, sunset, titanium
@@ -128,6 +129,12 @@ struct PosterStudioSheet: View {
     @State private var scrolledStyle: PosterStyle? = .summary
     @State private var theme: PosterTheme = .obsidian
     @State private var renderedImage: UIImage?
+    @State private var saveFeedback: SaveFeedback = .idle
+    @State private var showPhotoPermissionAlert = false
+
+    private enum SaveFeedback: Equatable {
+        case idle, saving, saved
+    }
 
     init(
         report: ListeningReport,
@@ -468,21 +475,40 @@ struct PosterStudioSheet: View {
 
                 Spacer(minLength: 10)
 
-                // Bottom Action Dock: Single Prominent Native Share Button (includes Save Image in iOS Share Sheet)
+                // Bottom Action Dock: Direct Save Image + Native iOS Share Sheet (with Save Image / AirDrop / Copy)
                 VStack(spacing: 10) {
                     if isSnapshotUpToDate, report.seconds > 0, let image = renderedImage {
-                        ShareLink(
-                            item: Image(uiImage: image),
-                            preview: SharePreview(L10n.tr("app.title"), image: Image(uiImage: image))
-                        ) {
-                            Label(L10n.tr("poster.share_btn"), systemImage: "square.and.arrow.up")
-                                .font(.headline.weight(.semibold))
+                        HStack(spacing: 10) {
+                            Button {
+                                savePosterToPhotos(image)
+                            } label: {
+                                Label(
+                                    saveFeedback == .saved ? L10n.tr("poster.saved_btn") : L10n.tr("poster.save_btn"),
+                                    systemImage: saveFeedback == .saved ? "checkmark.circle.fill" : "square.and.arrow.down"
+                                )
+                                .font(.subheadline.weight(.semibold))
                                 .frame(maxWidth: .infinity, minHeight: 48)
+                                .contentTransition(.symbolEffect(.replace))
+                            }
+                            .buttonStyle(.glass)
+                            .tint(saveFeedback == .saved ? Palette.teal : .primary)
+                            .buttonBorderShape(.capsule)
+                            .disabled(saveFeedback == .saving)
+                            .accessibilityIdentifier("poster-save-button")
+
+                            Button {
+                                TactileEngine.shared.faderDetent()
+                                presentSystemShareSheet(image: image)
+                            } label: {
+                                Label(L10n.tr("poster.share_btn"), systemImage: "square.and.arrow.up")
+                                    .font(.subheadline.weight(.semibold))
+                                    .frame(maxWidth: .infinity, minHeight: 48)
+                            }
+                            .buttonStyle(.glassProminent)
+                            .tint(Palette.accent)
+                            .buttonBorderShape(.capsule)
+                            .accessibilityIdentifier("poster-share-button")
                         }
-                        .buttonStyle(.glassProminent)
-                        .tint(Palette.accent)
-                        .buttonBorderShape(.capsule)
-                        .accessibilityIdentifier("poster-share-button")
                     }
                 }
                 .padding(.horizontal, 18)
@@ -502,6 +528,16 @@ struct PosterStudioSheet: View {
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
         .presentationCornerRadius(34)
+        .alert(L10n.tr("poster.photo_denied_title"), isPresented: $showPhotoPermissionAlert) {
+            Button(L10n.tr("poster.photo_open_settings")) {
+                if let url = URL(string: UIApplication.openSettingsURLString) {
+                    UIApplication.shared.open(url)
+                }
+            }
+            Button(L10n.tr("common.cancel"), role: .cancel) {}
+        } message: {
+            Text(L10n.tr("poster.photo_denied_msg"))
+        }
         .sheet(isPresented: $showCustomDate) {
             CustomDateSheet(customStart: $posterCustomStart, customEnd: $posterCustomEnd) {
                 hasChangedFilter = true
@@ -510,6 +546,10 @@ struct PosterStudioSheet: View {
         }
         .onChange(of: scrolledStyle) { _, _ in
             TactileEngine.shared.faderDetent()
+            saveFeedback = .idle
+        }
+        .onChange(of: theme) { _, _ in
+            saveFeedback = .idle
         }
         .task(id: filterTaskKey) {
             guard hasChangedFilter, !samples.isEmpty else { return }
@@ -520,6 +560,38 @@ struct PosterStudioSheet: View {
                 renderPoster()
             } else {
                 renderedImage = nil
+            }
+        }
+    }
+
+    private func savePosterToPhotos(_ image: UIImage) {
+        guard saveFeedback != .saving else { return }
+        TactileEngine.shared.faderDetent()
+        saveFeedback = .saving
+        Task { @MainActor in
+            let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
+            guard status == .authorized || status == .limited else {
+                saveFeedback = .idle
+                showPhotoPermissionAlert = true
+                return
+            }
+            do {
+                try await PHPhotoLibrary.shared().performChanges {
+                    PHAssetChangeRequest.creationRequestForAsset(from: image)
+                }
+                TactileEngine.shared.lockConfirm()
+                withAnimation(reduceMotion ? nil : Motion.snappy) {
+                    saveFeedback = .saved
+                }
+                try? await Task.sleep(for: .seconds(2.4))
+                if !Task.isCancelled && saveFeedback == .saved {
+                    withAnimation(reduceMotion ? nil : Motion.fluid) {
+                        saveFeedback = .idle
+                    }
+                }
+            } catch {
+                saveFeedback = .idle
+                showPhotoPermissionAlert = true
             }
         }
     }
@@ -949,37 +1021,94 @@ struct PosterStudioSheet: View {
                 }
 
                 HStack(alignment: .center, spacing: 14) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(L10n.tr("poster.dna.kicker"))
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(theme.warmAccent)
+                    VStack(alignment: .leading, spacing: 5) {
+                        HStack(spacing: 4) {
+                            Image(systemName: persona.symbol)
+                                .font(.system(size: 10, weight: .bold))
+                                .foregroundStyle(theme.warmAccent)
+                            Text(L10n.tr("poster.dna.kicker"))
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(theme.warmAccent)
+                        }
                         Text(persona.title)
                             .font(.system(size: 24, weight: .bold, design: .rounded))
                             .tracking(-0.5)
                             .foregroundStyle(theme.primaryInk)
                             .lineLimit(1)
                             .minimumScaleFactor(0.8)
-                        if let styleTag {
-                            Text(styleTag)
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(theme.accent)
-                                .padding(.horizontal, 9).padding(.vertical, 3.5)
-                                .background(theme.accent.opacity(theme.isLight ? 0.12 : 0.20), in: Capsule())
-                        }
-                        Text(funEquivalentLine(report.seconds))
+                        Text(persona.code)
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(theme.accent)
+                            .padding(.horizontal, 9).padding(.vertical, 3.5)
+                            .background(theme.accent.opacity(theme.isLight ? 0.12 : 0.20), in: Capsule())
+                        Text("「\(persona.motto)」")
                             .font(.caption2.weight(.medium))
-                            .monospacedDigit()
                             .foregroundStyle(theme.secondaryInk)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
+                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
                             .padding(.top, 2)
                     }
 
                     Spacer(minLength: 4)
 
                     miniSonicDial
-                        .frame(width: 112, height: 112)
+                        .frame(width: 108, height: 108)
                 }
+
+                HStack(spacing: 6) {
+                    ForEach(persona.tags, id: \.self) { tag in
+                        Text(tag)
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(theme.primaryInk.opacity(0.88))
+                            .padding(.horizontal, 8.5).padding(.vertical, 4)
+                            .background(theme.tileFill, in: Capsule())
+                            .lineLimit(1)
+                    }
+                    if let styleTag {
+                        Text(styleTag)
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(theme.warmAccent)
+                            .padding(.horizontal, 8.5).padding(.vertical, 4)
+                            .background(theme.warmAccent.opacity(theme.isLight ? 0.12 : 0.18), in: Capsule())
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
+                }
+
+                // 4 Bipolar NetEase-Style Trait Micro-Bars on DNA Poster
+                let axisCols = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
+                LazyVGrid(columns: axisCols, spacing: 8) {
+                    ForEach(persona.axes) { axis in
+                        let v = min(max(axis.value, 0.08), 0.92)
+                        VStack(spacing: 4) {
+                            HStack {
+                                Text(axis.leftLabel)
+                                    .font(.system(size: 9.5, weight: v < 0.5 ? .bold : .medium))
+                                    .foregroundStyle(v < 0.5 ? theme.primaryInk : theme.secondaryInk)
+                                Spacer()
+                                Text(axis.rightLabel)
+                                    .font(.system(size: 9.5, weight: v >= 0.5 ? .bold : .medium))
+                                    .foregroundStyle(v >= 0.5 ? theme.primaryInk : theme.secondaryInk)
+                            }
+                            GeometryReader { g in
+                                let w = g.size.width
+                                ZStack(alignment: .leading) {
+                                    Capsule().fill(theme.rule).frame(height: 4)
+                                    let x0 = min(w * 0.5, w * v)
+                                    let sw = max(4, abs(w * v - w * 0.5))
+                                    Capsule().fill(theme.accent).frame(width: sw, height: 4).offset(x: x0)
+                                    Circle()
+                                        .fill(theme.primaryInk)
+                                        .frame(width: 7.5, height: 7.5)
+                                        .offset(x: min(max(0, w * v - 3.75), max(0, w - 7.5)))
+                                }
+                            }
+                            .frame(height: 8)
+                        }
+                    }
+                }
+                .padding(.horizontal, 12).padding(.vertical, 10)
+                .background(theme.tileFill, in: RoundedRectangle(cornerRadius: 16))
 
                 let cols = [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)]
                 LazyVGrid(columns: cols, spacing: 10) {
@@ -1022,22 +1151,20 @@ struct PosterStudioSheet: View {
                     )
                 }
 
-                if let top = topDevice {
-                    HStack(spacing: 8) {
-                        Image(systemName: "waveform")
-                            .font(.caption.weight(.bold))
-                            .foregroundStyle(theme.accent)
-                        Text(L10n.fmt("poster.dna.tagline_fmt", signature.hourRange(signature.peakHour), top.headphone.localizedName))
-                            .font(.caption.weight(.medium))
-                            .monospacedDigit()
-                            .foregroundStyle(theme.primaryInk)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                    }
-                    .padding(.horizontal, 12).padding(.vertical, 9)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(theme.tileFill, in: RoundedRectangle(cornerRadius: 14))
+                HStack(spacing: 8) {
+                    Image(systemName: "waveform")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(theme.accent)
+                    Text(persona.narrative(duration: duration))
+                        .font(.caption2.weight(.medium))
+                        .monospacedDigit()
+                        .foregroundStyle(theme.primaryInk)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
+                .padding(.horizontal, 12).padding(.vertical, 9)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(theme.tileFill, in: RoundedRectangle(cornerRadius: 14))
             }
             .padding(24)
         }
@@ -1384,5 +1511,27 @@ struct PosterStudioSheet: View {
         .padding(.horizontal, 10).padding(.vertical, 9)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(theme.tileFill, in: RoundedRectangle(cornerRadius: 14))
+    }
+
+    @MainActor
+    private func presentSystemShareSheet(image: UIImage) {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let keyWindow = scenes.flatMap(\.windows).first(where: \.isKeyWindow) ?? scenes.flatMap(\.windows).first
+        guard var topVC = keyWindow?.rootViewController else { return }
+        while let presented = topVC.presentedViewController {
+            topVC = presented
+        }
+        let activityVC = UIActivityViewController(activityItems: [image], applicationActivities: nil)
+        if let popover = activityVC.popoverPresentationController {
+            popover.sourceView = topVC.view
+            popover.sourceRect = CGRect(
+                x: topVC.view.bounds.midX,
+                y: topVC.view.bounds.maxY - 64,
+                width: 1,
+                height: 1
+            )
+            popover.permittedArrowDirections = [.down]
+        }
+        topVC.present(activityVC, animated: true)
     }
 }

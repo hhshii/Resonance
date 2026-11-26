@@ -433,6 +433,123 @@ import XCTest
         XCUIDevice.shared.orientation = .portrait
     }
 
+    @MainActor
+    func testManageHeadphonesToggleAndRestore() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = launchSettings + ["-ResonanceUITestSeed", "-ResonanceForceLight"]
+        app.launch()
+
+        let totalEl = element("overview-total-duration", in: app)
+        XCTAssertTrue(totalEl.waitForExistence(timeout: 15))
+        let originalTotal = totalEl.label
+        XCTAssertFalse(originalTotal.isEmpty)
+
+        // 1. Open Settings -> 管理耳机
+        app.buttons["open-settings-button"].tap()
+        let manageLink = element("settings-manage-headphones-link", in: app)
+        XCTAssertTrue(manageLink.waitForExistence(timeout: 5), "设置页应显示管理耳机入口")
+        manageLink.tap()
+
+        let toggle0 = app.switches["manage-headphone-toggle-0"].firstMatch
+        let toggle1 = app.switches["manage-headphone-toggle-1"].firstMatch
+        XCTAssertTrue(toggle0.waitForExistence(timeout: 5), "管理耳机页应展示全部耳机开关")
+        XCTAssertTrue(toggle1.exists)
+        screenshot("Manage-01-All-Enabled")
+
+        // 2. Batch toggle OFF first two headphones (zero modal alerts!)
+        toggle0.switches.firstMatch.exists ? toggle0.switches.firstMatch.tap() : toggle0.tap()
+        toggle1.switches.firstMatch.exists ? toggle1.switches.firstMatch.tap() : toggle1.tap()
+
+        let enableAllBtn = element("manage-headphones-enable-all", in: app)
+        XCTAssertTrue(enableAllBtn.waitForExistence(timeout: 5), "关闭部分耳机后应出现全部计入统计按钮")
+        screenshot("Manage-02-Two-Excluded")
+
+        app.buttons["settings-done-button"].tap()
+
+        // 3. Verify Overview total duration decreased immediately
+        XCTAssertTrue(totalEl.waitForExistence(timeout: 8))
+        let reducedTotal = totalEl.label
+        XCTAssertNotEqual(reducedTotal, originalTotal, "关闭主力耳机后，总览累计时长应立即剔除对应数据")
+
+        // 4. Verify Gear tab reflects only the 2 remaining headphones cleanly
+        tapNativeTab("耳机", in: app)
+        XCTAssertTrue(app.buttons["device-inspect-0"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.staticTexts["共 2 副耳机"].waitForExistence(timeout: 5), "耳机页应仅显示剩余 2 副耳机")
+        screenshot("Manage-03-Gear-Filtered")
+
+        // 5. Reopen Settings -> 管理耳机 and tap 全部计入统计
+        app.buttons["open-settings-button"].tap()
+        XCTAssertTrue(manageLink.waitForExistence(timeout: 5))
+        manageLink.tap()
+        XCTAssertTrue(enableAllBtn.waitForExistence(timeout: 5))
+        enableAllBtn.tap()
+        XCTAssertFalse(enableAllBtn.waitForExistence(timeout: 2), "全部启用后应隐藏全部计入统计按钮")
+        screenshot("Manage-04-Restored-All")
+
+        app.buttons["settings-done-button"].tap()
+
+        // 6. Verify Overview total duration matches original exact value
+        tapNativeTab("总览", in: app)
+        XCTAssertTrue(totalEl.waitForExistence(timeout: 8))
+        XCTAssertEqual(totalEl.label, originalTotal, "恢复全部耳机后，总览累计时长应完全还原")
+    }
+
+    @MainActor
+    func testPersonaDarkAirPodsAndPosterSave() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = launchSettings + ["-ResonanceUITestSeed", "-ResonanceForceDark"]
+        app.launch()
+
+        XCTAssertTrue(element("overview-total-duration", in: app).waitForExistence(timeout: 15))
+
+        // 1. Scroll Overview to inspect the new NetEase-style Acoustic Persona card in Dark Mode
+        let personaCard = element("overview-persona-card", in: app)
+        for _ in 0..<4 where !personaCard.isHittable {
+            app.swipeUp()
+        }
+        XCTAssertTrue(personaCard.waitForExistence(timeout: 5), "总览页应展示网易云风格声学人格卡片")
+        screenshot("Dark-01-Overview-Persona")
+
+        // 2. Inspect Gear tab in Dark Mode (cleaned fringe-free AirPods + Apple.com floating motion)
+        tapNativeTab("耳机", in: app)
+        XCTAssertTrue(app.buttons["device-inspect-0"].waitForExistence(timeout: 8))
+        screenshot("Dark-02-Gear-AirPodsMax")
+
+        // Tap AirPods Pro 2 row in Gear list to focus AirPods Pro in Dark Mode
+        let secondDot = element("gear-stage-dot-airpods-pro-2-usbc", in: app)
+        if secondDot.waitForExistence(timeout: 3) {
+            secondDot.tap()
+            screenshot("Dark-03-Gear-AirPodsPro")
+        }
+
+        // 3. Open Share Poster Studio, switch to DNA poster, verify Save Image + Share buttons
+        let posterBtn = app.buttons["open-poster-studio"].firstMatch
+        XCTAssertTrue(posterBtn.waitForExistence(timeout: 5))
+        posterBtn.tap()
+
+        let saveBtn = element("poster-save-button", in: app)
+        let shareBtn = element("poster-share-button", in: app)
+        XCTAssertTrue(saveBtn.waitForExistence(timeout: 8), "分享页底部应显示「保存图片」按钮")
+        XCTAssertTrue(shareBtn.waitForExistence(timeout: 5), "分享页底部应显示「分享」按钮")
+
+        let dnaTab = element("poster-style-dna", in: app)
+        if dnaTab.waitForExistence(timeout: 5) {
+            dnaTab.tap()
+            screenshot("Dark-04-Poster-DNA-Save")
+        }
+
+        // Tap Share button to verify native UIActivityViewController opens cleanly with Save Image option
+        shareBtn.tap()
+        let shareOpened = app.otherElements["ActivityListView"].waitForExistence(timeout: 6)
+            || app.buttons["存储图像"].waitForExistence(timeout: 2)
+            || app.buttons["Save Image"].waitForExistence(timeout: 2)
+            || app.buttons["拷贝"].waitForExistence(timeout: 2)
+        XCTAssertTrue(shareOpened, "点击分享按钮后应弹出原生系统分享菜单")
+        screenshot("Dark-05-Native-Share-Sheet")
+    }
+
     private func tapNativeTab(_ title: String, in app: XCUIApplication) {
         let tabBarBtn = app.tabBars.buttons[title].firstMatch
         if tabBarBtn.waitForExistence(timeout: 2.0) {

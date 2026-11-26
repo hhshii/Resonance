@@ -118,6 +118,7 @@ struct ListeningView: View {
 
     @State private var inspectedDevice: DeviceListeningTotal?
     @State private var inspectedDeviceReport: ListeningReport?
+    @State private var onboardingRevealed = false
 
     private var normalizedCustomRange: ClosedRange<Date>? {
         guard store.range == .custom else { return nil }
@@ -148,7 +149,12 @@ struct ListeningView: View {
 
     private var coldLaunchSnapshot: ReportSnapshot? {
         guard let cached = store.cachedLaunch,
-              cached.isCompatible(range: store.range, day: calendar.startOfDay(for: today), calendar: calendar) else {
+              cached.isCompatible(
+                range: store.range,
+                day: calendar.startOfDay(for: today),
+                calendar: calendar,
+                excludedDeviceIDs: store.excludedDeviceIDs.sorted()
+              ) else {
             return nil
         }
         let totals = cached.headphones.compactMap { item -> DeviceListeningTotal? in
@@ -455,7 +461,9 @@ struct ListeningView: View {
                         .padding(.top, 4)
                 }
 
-                if let snapshot {
+                if store.allHeadphonesExcluded {
+                    allExcludedStage
+                } else if let snapshot {
                     if snapshot.key == expectedKey && snapshot.report.seconds == 0 && (!allowEmptyDeviceReport || snapshot.devices.isEmpty) {
                         emptyFilterStage(for: targetSpace)
                     } else {
@@ -622,8 +630,12 @@ struct ListeningView: View {
                         hours: [0.1, 0.05, 0, 0, 0, 0.1, 0.3, 0.65, 0.9, 0.7, 0.85, 1.0,
                                 0.75, 0.6, 0.55, 0.68, 0.72, 0.8, 0.6, 0.45, 0.55, 0.82, 0.45, 0.2],
                         badgeText: L10n.tr("app.title"),
-                        size: 236
+                        size: 236,
+                        animated: true
                     )
+                    .scaleEffect(onboardingRevealed || reduceMotion ? 1.0 : 0.94)
+                    .opacity(onboardingRevealed || reduceMotion ? 1.0 : 0.0)
+                    .animation(reduceMotion ? nil : .spring(duration: 0.72, bounce: 0.16), value: onboardingRevealed)
 
                     VStack(spacing: 10) {
                         Text(store.isLoading
@@ -641,6 +653,9 @@ struct ListeningView: View {
                             .lineSpacing(3)
                             .padding(.horizontal, 8)
                     }
+                    .offset(y: onboardingRevealed || reduceMotion ? 0 : 14)
+                    .opacity(onboardingRevealed || reduceMotion ? 1.0 : 0.0)
+                    .animation(reduceMotion ? nil : .spring(duration: 0.64, bounce: 0.12).delay(0.08), value: onboardingRevealed)
 
                     if !store.isLoading && !store.didRequest {
                         SculptedBentoCard(padding: 18, cornerRadius: 26, spacing: 14) {
@@ -650,6 +665,9 @@ struct ListeningView: View {
                             EditorialRule()
                             onboardingFeature("lock.shield", Palette.teal, L10n.tr("onboarding.feat3.title"), L10n.tr("onboarding.feat3.desc"))
                         }
+                        .offset(y: onboardingRevealed || reduceMotion ? 0 : 18)
+                        .opacity(onboardingRevealed || reduceMotion ? 1.0 : 0.0)
+                        .animation(reduceMotion ? nil : .spring(duration: 0.64, bounce: 0.12).delay(0.16), value: onboardingRevealed)
                     }
 
                     if store.isLoading {
@@ -696,12 +714,18 @@ struct ListeningView: View {
                             .foregroundStyle(Palette.muted)
                             .accessibilityIdentifier("onboarding-methodology")
                         }
+                        .offset(y: onboardingRevealed || reduceMotion ? 0 : 16)
+                        .opacity(onboardingRevealed || reduceMotion ? 1.0 : 0.0)
+                        .animation(reduceMotion ? nil : .spring(duration: 0.64, bounce: 0.12).delay(0.24), value: onboardingRevealed)
                     }
 
                         Spacer(minLength: 20)
                     }
                     .padding(.horizontal, 22)
                     .frame(minHeight: proxy.size.height)
+                    .onAppear {
+                        onboardingRevealed = true
+                    }
                 }
 
                 Button {
@@ -728,6 +752,7 @@ struct ListeningView: View {
             Image(systemName: icon)
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(color)
+                .symbolEffect(.breathe.plain.byLayer, options: .repeating, isActive: onboardingRevealed && !reduceMotion)
                 .frame(width: 34, height: 34)
                 .background(color.opacity(0.13), in: Circle())
                 .accessibilityHidden(true)
@@ -736,6 +761,40 @@ struct ListeningView: View {
                 Text(detail).font(.caption).foregroundStyle(Palette.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
+        }
+    }
+
+    private var allExcludedStage: some View {
+        VStack(spacing: 16) {
+            Spacer()
+            SculptedBentoCard(padding: 24, cornerRadius: 28) {
+                ContentUnavailableView {
+                    Label(L10n.tr("empty.all_excluded_title"), systemImage: "eye.slash")
+                } description: {
+                    Text(L10n.tr("empty.all_excluded_desc"))
+                } actions: {
+                    Button(L10n.tr("settings.excluded.restore_all")) {
+                        TactileEngine.shared.lockConfirm()
+                        withAnimation(reduceMotion ? nil : Motion.fluid) {
+                            store.restoreAllExcludedHeadphones()
+                        }
+                    }
+                    .buttonStyle(.glassProminent)
+                    .tint(Palette.accent)
+                    .buttonBorderShape(.capsule)
+                    .accessibilityIdentifier("all-excluded-restore-button")
+
+                    Button(L10n.tr("empty.open_settings")) {
+                        TactileEngine.shared.faderDetent()
+                        modal = .settings
+                    }
+                    .buttonStyle(.glass)
+                    .buttonBorderShape(.capsule)
+                    .accessibilityIdentifier("all-excluded-open-settings")
+                }
+            }
+            .padding(.horizontal, 20)
+            Spacer()
         }
     }
 
@@ -796,6 +855,7 @@ struct ListeningView: View {
         }
         let samples = store.samples
         guard !samples.isEmpty else {
+            snapshots.removeAll()
             if isAll { lastAllSnapshot = nil }
             lastOverviewSnapshot = nil
             return

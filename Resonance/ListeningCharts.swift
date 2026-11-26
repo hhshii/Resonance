@@ -901,22 +901,12 @@ private final class HardwareRenderCache {
                 height: drawH
             )
 
-            // Pass 1: Soft diffuse silhouette-hugging optical shadow (baked once into cache!)
+            // Single crisp pass: bake one soft optical shadow without double-drawing semi-transparent alpha edges!
             cg.saveGState()
             cg.setShadow(
-                offset: CGSize(width: 0, height: max(2, qSize * 0.06)),
-                blur: max(3, qSize * 0.09) * 2.0,
-                color: UIColor.black.withAlphaComponent(isDark ? 0.50 : 0.14).cgColor
-            )
-            source.draw(in: targetRect)
-            cg.restoreGState()
-
-            // Pass 2: Tight crisp contact shadow + crisp @3x downsampled image on top
-            cg.saveGState()
-            cg.setShadow(
-                offset: CGSize(width: 0, height: max(1, qSize * 0.018)),
-                blur: max(1, qSize * 0.024) * 2.0,
-                color: UIColor.black.withAlphaComponent(isDark ? 0.28 : 0.07).cgColor
+                offset: CGSize(width: 0, height: max(2, qSize * (isDark ? 0.045 : 0.05))),
+                blur: max(3, qSize * (isDark ? 0.085 : 0.075)) * 2.0,
+                color: UIColor.black.withAlphaComponent(isDark ? 0.44 : 0.15).cgColor
             )
             source.draw(in: targetRect)
             cg.restoreGState()
@@ -927,67 +917,188 @@ private final class HardwareRenderCache {
     }
 }
 
-// MARK: - Photorealistic Studio Hardware Render (Zero Offscreen Shadow Passes, Pure Cached @3x Blit)
+// MARK: - Photorealistic Studio Hardware Render (With Apple.com AirPods 3D Floating & Spatial Aura Motion)
 
 struct HardwareProductView: View {
     let kind: HeadphoneVisualKind
     var size: CGFloat = 140
     var usesTilt: Bool = false
+    var isAnimating: Bool = false
 
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var isAirPods: Bool {
+        switch kind {
+        case .airPodsPro, .airPodsProCase, .airPodsOpen, .airPodsClassic, .airPodsMax:
+            return true
+        default:
+            return false
+        }
+    }
+
+    private var isWhiteShell: Bool {
+        switch kind {
+        case .airPodsPro, .airPodsProCase, .airPodsOpen, .airPodsClassic:
+            return true
+        default:
+            return false
+        }
+    }
 
     var body: some View {
-        let isWhiteShell: Bool = {
-            switch kind {
-            case .airPodsPro, .airPodsProCase, .airPodsOpen, .airPodsClassic: return true
-            default: return false
+        if isAnimating && !reduceMotion && size >= 110 {
+            TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { timeline in
+                let t = timeline.date.timeIntervalSinceReferenceDate
+                animatedStage(t: t)
             }
-        }()
+            .frame(width: size, height: size)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        } else {
+            staticStage
+                .frame(width: size, height: size)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+    }
+
+    private var staticStage: some View {
         ZStack {
-            // Feather-soft cool studio backdrop behind white ceramic AirPods in Light mode
-            if scheme == .light && isWhiteShell && size >= 90 {
-                Circle()
-                    .fill(
-                        RadialGradient(
-                            colors: [
-                                Color(red: 0.78, green: 0.84, blue: 0.93).opacity(0.24),
-                                Color(red: 0.85, green: 0.90, blue: 0.96).opacity(0.09),
-                                .clear
-                            ],
-                            center: .center,
-                            startRadius: size * 0.05,
-                            endRadius: size * 0.48
-                        )
-                    )
-                    .frame(width: size * 1.06, height: size * 1.06)
+            lightModeBackdrop
+            hardwareBitmap
+        }
+    }
+
+    @ViewBuilder
+    private func animatedStage(t: TimeInterval) -> some View {
+        // Apple.com zero-gravity product showcase physics:
+        // Slow harmonic levitation + subtle 3D perspective yaw/pitch + synchronized breathing contact shadow
+        let liftAmp: Double = kind == .airPodsMax ? 5.2 : 6.2
+        let floatY = -sin(t * 1.12) * liftAmp - cos(t * 2.04) * (liftAmp * 0.22)
+        let yawDeg = sin(t * 0.78) * (isAirPods ? 5.4 : 3.2)
+        let pitchDeg = cos(t * 0.62) * (isAirPods ? 2.6 : 1.6)
+        let liftNorm = (sin(t * 1.12) + 1.0) * 0.5 // 0 = low, 1 = high
+        let shadowScale = 1.0 - liftNorm * 0.16
+        let shadowOpacity = (scheme == .dark ? 0.42 : 0.14) * (1.0 - liftNorm * 0.30)
+
+        ZStack {
+            lightModeBackdrop
+
+            // Apple.com AirPods Spatial Audio concentric expanding acoustic ripples
+            if isAirPods {
+                airPodsSpatialRipples(t: t)
             }
 
-            // Single flat @3x cached bitmap blit with dual optical shadow pre-baked (0ms GPU blur!)
-            if let cached = HardwareRenderCache.shared.rendered(
-                assetName: kind.assetName,
-                size: size,
-                isDark: scheme == .dark
-            ) {
-                Image(uiImage: cached.image)
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: size + cached.pad * 2, height: size + cached.pad * 2)
-            } else {
-                Image(systemName: kind.fallbackSymbol)
-                    .resizable()
-                    .scaledToFit()
-                    .padding(size * 0.22)
-                    .foregroundStyle(.secondary)
-                    .frame(width: size, height: size)
+            // Synchronized physical contact shadow breathing beneath floating AirPods
+            Ellipse()
+                .fill(
+                    RadialGradient(
+                        colors: [
+                            Color.black.opacity(shadowOpacity),
+                            Color.black.opacity(shadowOpacity * 0.35),
+                            .clear
+                        ],
+                        center: .center,
+                        startRadius: 2,
+                        endRadius: size * 0.30
+                    )
+                )
+                .frame(width: size * 0.54 * shadowScale, height: size * 0.11 * shadowScale)
+                .offset(y: size * 0.43)
+
+            hardwareBitmap
+                .rotation3DEffect(
+                    .degrees(yawDeg),
+                    axis: (x: 0.12, y: 1.0, z: 0.0),
+                    perspective: 0.52
+                )
+                .rotation3DEffect(
+                    .degrees(pitchDeg),
+                    axis: (x: 1.0, y: 0.0, z: 0.0),
+                    perspective: 0.52
+                )
+                .offset(y: floatY)
+        }
+    }
+
+    @ViewBuilder
+    private func airPodsSpatialRipples(t: TimeInterval) -> some View {
+        let waveCount = kind == .airPodsMax ? 2 : 3
+        let cycleSeconds: Double = kind == .airPodsMax ? 4.4 : 3.8
+        let waveTint: Color = kind == .airPodsMax ? Palette.teal : Palette.accent
+
+        ZStack {
+            ForEach(0..<waveCount, id: \.self) { idx in
+                let raw = (t / cycleSeconds + Double(idx) / Double(waveCount))
+                let phase = raw - floor(raw) // 0...1
+                let eased = 1.0 - pow(1.0 - phase, 1.8)
+                let ringScale = 0.56 + eased * 0.58
+                let ringOpacity = sin(phase * .pi) * (scheme == .dark ? 0.30 : 0.22)
+
+                Circle()
+                    .strokeBorder(
+                        AngularGradient(
+                            colors: [
+                                waveTint.opacity(ringOpacity),
+                                Palette.accentBright.opacity(ringOpacity * 0.65),
+                                waveTint.opacity(ringOpacity * 0.25),
+                                waveTint.opacity(ringOpacity)
+                            ],
+                            center: .center,
+                            angle: .degrees(t * 22.0 + Double(idx) * 120.0)
+                        ),
+                        lineWidth: kind == .airPodsMax ? 1.4 : 1.15
+                    )
+                    .frame(width: size * 0.94, height: size * 0.94)
+                    .scaleEffect(ringScale)
             }
         }
-        .frame(width: size, height: size)
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
+    }
+
+    @ViewBuilder
+    private var lightModeBackdrop: some View {
+        if scheme == .light && isWhiteShell && size >= 90 {
+            Circle()
+                .fill(
+                    RadialGradient(
+                        colors: [
+                            Color(red: 0.78, green: 0.84, blue: 0.93).opacity(0.24),
+                            Color(red: 0.85, green: 0.90, blue: 0.96).opacity(0.09),
+                            .clear
+                        ],
+                        center: .center,
+                        startRadius: size * 0.05,
+                        endRadius: size * 0.48
+                    )
+                )
+                .frame(width: size * 1.06, height: size * 1.06)
+        }
+    }
+
+    @ViewBuilder
+    private var hardwareBitmap: some View {
+        if let cached = HardwareRenderCache.shared.rendered(
+            assetName: kind.assetName,
+            size: size,
+            isDark: scheme == .dark
+        ) {
+            Image(uiImage: cached.image)
+                .resizable()
+                .scaledToFit()
+                .frame(width: size + cached.pad * 2, height: size + cached.pad * 2)
+        } else {
+            Image(systemName: kind.fallbackSymbol)
+                .resizable()
+                .scaledToFit()
+                .padding(size * 0.22)
+                .foregroundStyle(.secondary)
+                .frame(width: size, height: size)
+        }
     }
 }
 
-// MARK: - Serene Spatial Acoustic Wave Sculpture (Used on "All Headphones" Hero Stage & Onboarding)
+// MARK: - Serene Spatial Acoustic Wave Sculpture (Used on "All Headphones" Hero Stage & Animated Onboarding)
 
 struct LivingAcousticCore: View {
     let hours: [Double]
@@ -995,8 +1106,10 @@ struct LivingAcousticCore: View {
     var badgeText: String? = nil
     var subBadgeText: String? = nil
     var size: CGFloat = 214
+    var animated: Bool = false
 
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var normalizedCurve: [Double] {
         let count = 24
@@ -1018,16 +1131,27 @@ struct LivingAcousticCore: View {
     }
 
     var body: some View {
-        let curve = normalizedCurve
+        if animated && !reduceMotion {
+            TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { timeline in
+                waveSculpture(phase: timeline.date.timeIntervalSinceReferenceDate)
+            }
+        } else {
+            waveSculpture(phase: 0)
+        }
+    }
 
-        ZStack {
-            // Whisper-soft atmospheric sapphire aura floating in open space (no hard circle border!)
+    private func waveSculpture(phase: Double) -> some View {
+        let curve = normalizedCurve
+        let auraBreath = animated ? (1.0 + 0.08 * sin(phase * 1.15)) : 1.0
+
+        return ZStack {
+            // Whisper-soft atmospheric sapphire aura breathing in open space
             Ellipse()
                 .fill(
                     RadialGradient(
                         colors: [
-                            Palette.accent.opacity(scheme == .dark ? 0.28 : 0.15),
-                            Palette.accentBright.opacity(scheme == .dark ? 0.10 : 0.05),
+                            Palette.accent.opacity(scheme == .dark ? 0.30 : 0.16),
+                            Palette.accentBright.opacity(scheme == .dark ? 0.12 : 0.06),
                             .clear
                         ],
                         center: .center,
@@ -1036,8 +1160,9 @@ struct LivingAcousticCore: View {
                     )
                 )
                 .frame(width: size * 1.55, height: size * 0.76)
+                .scaleEffect(auraBreath)
 
-            // Three-layer gossamer Apple Spatial Audio wave sculpture driven by your real 24h rhythm
+            // Three-layer gossamer Apple Spatial Audio wave sculpture
             Canvas { ctx, canvasSize in
                 let w = canvasSize.width
                 let h = canvasSize.height
@@ -1051,9 +1176,10 @@ struct LivingAcousticCore: View {
                     let i1 = min(curve.count - 1, i0 + 1)
                     let f = pos - Double(i0)
                     let smoothF = f * f * (3 - 2 * f)
-                    let env = pow(sin(t * .pi), 1.35) // graceful taper to zero at left & right edges
+                    let env = pow(sin(t * .pi), 1.35)
                     let val = curve[i0] * (1 - smoothF) + curve[i1] * smoothF
-                    return env * (0.14 + 0.86 * val)
+                    let breathe = animated ? (0.88 + 0.14 * sin(phase * 1.35 + t * 5.2)) : 1.0
+                    return env * (0.14 + 0.86 * val) * breathe
                 }
 
                 // Subtle horizon baseline
@@ -1070,25 +1196,24 @@ struct LivingAcousticCore: View {
                     lineWidth: 0.9
                 )
 
-                // Back-to-front translucent harmonic wave ribbons (upper crest + mirrored delicate reflection)
-                let layers: [(scale: Double, phase: Double, fillTop: Color, fillBottom: Color, stroke: Color, width: CGFloat)] = [
+                let layers: [(scale: Double, phase: Double, speed: Double, fillTop: Color, fillBottom: Color, stroke: Color, width: CGFloat)] = [
                     (
-                        0.72, 1.35,
-                        Palette.accentBright.opacity(scheme == .dark ? 0.20 : 0.14),
+                        0.72, 1.35, -1.15,
+                        Palette.accentBright.opacity(scheme == .dark ? 0.22 : 0.14),
                         .clear,
-                        Palette.accentBright.opacity(scheme == .dark ? 0.32 : 0.24),
+                        Palette.accentBright.opacity(scheme == .dark ? 0.36 : 0.26),
                         1.4
                     ),
                     (
-                        0.88, -0.75,
-                        Palette.teal.opacity(scheme == .dark ? 0.22 : 0.14),
+                        0.88, -0.75, 1.55,
+                        Palette.teal.opacity(scheme == .dark ? 0.24 : 0.15),
                         .clear,
-                        Palette.teal.opacity(scheme == .dark ? 0.42 : 0.32),
+                        Palette.teal.opacity(scheme == .dark ? 0.45 : 0.34),
                         1.6
                     ),
                     (
-                        1.0, 0.0,
-                        Palette.accent.opacity(scheme == .dark ? 0.40 : 0.24),
+                        1.0, 0.0, 1.95,
+                        Palette.accent.opacity(scheme == .dark ? 0.42 : 0.25),
                         Palette.accent.opacity(0.02),
                         Palette.accent,
                         2.6
@@ -1109,7 +1234,8 @@ struct LivingAcousticCore: View {
                         let t = Double(s) / Double(samples)
                         let x = w * (0.04 + 0.92 * t)
                         let energy = sampleEnergy(at: t)
-                        let carrier = 0.72 + 0.28 * sin(t * .pi * 5.0 + layer.phase)
+                        let travel = animated ? phase * layer.speed : 0.0
+                        let carrier = 0.72 + 0.28 * sin(t * .pi * 5.0 + layer.phase + travel)
                         let amp = maxAmp * layer.scale * energy * carrier
                         topPts.append(CGPoint(x: x, y: midY - amp))
                         botPts.append(CGPoint(x: x, y: midY + amp * 0.54))
@@ -1152,14 +1278,15 @@ struct LivingAcousticCore: View {
                     )
                 }
 
-                // Crisp sculpted vertical acoustic resonance bars subtly floating at the wave center
+                // Crisp sculpted vertical acoustic resonance bars gently breathing at wave center
                 let barCount = 21
                 let barSpacing = (w * 0.78) / CGFloat(barCount - 1)
                 let startX = w * 0.11
                 for i in 0..<barCount {
                     let t = Double(i) / Double(barCount - 1)
                     let e = sampleEnergy(at: t)
-                    let barH = max(4.0, maxAmp * 0.92 * e)
+                    let pulse = animated ? (0.82 + 0.24 * sin(phase * 2.4 - Double(i) * 0.42)) : 1.0
+                    let barH = max(4.0, maxAmp * 0.92 * e * pulse)
                     let x = startX + CGFloat(i) * barSpacing
                     let rect = CGRect(x: x - 1.6, y: midY - barH * 0.68, width: 3.2, height: barH)
                     let capsule = Path(roundedRect: rect, cornerRadius: 1.6)
@@ -1169,7 +1296,6 @@ struct LivingAcousticCore: View {
                     ctx.fill(capsule, with: .color(barColor))
                 }
             }
-            .drawingGroup()
             .frame(maxWidth: .infinity)
             .frame(height: size * 0.86)
 
@@ -1191,6 +1317,7 @@ struct LivingAcousticCore: View {
                             Image(systemName: "waveform")
                                 .font(.system(size: 10, weight: .bold))
                                 .foregroundStyle(Palette.accent)
+                                .symbolEffect(.variableColor.iterative.reversing, options: .repeating, isActive: animated && !reduceMotion)
                         }
                         Text(badgeText)
                             .font(.caption2.weight(.semibold))

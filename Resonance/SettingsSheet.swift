@@ -159,8 +159,20 @@ struct SettingsSheet: View {
         Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—"
     }
 
+    private var manageHeadphonesSummary: String {
+        let excludedCount = store.excludedHeadphones.count
+        if excludedCount > 0 {
+            return L10n.fmt("settings.manage_headphones.excluded_summary_fmt", excludedCount)
+        }
+        let total = store.managedHeadphones.count
+        if total > 0 {
+            return L10n.fmt("settings.manage_headphones.all_count_fmt", total)
+        }
+        return L10n.tr("settings.manage_headphones.none")
+    }
+
     private var isHealthConnectedWithData: Bool {
-        store.healthAvailable && (!store.samples.isEmpty || store.cachedLaunch != nil)
+        store.healthAvailable && store.hasDisplayableData
     }
 
     private var healthStatusColor: Color {
@@ -172,7 +184,7 @@ struct SettingsSheet: View {
 
     private var healthStatusTitle: String {
         if !store.healthAvailable { return L10n.tr("settings.health.unavailable") }
-        if !store.samples.isEmpty { return L10n.tr("settings.health.connected") }
+        if !store.samples.isEmpty || store.allHeadphonesExcluded { return L10n.tr("settings.health.connected") }
         if store.cachedLaunch != nil { return L10n.tr("settings.health.cached") }
         if store.didRequest { return L10n.tr("settings.health.no_records") }
         return L10n.tr("settings.health.not_connected")
@@ -181,6 +193,9 @@ struct SettingsSheet: View {
     private var healthStatusDetail: String? {
         if !store.samples.isEmpty {
             return L10n.fmt("settings.health.summary_fmt", store.samples.count.formatted(), store.headphones.count)
+        }
+        if store.allHeadphonesExcluded {
+            return L10n.tr("empty.all_excluded_title")
         }
         if let cached = store.cachedLaunch {
             return L10n.fmt("settings.health.cached_fmt", cached.headphones.count)
@@ -319,6 +334,20 @@ struct SettingsSheet: View {
                             onApplyDefaultRange(parsed)
                         }
                     }
+
+                    NavigationLink {
+                        ManageHeadphonesView(store: store, onDone: { dismiss() })
+                    } label: {
+                        LabeledContent {
+                            Text(manageHeadphonesSummary)
+                                .monospacedDigit()
+                                .lineLimit(1)
+                                .padding(.trailing, -6)
+                        } label: {
+                            Label(L10n.tr("settings.manage_headphones.title"), systemImage: "headphones")
+                        }
+                    }
+                    .accessibilityIdentifier("settings-manage-headphones-link")
 
                     Picker(selection: $appearanceRaw) {
                         ForEach(AppAppearancePreference.allCases) { mode in
@@ -962,5 +991,133 @@ struct ThemeColorGalleryView: View {
         .accessibilityLabel(option.localizedTitle)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityIdentifier("theme-color-option-\(option.rawValue)")
+    }
+}
+
+// MARK: - Manage Headphones Studio (All Devices Toggle & Batch Control)
+
+struct ManageHeadphonesView: View {
+    @ObservedObject var store: ListeningStore
+    var onDone: (() -> Void)? = nil
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.locale) private var locale
+
+    var body: some View {
+        let _ = locale
+        let allDevices = store.managedHeadphones
+        let includedCount = allDevices.filter { !store.isHeadphoneExcluded($0.id) }.count
+
+        Group {
+            if allDevices.isEmpty {
+                ScrollView(showsIndicators: false) {
+                    SculptedBentoCard(padding: 24, cornerRadius: 28) {
+                        ContentUnavailableView {
+                            Label(L10n.tr("settings.manage_headphones.empty_title"), systemImage: "headphones")
+                        } description: {
+                            Text(L10n.tr("settings.manage_headphones.empty_desc"))
+                        }
+                    }
+                    .padding(.horizontal, 18)
+                    .padding(.top, 20)
+                    .frame(maxWidth: 620)
+                    .frame(maxWidth: .infinity)
+                }
+                .background(Palette.canvas)
+            } else {
+                List {
+                    Section {
+                        ForEach(Array(allDevices.enumerated()), id: \.element.id) { idx, headphone in
+                            let isIncluded = !store.isHeadphoneExcluded(headphone.id)
+                            let seconds = store.managedDeviceSeconds[headphone.id] ?? 0
+                            HStack(spacing: 12) {
+                                HardwareProductView(kind: headphone.visualKind, size: 42)
+                                    .frame(width: 44, height: 44)
+                                    .opacity(isIncluded ? 1.0 : 0.42)
+
+                                VStack(alignment: .leading, spacing: 2) {
+                                    HStack(spacing: 6) {
+                                        Text(headphone.disambiguatedName(among: allDevices))
+                                            .font(.subheadline.weight(.semibold))
+                                            .foregroundStyle(isIncluded ? .primary : Palette.muted)
+                                            .lineLimit(1)
+                                        if !isIncluded {
+                                            Text(L10n.tr("settings.manage_headphones.excluded_badge"))
+                                                .font(.caption2.weight(.semibold))
+                                                .foregroundStyle(Palette.volume)
+                                                .padding(.horizontal, 6)
+                                                .padding(.vertical, 1.5)
+                                                .background(Palette.volume.opacity(0.11), in: Capsule())
+                                        }
+                                    }
+
+                                    let metaParts = [
+                                        headphone.displaySubtitle,
+                                        seconds > 0 ? L10n.duration(seconds) : nil
+                                    ].compactMap { $0 }
+                                    if !metaParts.isEmpty {
+                                        Text(metaParts.joined(separator: " · "))
+                                            .font(.caption)
+                                            .monospacedDigit()
+                                            .foregroundStyle(Palette.muted)
+                                            .lineLimit(1)
+                                    }
+                                }
+
+                                Spacer(minLength: 8)
+
+                                Toggle(
+                                    headphone.disambiguatedName(among: allDevices),
+                                    isOn: Binding(
+                                        get: { !store.isHeadphoneExcluded(headphone.id) },
+                                        set: { newValue in
+                                            TactileEngine.shared.faderDetent()
+                                            withAnimation(reduceMotion ? nil : Motion.fluid) {
+                                                store.setHeadphoneIncluded(headphone, included: newValue)
+                                            }
+                                        }
+                                    )
+                                )
+                                .labelsHidden()
+                                .tint(Palette.accent)
+                                .accessibilityIdentifier("manage-headphone-toggle-\(idx)")
+                            }
+                            .padding(.vertical, 2)
+                        }
+                    } header: {
+                        Text(L10n.fmt("settings.manage_headphones.section_header_fmt", includedCount, allDevices.count))
+                            .monospacedDigit()
+                    } footer: {
+                        Text(L10n.tr("settings.manage_headphones.footer"))
+                    }
+
+                    if !store.excludedDeviceIDs.isEmpty {
+                        Section {
+                            Button {
+                                TactileEngine.shared.lockConfirm()
+                                withAnimation(reduceMotion ? nil : Motion.fluid) {
+                                    store.restoreAllExcludedHeadphones()
+                                }
+                            } label: {
+                                Text(L10n.tr("settings.manage_headphones.enable_all"))
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(Palette.accent)
+                                    .frame(maxWidth: .infinity)
+                            }
+                            .accessibilityIdentifier("manage-headphones-enable-all")
+                        }
+                    }
+                }
+            }
+        }
+        .navigationTitle(L10n.tr("settings.manage_headphones.title"))
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if let onDone {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(L10n.tr("common.done")) { onDone() }
+                        .accessibilityIdentifier("settings-done-button")
+                }
+            }
+        }
     }
 }

@@ -85,6 +85,12 @@ struct OverviewStage: View {
                     onOpenDetail: onOpenHourly
                 )
                 .dashboardColumn(ctx.isWideUnfolded ? .fullWidth : .trailing)
+
+                AcousticPersonaCard(
+                    persona: persona,
+                    duration: duration
+                )
+                .dashboardColumn(ctx.isWideUnfolded ? .fullWidth : .leading)
             }
             .padding(.top, 6)
             .padding(.bottom, 34)
@@ -273,6 +279,196 @@ struct OverviewStage: View {
                 .foregroundStyle(Palette.subtleInk)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
+        }
+    }
+}
+
+// MARK: - NetEase-Inspired Editorial Acoustic Persona Card (Data-Woven Archetype + 4 Bipolar Axes)
+
+struct AcousticPersonaCard: View {
+    let persona: AcousticPersona
+    let duration: (Double) -> String
+
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.locale) private var locale
+
+    private var archetypeAccent: Color {
+        switch persona.archetype {
+        case .nightWanderer, .midnightDreamer: AppThemeColor.amethyst.accent
+        case .dawnListener: Palette.amber
+        case .commuteDrifter, .afternoonArchitect: Palette.accent
+        case .duskPoet, .eveningResonator: Palette.amber
+        case .allDayCompanion: Palette.teal
+        }
+    }
+
+    var body: some View {
+        let _ = locale
+        let shape = RoundedRectangle(cornerRadius: 28, style: .continuous)
+        let cols = typeSize.isAccessibilitySize
+            ? [GridItem(.flexible())]
+            : [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)]
+
+        ZStack(alignment: .topTrailing) {
+            RadialGradient(
+                colors: [
+                    archetypeAccent.opacity(scheme == .dark ? 0.22 : 0.11),
+                    Palette.accent.opacity(scheme == .dark ? 0.08 : 0.04),
+                    .clear
+                ],
+                center: UnitPoint(x: 0.90, y: 0.08),
+                startRadius: 8,
+                endRadius: 240
+            )
+            .clipShape(shape)
+
+            VStack(alignment: .leading, spacing: 14) {
+                // Header: Kicker + Poetic Archetype Title + 3-Trait Code Capsule
+                HStack(alignment: .top, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(spacing: 5) {
+                            Image(systemName: persona.symbol)
+                                .font(.caption2.weight(.bold))
+                                .foregroundStyle(archetypeAccent)
+                            Text(L10n.tr("persona.card.kicker"))
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(archetypeAccent)
+                        }
+
+                        Text(persona.title)
+                            .font(.system(size: 25, weight: .bold, design: .rounded))
+                            .tracking(-0.5)
+                            .foregroundStyle(.primary)
+                            .accessibilityIdentifier("overview-persona-title")
+                    }
+
+                    Spacer(minLength: 6)
+
+                    Text(persona.code)
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(archetypeAccent)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(archetypeAccent.opacity(scheme == .dark ? 0.18 : 0.10), in: Capsule())
+                        .lineLimit(1)
+                }
+
+                // Poetic NetEase-style motto + concrete data-woven portrait sentence
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("「\(persona.motto)」")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.primary)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    Text(persona.narrative(duration: duration))
+                        .font(.caption)
+                        .monospacedDigit()
+                        .foregroundStyle(Palette.muted)
+                        .lineSpacing(2.5)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                // 3 signature #hashtags
+                HStack(spacing: 7) {
+                    ForEach(persona.tags, id: \.self) { tag in
+                        Text(tag)
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(.primary.opacity(0.84))
+                            .padding(.horizontal, 9.5)
+                            .padding(.vertical, 4.5)
+                            .background(Palette.innerWell, in: Capsule())
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
+                }
+
+                EditorialRule()
+
+                // 4 Bipolar Acoustic Trait Dimensions (NetEase Annual Report Style)
+                LazyVGrid(columns: cols, spacing: 11) {
+                    ForEach(persona.axes) { axis in
+                        bipolarAxisRow(axis)
+                    }
+                }
+            }
+            .padding(20)
+        }
+        .background {
+            shape
+                .fill(Palette.surface)
+                .shadow(
+                    color: Color.black.opacity(scheme == .dark ? 0.30 : 0.055),
+                    radius: 16,
+                    x: 0,
+                    y: 6
+                )
+        }
+        .overlay {
+            shape.strokeBorder(
+                LinearGradient(
+                    colors: scheme == .dark
+                        ? [Color.white.opacity(0.15), Color.white.opacity(0.04)]
+                        : [Color.white.opacity(0.95), Color.black.opacity(0.055)],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                ),
+                lineWidth: 0.75
+            )
+        }
+        .accessibilityIdentifier("overview-persona-card")
+    }
+
+    private func bipolarAxisRow(_ axis: AcousticPersona.TraitAxis) -> some View {
+        let clamped = min(max(axis.value, 0.06), 0.94)
+        let rightDominant = clamped >= 0.5
+        return VStack(spacing: 5) {
+            HStack {
+                Text(axis.leftLabel)
+                    .font(.caption2.weight(rightDominant ? .medium : .bold))
+                    .foregroundStyle(rightDominant ? Palette.muted : .primary)
+                Spacer(minLength: 4)
+                Text(axis.rightLabel)
+                    .font(.caption2.weight(rightDominant ? .bold : .medium))
+                    .foregroundStyle(rightDominant ? .primary : Palette.muted)
+            }
+
+            GeometryReader { proxy in
+                let w = proxy.size.width
+                let knobX = w * clamped
+                ZStack(alignment: .leading) {
+                    Capsule()
+                        .fill(Palette.innerWell)
+                        .frame(height: 5)
+
+                    // Subtle fill from center or leading to indicator
+                    let startX = min(w * 0.5, knobX)
+                    let segW = max(6, abs(knobX - w * 0.5))
+                    Capsule()
+                        .fill(
+                            LinearGradient(
+                                colors: [archetypeAccent.opacity(0.65), archetypeAccent],
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            )
+                        )
+                        .frame(width: segW, height: 5)
+                        .offset(x: startX)
+
+                    Circle()
+                        .fill(Palette.surface)
+                        .frame(width: 11, height: 11)
+                        .overlay {
+                            Circle()
+                                .strokeBorder(archetypeAccent, lineWidth: 2.2)
+                        }
+                        .shadow(color: archetypeAccent.opacity(0.28), radius: 3, y: 1)
+                        .offset(x: min(max(0, knobX - 5.5), max(0, w - 11)))
+                }
+            }
+            .frame(height: 11)
+            .accessibilityHidden(true)
         }
     }
 }
