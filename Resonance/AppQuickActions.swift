@@ -50,7 +50,6 @@ enum BriefingNotificationRoute: String, Sendable {
     case daily = "daily"
     case weekly = "weekly"
     case monthly = "monthly"
-    case preview = "preview"
 }
 
 @Observable
@@ -94,11 +93,6 @@ final class ResonanceAppDelegate: NSObject, UIApplicationDelegate, UNUserNotific
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
         UNUserNotificationCenter.current().delegate = self
-        if let shortcutItem = launchOptions?[.shortcutItem] as? UIApplicationShortcutItem {
-            Task { @MainActor in
-                _ = AppLaunchRouter.shared.handleShortcutItem(shortcutItem)
-            }
-        }
         Task { @MainActor in
             AppLaunchRouter.shared.registerHomeScreenShortcuts()
         }

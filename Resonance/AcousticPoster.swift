@@ -356,135 +356,145 @@ struct PosterStudioSheet: View {
                     .padding(.bottom, 6)
                 }
 
-                Spacer(minLength: 4)
-
-                if report.seconds > 0 {
-                    // Exact-Paging Centered Poster Deck (0.0pt dead-center alignment on EVERY card!)
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        LazyHStack(spacing: 0) {
-                            ForEach(availableStyles) { cardStyle in
-                                VStack {
-                                    posterPreviewFrame(for: cardStyle)
-                                        .frame(maxWidth: 382)
-                                }
-                                .padding(.horizontal, 20)
-                                .padding(.vertical, 6)
-                                .containerRelativeFrame(.horizontal)
-                                .id(cardStyle)
-                            }
-                        }
-                        .scrollTargetLayout()
-                    }
-                    .scrollTargetBehavior(.paging)
-                    .scrollPosition(id: $scrolledStyle)
-                    .opacity(isRecomputing ? 0.55 : 1.0)
-                    .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: isRecomputing)
-
-                    // Clean Centered Edition Selector + 5 Tactile Material Swatches
-                    VStack(spacing: 12) {
-                        if availableStyles.count > 1 {
-                            HStack(spacing: 3) {
-                                ForEach(availableStyles) { item in
-                                    let selected = activeStyle == item
-                                    Button {
-                                        TactileEngine.shared.faderDetent()
-                                        withAnimation(reduceMotion ? nil : Motion.fluid) {
-                                            scrolledStyle = item
+                ScrollView(.vertical, showsIndicators: false) {
+                    VStack(spacing: 0) {
+                        if report.seconds > 0 {
+                            // Exact-Paging Centered Poster Deck (0.0pt dead-center alignment on EVERY card!)
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                LazyHStack(spacing: 0) {
+                                    ForEach(availableStyles) { cardStyle in
+                                        VStack {
+                                            posterPreviewFrame(for: cardStyle)
+                                                .frame(maxWidth: 382)
                                         }
-                                    } label: {
-                                        Text(item.localizedTitle)
-                                            .font(.caption.weight(selected ? .bold : .medium))
-                                            .foregroundStyle(selected ? .primary : Palette.muted)
-                                            .padding(.horizontal, 11)
-                                            .padding(.vertical, 6.5)
-                                            .background(
-                                                selected
-                                                    ? (scheme == .dark ? Color.white.opacity(0.14) : Color.white)
-                                                    : Color.clear,
-                                                in: Capsule()
-                                            )
-                                            .shadow(color: selected ? Color.black.opacity(0.06) : .clear, radius: 3, y: 1)
+                                        .padding(.horizontal, 20)
+                                        .padding(.vertical, 12)
+                                        .containerRelativeFrame(.horizontal)
+                                        .id(cardStyle)
                                     }
-                                    .buttonStyle(.plain)
-                                    .accessibilityIdentifier("poster-style-\(item.rawValue)")
                                 }
+                                .scrollTargetLayout()
                             }
-                            .padding(3)
-                            .background(Palette.innerWell, in: Capsule())
-                        }
+                            .scrollTargetBehavior(.paging)
+                            .scrollPosition(id: $scrolledStyle)
+                            .scrollClipDisabled()
+                            .opacity(isRecomputing ? 0.55 : 1.0)
+                            .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: isRecomputing)
 
-                        HStack(spacing: 4) {
-                            ForEach(PosterTheme.allCases) { finish in
-                                let selected = theme == finish
-                                Button {
-                                    TactileEngine.shared.faderDetent()
-                                    withAnimation(reduceMotion ? nil : Motion.fluid) {
-                                        theme = finish
-                                    }
-                                } label: {
-                                    Circle()
-                                        .fill(finish.swatchColor)
-                                        .frame(width: 24, height: 24)
-                                        .overlay {
-                                            Circle().strokeBorder(
-                                                finish.isLight ? Color.black.opacity(0.16) : Color.white.opacity(0.24),
-                                                lineWidth: 0.8
-                                            )
-                                        }
-                                        .padding(2.5)
-                                        .overlay {
-                                            if selected {
-                                                Circle().strokeBorder(Palette.accent, lineWidth: 2)
+                            // Clean Centered Edition Selector + 5 Tactile Material Swatches
+                            VStack(spacing: 12) {
+                                if availableStyles.count > 1 {
+                                    HStack(spacing: 3) {
+                                        ForEach(availableStyles) { item in
+                                            let selected = activeStyle == item
+                                            Button {
+                                                guard activeStyle != item else { return }
+                                                withAnimation(reduceMotion ? nil : Motion.fluid) {
+                                                    scrolledStyle = item
+                                                }
+                                            } label: {
+                                                Text(item.localizedTitle)
+                                                    .font(.caption.weight(selected ? .bold : .medium))
+                                                    .foregroundStyle(selected ? .primary : Palette.muted)
+                                                    .lineLimit(1)
+                                                    .minimumScaleFactor(0.8)
+                                                    .padding(.horizontal, 11)
+                                                    .padding(.vertical, 7)
+                                                    .background(
+                                                        selected
+                                                            ? (scheme == .dark ? Color.white.opacity(0.14) : Color.white)
+                                                            : Color.clear,
+                                                        in: Capsule()
+                                                    )
+                                                    .shadow(color: selected ? Color.black.opacity(0.06) : .clear, radius: 3, y: 1)
+                                                    .frame(minHeight: 40)
+                                                    .contentShape(Capsule())
                                             }
+                                            .buttonStyle(.plain)
+                                            .accessibilityIdentifier("poster-style-\(item.rawValue)")
                                         }
-                                        .frame(width: 44, height: 44)
-                                        .contentShape(Circle())
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityLabel(finish.localizedTitle)
-                                .accessibilityAddTraits(selected ? .isSelected : [])
-                                .accessibilityIdentifier("poster-theme-\(finish.rawValue)")
-                            }
-                        }
-                    }
-                    .padding(.horizontal, 18)
-                    .padding(.top, 12)
-                } else {
-                    SculptedBentoCard(padding: 24, cornerRadius: 28) {
-                        ContentUnavailableView {
-                            Label(L10n.tr("empty.title"), systemImage: "waveform")
-                        } description: {
-                            Text(L10n.tr("empty.desc"))
-                        } actions: {
-                            GlassEffectContainer(spacing: 10) {
-                                HStack(spacing: 10) {
-                                    if isSingleDevice {
-                                        Button(L10n.tr("empty.show_all_devices")) {
-                                            TactileEngine.shared.lockConfirm()
-                                            hasChangedFilter = true
-                                            selectedDeviceID = "all"
-                                        }
-                                        .buttonStyle(.glassProminent)
-                                        .tint(Palette.accent)
-                                        .buttonBorderShape(.capsule)
                                     }
-                                    Button(L10n.tr("empty.reset_history")) {
-                                        TactileEngine.shared.lockConfirm()
-                                        hasChangedFilter = true
-                                        selectedDeviceID = "all"
-                                        posterRange = .all
-                                    }
-                                    .buttonStyle(.glass)
-                                    .buttonBorderShape(.capsule)
+                                    .padding(.horizontal, 3)
+                                    .background(Palette.innerWell, in: Capsule())
                                 }
-                            }
-                        }
-                    }
-                    .padding(.horizontal, 22)
-                    .frame(maxWidth: 400)
-                }
 
-                Spacer(minLength: 10)
+                                HStack(spacing: 4) {
+                                    ForEach(PosterTheme.allCases) { finish in
+                                        let selected = theme == finish
+                                        Button {
+                                            TactileEngine.shared.faderDetent()
+                                            withAnimation(reduceMotion ? nil : Motion.fluid) {
+                                                theme = finish
+                                            }
+                                        } label: {
+                                            Circle()
+                                                .fill(finish.swatchColor)
+                                                .frame(width: 24, height: 24)
+                                                .overlay {
+                                                    Circle().strokeBorder(
+                                                        finish.isLight ? Color.black.opacity(0.16) : Color.white.opacity(0.24),
+                                                        lineWidth: 0.8
+                                                    )
+                                                }
+                                                .padding(2.5)
+                                                .overlay {
+                                                    if selected {
+                                                        Circle().strokeBorder(Palette.accent, lineWidth: 2)
+                                                    }
+                                                }
+                                                .frame(width: 44, height: 44)
+                                                .contentShape(Circle())
+                                        }
+                                        .buttonStyle(.plain)
+                                        .accessibilityLabel(finish.localizedTitle)
+                                        .accessibilityAddTraits(selected ? .isSelected : [])
+                                        .accessibilityIdentifier("poster-theme-\(finish.rawValue)")
+                                    }
+                                }
+                            }
+                            .padding(.horizontal, 18)
+                            .padding(.top, 8)
+                            .padding(.bottom, 12)
+                        } else {
+                            SculptedBentoCard(padding: 24, cornerRadius: 28) {
+                                ContentUnavailableView {
+                                    Label(L10n.tr("empty.title"), systemImage: "waveform")
+                                } description: {
+                                    Text(L10n.tr("empty.desc"))
+                                } actions: {
+                                    GlassEffectContainer(spacing: 10) {
+                                        HStack(spacing: 10) {
+                                            if isSingleDevice {
+                                                Button(L10n.tr("empty.show_all_devices")) {
+                                                    TactileEngine.shared.lockConfirm()
+                                                    hasChangedFilter = true
+                                                    selectedDeviceID = "all"
+                                                }
+                                                .buttonStyle(.glassProminent)
+                                                .tint(Palette.accent)
+                                                .buttonBorderShape(.capsule)
+                                            }
+                                            Button(L10n.tr("empty.reset_history")) {
+                                                TactileEngine.shared.lockConfirm()
+                                                hasChangedFilter = true
+                                                selectedDeviceID = "all"
+                                                posterRange = .all
+                                            }
+                                            .buttonStyle(.glass)
+                                            .buttonBorderShape(.capsule)
+                                        }
+                                    }
+                                }
+                            }
+                            .padding(.horizontal, 22)
+                            .padding(.vertical, 24)
+                            .frame(maxWidth: 400)
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
+                    .containerRelativeFrame(.vertical, alignment: .center) { length, _ in length }
+                }
+                .scrollBounceBehavior(.basedOnSize)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .safeAreaBar(edge: .bottom) {
@@ -716,11 +726,15 @@ struct PosterStudioSheet: View {
             .environment(\.colorScheme, theme.isLight ? .light : .dark)
             .fixedSize(horizontal: false, vertical: true)
             .clipShape(shape)
+            .background {
+                shape
+                    .fill(Palette.surface)
+                    .shadow(color: Color.black.opacity(theme.isLight ? 0.10 : 0.34), radius: 18, x: 0, y: 8)
+            }
             .overlay {
                 shape
                     .strokeBorder(theme.rule, lineWidth: 0.8)
             }
-            .shadow(color: Color.black.opacity(theme.isLight ? 0.10 : 0.34), radius: 22, x: 0, y: 10)
             .animation(reduceMotion ? nil : Motion.fluid, value: theme)
     }
 
@@ -1038,7 +1052,7 @@ struct PosterStudioSheet: View {
             LinearGradient(colors: theme.backgroundColors, startPoint: .topLeading, endPoint: .bottomTrailing)
 
             RadialGradient(
-                colors: [theme.warmAccent.opacity(theme.isLight ? 0.12 : 0.24), .clear],
+                colors: [theme.accent.opacity(theme.isLight ? 0.10 : 0.22), .clear],
                 center: UnitPoint(x: 0.80, y: 0.24),
                 startRadius: 8,
                 endRadius: 210
@@ -1062,10 +1076,10 @@ struct PosterStudioSheet: View {
                         HStack(spacing: 4) {
                             Image(systemName: persona.symbol)
                                 .font(.system(size: 10, weight: .bold))
-                                .foregroundStyle(theme.warmAccent)
+                                .foregroundStyle(theme.accent)
                             Text(L10n.tr("poster.dna.kicker"))
                                 .font(.caption2.weight(.semibold))
-                                .foregroundStyle(theme.warmAccent)
+                                .foregroundStyle(theme.accent)
                         }
                         Text(persona.title)
                             .font(.system(size: 24, weight: .bold, design: .rounded))
@@ -1140,11 +1154,11 @@ struct PosterStudioSheet: View {
                                 let segRect = CGRect(x: x0, y: midY - 2, width: sw, height: 4)
                                 ctx.fill(Path(roundedRect: segRect, cornerRadius: 2), with: .color(theme.accent))
 
-                                let cx = min(max(3.75, w * v), max(3.75, w - 3.75))
+                                let cx = min(max(4.0, w * v), max(4.0, w - 4.0))
                                 let knobRect = CGRect(x: cx - 3.75, y: midY - 3.75, width: 7.5, height: 7.5)
                                 ctx.fill(Path(ellipseIn: knobRect), with: .color(theme.primaryInk))
                             }
-                            .frame(height: 8)
+                            .frame(height: 10)
                         }
                     }
                 }
@@ -1277,10 +1291,13 @@ struct PosterStudioSheet: View {
 
                 // Crisp 26-week edge-to-edge contribution wall drawn smoothly in Canvas
                 Canvas { ctx, size in
+                    guard size.width > 4, size.height > 4 else { return }
                     let gap: CGFloat = 2.6
                     let cellW = (size.width - gap * CGFloat(weekCount - 1)) / CGFloat(weekCount)
                     let cellH = (size.height - gap * 6.0) / 7.0
                     let side = min(cellW, cellH)
+                    guard side > 0 else { return }
+                    let cornerR = min(max(2.2, side * 0.28), side * 0.5)
                     let totalW = side * CGFloat(weekCount) + gap * CGFloat(weekCount - 1)
                     let startX = (size.width - totalW) / 2.0
 
@@ -1301,7 +1318,7 @@ struct PosterStudioSheet: View {
                                 width: side,
                                 height: side
                             )
-                            let path = Path(roundedRect: rect, cornerRadius: max(2.2, side * 0.28))
+                            let path = Path(roundedRect: rect, cornerRadius: cornerR)
                             ctx.fill(path, with: .color(theme.heatmapColor(level: lvl)))
                         }
                     }
@@ -1452,8 +1469,8 @@ struct PosterStudioSheet: View {
                     tick.addLine(to: p1)
                     let isPeak = h == peakHour && ratio > 0
                     let color = isPeak
-                        ? theme.warmAccent
-                        : (ratio > 0 ? theme.accent.opacity(0.32 + 0.65 * ratio) : theme.primaryInk.opacity(0.14))
+                        ? theme.accent
+                        : (ratio > 0 ? theme.accent.opacity(0.28 + 0.58 * ratio) : theme.primaryInk.opacity(0.14))
                     ctx.stroke(tick, with: .color(color), style: StrokeStyle(lineWidth: isPeak ? 3.5 : 2.3, lineCap: .round))
                 }
             }
@@ -1464,7 +1481,7 @@ struct PosterStudioSheet: View {
                     .foregroundStyle(theme.primaryInk)
                 Text(L10n.tr("common.peak"))
                     .font(.system(size: 8.5, weight: .semibold))
-                    .foregroundStyle(theme.warmAccent)
+                    .foregroundStyle(theme.accent)
             }
         }
     }

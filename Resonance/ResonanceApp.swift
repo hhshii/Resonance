@@ -3,10 +3,11 @@ import SwiftUI
 import WidgetKit
 
 enum ResonanceSpace: Hashable {
-    case overview, charts, headphones
+    case today, overview, charts, headphones
 
     var title: String {
         switch self {
+        case .today: L10n.tr("hero.switch.tab.today")
         case .overview: L10n.tr("tab.overview")
         case .charts: L10n.tr("tab.rhythm")
         case .headphones: L10n.tr("tab.headphones")
@@ -20,8 +21,9 @@ enum ResonanceSpace: Hashable {
     @AppStorage("appThemeColor") private var appThemeColorRaw: String = AppThemeColor.sapphire.rawValue
 
     init() {
-        // Clear any legacy in-app language override so iOS per-app language in Settings.app is always authoritative
+        // Clear legacy preferences that are no longer user-configurable
         UserDefaults.standard.removeObject(forKey: "appLanguage")
+        UserDefaults.standard.removeObject(forKey: "overviewTodayPresentation")
         let initialTheme = AppThemeColor.resolved(
             rawValue: UserDefaults.standard.string(forKey: "appThemeColor") ?? AppThemeColor.sapphire.rawValue
         )
@@ -71,6 +73,7 @@ private struct ReportKey: Hashable, Sendable {
 
 private struct ReportSnapshot: Sendable {
     let key: ReportKey
+    let today: TodayOverviewSummary
     let report: ListeningReport
     let devices: [DeviceListeningTotal]
     let signature: ListeningSignature
@@ -95,7 +98,7 @@ struct ListeningView: View {
     @Environment(\.verticalSizeClass) private var verticalSizeClass
 
     @State private var todayStart = Calendar.current.startOfDay(for: .now)
-    @State private var space: ResonanceSpace = .overview
+    @State private var space: ResonanceSpace = .today
     @State private var chartSection: ChartStudioSection = .trend
     @State private var chosenCalendarDate: Date?
     @State private var monthJumpAnchor: Date?
@@ -111,6 +114,7 @@ struct ListeningView: View {
 
     @State private var inspectedDevice: DeviceListeningTotal?
     @State private var inspectedDeviceReport: ListeningReport?
+    @State private var lastBriefingSyncKey: String?
     @State private var onboardingRevealed = false
     @State private var isRetryingHealth = false
     @State private var retryEmptyHintVisible = false
@@ -176,6 +180,24 @@ struct ListeningView: View {
                 appleStudioOnboarding
             } else {
                 TabView(selection: $space) {
+                    Tab(L10n.tr("hero.switch.tab.today"), systemImage: "sun.max.fill", value: ResonanceSpace.today) {
+                        tabCanvas(for: .today, expectedKey: allKey, snapshot: displayedAllSnapshot, spotlight: nil, allowEmptyDeviceReport: true) { snapshot in
+                            ScrollView(showsIndicators: false) {
+                                TodayFullScreenStage(
+                                    summary: snapshot.today,
+                                    allHeadphones: store.headphones,
+                                    calendar: calendar,
+                                    duration: L10n.duration
+                                )
+                                .padding(.top, 4)
+                                .padding(.bottom, 34)
+                            }
+                            .scrollEdgeEffectStyle(.soft, for: .bottom)
+                            .trackStudioScrollHeader()
+                            .refreshable { await store.pullToRefresh() }
+                        }
+                    }
+
                     Tab(L10n.tr("tab.overview"), systemImage: "waveform", value: ResonanceSpace.overview) {
                         tabCanvas(for: .overview, expectedKey: allKey, snapshot: displayedAllSnapshot, spotlight: nil) { snapshot in
                             OverviewStage(
@@ -183,9 +205,8 @@ struct ListeningView: View {
                                 signature: snapshot.signature,
                                 persona: snapshot.persona,
                                 devices: snapshot.devices,
-                                periodLabel: period(snapshot.report),
                                 duration: L10n.duration,
-                                onRefresh: { await store.refresh() }
+                                onRefresh: { await store.pullToRefresh() }
                             )
                         }
                     }
@@ -206,7 +227,7 @@ struct ListeningView: View {
                                     monthJumpAnchor = month
                                     modal = .monthJump
                                 },
-                                onRefresh: { await store.refresh() }
+                                onRefresh: { await store.pullToRefresh() }
                             )
                         }
                     }
@@ -219,7 +240,7 @@ struct ListeningView: View {
                                 allHeadphones: store.headphones,
                                 duration: L10n.duration,
                                 onInspectDevice: { openDeviceDetail($0) },
-                                onRefresh: { await store.refresh() }
+                                onRefresh: { await store.pullToRefresh() }
                             )
                         }
                     }
@@ -270,7 +291,12 @@ struct ListeningView: View {
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
             let start = calendar.startOfDay(for: .now)
             if start != todayStart { todayStart = start }
+            // Avoid querying encrypted HealthKit store while locked/backgrounded (e.g. midnight rollover).
+            guard scenePhase == .active else { return }
             Task { await store.refreshWhenActive() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.protectedDataDidBecomeAvailableNotification)) { _ in
+            Task { await store.refreshWhenProtectedDataAvailable() }
         }
         .onOpenURL { url in
             handleWidgetDeepLink(url)
@@ -415,20 +441,21 @@ struct ListeningView: View {
         @ViewBuilder content: @escaping (ReportSnapshot) -> Content
     ) -> some View {
         StudioTabChrome(spotlight: spotlight) {
-            studioTopBar(for: targetSpace, snapshot: snapshot)
-        } content: {
-            VStack(spacing: 0) {
+            VStack(spacing: 6) {
+                studioTopBar(for: targetSpace, snapshot: snapshot)
                 StudioErrorBanner(store: store)
-
-                if store.allHeadphonesExcluded {
-                    allExcludedStage
-                } else if let snapshot {
-                    if snapshot.key == expectedKey && snapshot.report.seconds == 0 && (!allowEmptyDeviceReport || snapshot.devices.isEmpty) {
-                        emptyFilterStage(for: targetSpace)
-                    } else {
-                        content(snapshot)
-                    }
+            }
+        } content: {
+            if store.allHeadphonesExcluded {
+                allExcludedStage
+            } else if let snapshot {
+                if snapshot.key == expectedKey && snapshot.report.seconds == 0 && (!allowEmptyDeviceReport || snapshot.devices.isEmpty) {
+                    emptyFilterStage(for: targetSpace)
                 } else {
+                    content(snapshot)
+                }
+            } else {
+                VStack(spacing: 0) {
                     DashboardLoadingPlaceholder()
                         .padding(.horizontal, 18)
                         .padding(.top, 20)
@@ -450,114 +477,87 @@ struct ListeningView: View {
     }
 
     private func studioTopBar(for targetSpace: ResonanceSpace, snapshot: ReportSnapshot?) -> some View {
-        let subtitle: String = {
-            if let rep = snapshot?.report, rep.seconds > 0 {
-                return period(rep)
-            }
-            return store.range.label
-        }()
         let quickRanges: [ListeningRange] = [.week, .month, .quarter, .year, .all, .custom]
         let hasData = (snapshot?.report.seconds ?? 0) > 0
         let isCompactHeight = verticalSizeClass == .compact
         let pillSize: CGFloat = isCompactHeight ? 36 : 40
+        let pageTitle: String = {
+            switch targetSpace {
+            case .overview: L10n.tr("app.title")
+            case .today: L10n.tr("widget.today.title")
+            case .charts, .headphones: targetSpace.title
+            }
+        }()
 
         return HStack(alignment: .center, spacing: 8) {
-            Group {
-                if isCompactHeight {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text(targetSpace == .overview ? L10n.tr("app.title") : targetSpace.title)
-                            .font(.title3.weight(.bold))
-                            .fontDesign(.rounded)
-                            .tracking(-0.4)
-                            .foregroundStyle(.primary)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.82)
-                            .accessibilityAddTraits(.isHeader)
-                        Text(subtitle)
-                            .font(.caption2.weight(.medium))
-                            .monospacedDigit()
-                            .foregroundStyle(Palette.muted)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.75)
-                    }
-                } else {
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(targetSpace == .overview ? L10n.tr("app.title") : targetSpace.title)
-                            .font(.title2.weight(.bold))
-                            .fontDesign(.rounded)
-                            .tracking(-0.5)
-                            .foregroundStyle(.primary)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                            .accessibilityAddTraits(.isHeader)
-                        Text(subtitle)
-                            .font(.caption2.weight(.medium))
-                            .monospacedDigit()
-                            .foregroundStyle(Palette.muted)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.78)
-                    }
-                }
-            }
-            .layoutPriority(0)
+            Text(pageTitle)
+                .font(isCompactHeight ? .title3.weight(.bold) : .title2.weight(.bold))
+                .fontDesign(.rounded)
+                .tracking(isCompactHeight ? -0.4 : -0.5)
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.82)
+                .accessibilityAddTraits(.isHeader)
+                .layoutPriority(0)
 
             Spacer(minLength: 4)
 
             GlassEffectContainer(spacing: 6) {
                 HStack(spacing: 6) {
-                    // Compact integrated Liquid Glass time-range menu (reclaims ~60pt vertical height!)
-                    Menu {
-                        ForEach(quickRanges) { item in
-                            Button {
-                                selectRange(item)
-                            } label: {
-                                if store.range == item {
-                                    Label(item.label, systemImage: "checkmark")
-                                } else {
-                                    Text(item.label)
+                    if targetSpace != .today {
+                        // Compact integrated Liquid Glass time-range menu
+                        Menu {
+                            ForEach(quickRanges) { item in
+                                Button {
+                                    selectRange(item)
+                                } label: {
+                                    if store.range == item {
+                                        Label(item.label, systemImage: "checkmark")
+                                    } else {
+                                        Text(item.label)
+                                    }
                                 }
+                                .accessibilityIdentifier("inline-range-\(item.rawValue)")
                             }
-                            .accessibilityIdentifier("inline-range-\(item.rawValue)")
-                        }
-                    } label: {
-                        HStack(spacing: 4) {
-                            Text(shortRangeLabel(store.range))
-                                .font(.caption.weight(.semibold))
-                                .lineLimit(1)
-                            Image(systemName: "chevron.down")
-                                .font(.caption2.weight(.bold))
-                                .foregroundStyle(Palette.muted)
-                        }
-                        .foregroundStyle(.primary)
-                        .padding(.horizontal, isCompactHeight ? 11 : 12)
-                        .frame(height: pillSize)
-                        .glassEffect(.regular.interactive(), in: .capsule)
-                        .frame(minHeight: 44)
-                        .contentShape(Rectangle())
-                    }
-                    .tint(.primary)
-                    .accessibilityLabel(L10n.tr("menu.range_title"))
-                    .accessibilityIdentifier("top-range-menu")
-
-                    if !typeSize.isAccessibilitySize {
-                        Button {
-                            guard hasData else { return }
-                            TactileEngine.shared.faderDetent()
-                            modal = .poster
                         } label: {
-                            Image(systemName: "square.and.arrow.up")
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(hasData ? Color.primary : Palette.muted)
-                                .frame(width: pillSize, height: pillSize)
-                                .glassEffect(.regular.interactive(), in: .circle)
-                                .frame(minWidth: 44, minHeight: 44)
-                                .contentShape(Circle())
+                            HStack(spacing: 4) {
+                                Text(shortRangeLabel(store.range))
+                                    .font(.caption.weight(.semibold))
+                                    .lineLimit(1)
+                                Image(systemName: "chevron.down")
+                                    .font(.caption2.weight(.bold))
+                                    .foregroundStyle(Palette.muted)
+                            }
+                            .foregroundStyle(.primary)
+                            .padding(.horizontal, isCompactHeight ? 11 : 12)
+                            .frame(height: pillSize)
+                            .glassEffect(.regular.interactive(), in: .capsule)
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
-                        .disabled(!hasData)
-                        .accessibilityLabel(L10n.tr("menu.poster"))
-                        .accessibilityIdentifier("open-poster-studio")
+                        .tint(.primary)
+                        .accessibilityLabel(L10n.tr("menu.range_title"))
+                        .accessibilityValue(store.range.label)
+                        .accessibilityIdentifier("top-range-menu")
                     }
+
+                    Button {
+                        guard hasData else { return }
+                        TactileEngine.shared.faderDetent()
+                        modal = .poster
+                    } label: {
+                        Image(systemName: "square.and.arrow.up")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(hasData ? Color.primary : Palette.muted)
+                            .frame(width: pillSize, height: pillSize)
+                            .glassEffect(.regular.interactive(), in: .circle)
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(!hasData)
+                    .accessibilityLabel(L10n.tr("menu.poster"))
+                    .accessibilityIdentifier("open-poster-studio")
 
                     Button {
                         TactileEngine.shared.faderDetent()
@@ -581,9 +581,7 @@ struct ListeningView: View {
     }
 
     private func openDeviceDetail(_ device: DeviceListeningTotal) {
-        withAnimation(reduceMotion ? nil : Motion.fluid) {
-            inspectedDevice = device
-        }
+        inspectedDevice = device
     }
 
     // MARK: - Studio Onboarding (Pure Vector Living Acoustic Core, Zero Demo Mode)
@@ -739,13 +737,15 @@ struct ListeningView: View {
                             .disabled(isChecking)
                             .accessibilityIdentifier("connect-health-button")
 
-                            if store.didRequest && retryEmptyHintVisible {
+                            if store.didRequest {
                                 Text(L10n.tr("onboarding.retry_still_empty"))
                                     .font(.caption.weight(.medium))
-                                    .foregroundStyle(Palette.amber)
+                                    .foregroundStyle(Palette.muted)
                                     .multilineTextAlignment(.center)
                                     .padding(.top, 2)
-                                    .transition(.opacity)
+                                    .opacity(retryEmptyHintVisible ? 1 : 0)
+                                    .accessibilityHidden(!retryEmptyHintVisible)
+                                    .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: retryEmptyHintVisible)
                             }
 
                             Button(L10n.tr("onboarding.methodology_link")) {
@@ -753,7 +753,7 @@ struct ListeningView: View {
                             }
                             .font(.footnote.weight(.medium))
                             .foregroundStyle(Palette.muted)
-                            .frame(minHeight: 40)
+                            .frame(minHeight: 44)
                             .accessibilityIdentifier("onboarding-methodology")
                         }
                     }
@@ -770,25 +770,23 @@ struct ListeningView: View {
                     }
                 }
 
-                if !store.didRequest {
-                    Button {
-                        TactileEngine.shared.faderDetent()
-                        modal = .settings
-                    } label: {
-                        Image(systemName: "gearshape")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.primary)
-                            .frame(width: 40, height: 40)
-                            .glassEffect(.regular.interactive(), in: .circle)
-                            .frame(minWidth: 44, minHeight: 44)
-                            .contentShape(Circle())
-                    }
-                    .buttonStyle(.plain)
-                    .padding(.trailing, 18)
-                    .padding(.top, 8)
-                    .accessibilityLabel(L10n.tr("settings.title"))
-                    .accessibilityIdentifier("onboarding-settings-button")
+                Button {
+                    TactileEngine.shared.faderDetent()
+                    modal = .settings
+                } label: {
+                    Image(systemName: "gearshape")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.primary)
+                        .frame(width: 40, height: 40)
+                        .glassEffect(.regular.interactive(), in: .circle)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Circle())
                 }
+                .buttonStyle(.plain)
+                .padding(.trailing, 18)
+                .padding(.top, 8)
+                .accessibilityLabel(L10n.tr("settings.title"))
+                .accessibilityIdentifier("onboarding-settings-button")
             }
         }
     }
@@ -969,8 +967,25 @@ struct ListeningView: View {
                 if $0.seconds == $1.seconds { return $0.headphone.name < $1.headphone.name }
                 return $0.seconds > $1.seconds
             }
+            let cachedTodaySummary: TodayOverviewSummary = {
+                if let lastDay = cached.report.days.last, cal.isDate(lastDay.date, inSameDayAs: key.day), lastDay.seconds > 0 {
+                    return TodayOverviewSummary(
+                        date: key.day,
+                        day: lastDay,
+                        seconds: lastDay.seconds,
+                        decibels: lastDay.decibels,
+                        loudShare: lastDay.loudShare,
+                        sessions: 0,
+                        hourlySeconds: Array(repeating: 0.0, count: 24),
+                        topDeviceName: nil,
+                        referenceAverageSeconds: cached.report.insights.activeDayAverage
+                    )
+                }
+                return .empty(for: key.day, referenceAverageSeconds: cached.report.insights.activeDayAverage)
+            }()
             return ReportSnapshot(
                 key: key,
+                today: cachedTodaySummary,
                 report: cached.report,
                 devices: totals,
                 signature: ListeningSignature(report: cached.report),
@@ -1045,7 +1060,44 @@ struct ListeningView: View {
                 calendar: expected.calendar,
                 duration: L10n.duration
             )
-            let snap = ReportSnapshot(key: expected, report: result.report, devices: totals,
+            let todaySummary: TodayOverviewSummary = {
+                let todayRep = ListeningReport.make(
+                    samples,
+                    range: .custom,
+                    device: "all",
+                    today: expected.day,
+                    calendar: expected.calendar,
+                    custom: expected.day...expected.day
+                )
+                let breakdown = ListeningDayBreakdown.make(
+                    for: expected.day,
+                    samples: samples,
+                    calendar: expected.calendar
+                )
+                let dayModel = todayRep.days.last ?? ListeningDay(
+                    date: expected.day,
+                    seconds: todayRep.seconds,
+                    decibels: todayRep.decibels,
+                    loudShare: todayRep.loudShare,
+                    byVolume: todayRep.byVolume
+                )
+                let topDeviceName: String? = breakdown?.devices.first.flatMap { top in
+                    headphones.first(where: { $0.id == top.deviceID })?.disambiguatedName(among: headphones)
+                }
+                return TodayOverviewSummary(
+                    date: expected.day,
+                    day: dayModel,
+                    seconds: todayRep.seconds,
+                    decibels: todayRep.decibels,
+                    loudShare: todayRep.loudShare,
+                    sessions: todayRep.sessions,
+                    hourlySeconds: breakdown?.hourlySeconds ?? Array(repeating: 0.0, count: 24),
+                    topDeviceName: topDeviceName,
+                    referenceAverageSeconds: result.report.insights.activeDayAverage,
+                    breakdown: breakdown
+                )
+            }()
+            let snap = ReportSnapshot(key: expected, today: todaySummary, report: result.report, devices: totals,
                                       signature: ListeningSignature(report: result.report),
                                       persona: AcousticPersona(report: result.report),
                                       highlights: highlights)
@@ -1077,42 +1129,62 @@ struct ListeningView: View {
                 headphones: headphones,
                 allHistoryReport: expected.range == .all ? result.report : nil
             )
-            briefingCenter.scheduleSync(
-                samples: samples,
-                headphones: headphones,
-                calendar: expected.calendar
-            )
+            let syncKey = "\(expected.revision)-\(Int(expected.day.timeIntervalSince1970))-\(expected.calendar.timeZone.identifier)"
+            if syncKey != lastBriefingSyncKey {
+                lastBriefingSyncKey = syncKey
+                briefingCenter.scheduleSync(
+                    samples: samples,
+                    headphones: headphones,
+                    calendar: expected.calendar
+                )
+            }
         }
     }
 
     private func applyPendingLaunchRoutes() {
         if let action = launchRouter.pendingQuickAction {
             guard store.hasDisplayableData else { return }
-            if action == .poster && (displayedAllSnapshot?.report.seconds ?? 0) <= 0 {
+            if action == .poster, let snap = displayedAllSnapshot, snap.report.seconds <= 0 {
+                _ = launchRouter.consumeQuickAction()
+                return
+            }
+            if action == .poster && displayedAllSnapshot == nil {
                 return
             }
             guard let consumed = launchRouter.consumeQuickAction() else { return }
+            let hadBlockingSheet = inspectedDevice != nil || inspectedDay != nil
             modal = nil
             inspectedDevice = nil
             inspectedDay = nil
-            withAnimation(reduceMotion ? nil : Motion.fluid) {
-                switch consumed {
-                case .poster:
-                    space = .overview
+            switch consumed {
+            case .poster:
+                space = .overview
+                if hadBlockingSheet {
+                    Task { @MainActor in
+                        try? await Task.sleep(for: .milliseconds(320))
+                        modal = .poster
+                    }
+                } else {
                     modal = .poster
-                case .clock:
+                }
+            case .clock:
+                withAnimation(reduceMotion ? nil : Motion.fluid) {
                     space = .charts
                     chartSection = .clock
-                case .trend:
+                }
+            case .trend:
+                withAnimation(reduceMotion ? nil : Motion.fluid) {
                     space = .charts
                     chartSection = .trend
-                case .headphones:
+                }
+            case .headphones:
+                withAnimation(reduceMotion ? nil : Motion.fluid) {
                     space = .headphones
                 }
             }
         }
 
-        if let route = launchRouter.pendingBriefingRoute {
+        if launchRouter.pendingBriefingRoute != nil {
             guard store.hasDisplayableData else { return }
             guard let consumed = launchRouter.consumeBriefingRoute() else { return }
             modal = nil
@@ -1129,8 +1201,6 @@ struct ListeningView: View {
                 case .monthly:
                     space = .overview
                     store.range = .month
-                case .preview:
-                    space = .overview
                 }
             }
         }
@@ -1188,6 +1258,8 @@ struct ListeningView: View {
         inspectedDay = nil
         withAnimation(reduceMotion ? nil : Motion.fluid) {
             switch target {
+            case "today":
+                space = .today
             case "overview":
                 space = .overview
             case "trend":
@@ -1202,7 +1274,7 @@ struct ListeningView: View {
             case "headphones":
                 space = .headphones
             default:
-                space = .overview
+                space = .today
             }
         }
     }
@@ -1247,15 +1319,26 @@ private struct StudioErrorBanner: View {
 
     var body: some View {
         if let error = store.error {
-            Label(error, systemImage: "exclamationmark.triangle")
-                .font(.footnote.weight(.medium))
-                .foregroundStyle(Palette.volume)
-                .fixedSize(horizontal: false, vertical: true)
+            Button {
+                TactileEngine.shared.faderDetent()
+                Task { await store.refresh() }
+            } label: {
+                HStack(spacing: 10) {
+                    Label(error, systemImage: "exclamationmark.triangle")
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(Palette.volume)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 4)
+                    Image(systemName: "arrow.clockwise")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Palette.volume.opacity(0.85))
+                }
                 .padding(12)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(Palette.volume.opacity(0.10), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .padding(.horizontal, 18)
-                .padding(.top, 4)
+            }
+            .buttonStyle(.plain)
+            .padding(.top, 2)
         }
     }
 }

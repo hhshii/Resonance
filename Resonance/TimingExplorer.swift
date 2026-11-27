@@ -119,27 +119,14 @@ struct TimingExplorer: View {
         selectedDay != nil || isScrubbing
     }
 
-    /// Opaque, monotonically luminous theme ramp (eliminates alpha double-blending seams & harsh color steps).
+    /// Calibrated 4-step single-hue monotonic ramp matching the annual heatmap (zero abrupt hue jumps).
     private var tierPalette: (light: Color, normal: Color, high: Color, peak: Color) {
-        let isDark = scheme == .dark
-        let accent = Palette.accent
-        let bright = Palette.accentBright
-        let surfaceBase: Color = isDark
-            ? Color(red: 0.11, green: 0.12, blue: 0.15)
-            : Color(red: 0.94, green: 0.95, blue: 0.98)
-
-        let light = surfaceBase.mix(with: accent, by: isDark ? 0.42 : 0.30, in: .perceptual)
-        let normal = surfaceBase.mix(with: accent, by: isDark ? 0.72 : 0.62, in: .perceptual)
-        let high = accent.mix(with: bright, by: isDark ? 0.62 : 0.35, in: .perceptual)
-        let peak: Color = {
-            if themeColor == .amber {
-                return isDark
-                    ? Color(red: 1.0, green: 0.50, blue: 0.28)
-                    : Color(red: 0.92, green: 0.36, blue: 0.16)
-            }
-            return Palette.amber
-        }()
-        return (light, normal, high, peak)
+        (
+            light: themeColor.heatmapColor(level: 1, scheme: scheme),
+            normal: themeColor.heatmapColor(level: 2, scheme: scheme),
+            high: themeColor.heatmapColor(level: 3, scheme: scheme),
+            peak: themeColor.heatmapColor(level: 4, scheme: scheme)
+        )
     }
 
     private func resetSelection() {
@@ -487,14 +474,20 @@ struct TimingExplorer: View {
                     VStack(alignment: .leading, spacing: 8) {
                         Text(L10n.daypart(part)).font(.headline)
                         Text("\(L10n.tr("matrix.weekdays")) \(percent(weekdays[part], of: weekdayTotal))").foregroundStyle(Palette.accent)
-                        Text("\(L10n.tr("matrix.weekends")) \(percent(weekend[part], of: weekendTotal))").foregroundStyle(Palette.amber)
+                        Text("\(L10n.tr("matrix.weekends")) \(percent(weekend[part], of: weekendTotal))").foregroundStyle(Palette.teal)
                     }
                     if part < 3 { EditorialRule() }
                 }
             } else {
-                HStack(spacing: 10) {
-                    legendPill(L10n.tr("matrix.weekdays"), total: weekdayTotal, color: Palette.accent)
-                    legendPill(L10n.tr("matrix.weekends"), total: weekendTotal, color: Palette.amber)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 10) {
+                        legendPill(L10n.tr("matrix.weekdays"), total: weekdayTotal, color: Palette.accent)
+                        legendPill(L10n.tr("matrix.weekends"), total: weekendTotal, color: Palette.teal)
+                    }
+                    VStack(alignment: .leading, spacing: 6) {
+                        legendPill(L10n.tr("matrix.weekdays"), total: weekdayTotal, color: Palette.accent)
+                        legendPill(L10n.tr("matrix.weekends"), total: weekendTotal, color: Palette.teal)
+                    }
                 }
                 .accessibilityHidden(true)
 
@@ -511,7 +504,7 @@ struct TimingExplorer: View {
                                 .minimumScaleFactor(0.8)
                             VStack(spacing: 6) {
                                 pairedBar(value: weekdays[part], total: weekdayTotal, color: Palette.accent, emphasize: wdShare >= weShare)
-                                pairedBar(value: weekend[part], total: weekendTotal, color: Palette.amber, emphasize: weShare >= wdShare)
+                                pairedBar(value: weekend[part], total: weekendTotal, color: Palette.teal, emphasize: weShare >= wdShare)
                             }
                         }
                         if part < 3 { EditorialRule() }
@@ -592,7 +585,7 @@ private struct WeekdayScheduleCanvas: View {
             let left: CGFloat = 4
             let right: CGFloat = 44
             let top: CGFloat = 8
-            let bottom: CGFloat = 24
+            let bottom: CGFloat = 26
             let plotW = max(1, size.width - left - right)
             let plotH = max(1, size.height - top - bottom)
             let colW = plotW / 7.0
@@ -676,7 +669,7 @@ private struct WeekdayScheduleCanvas: View {
                         .font(.system(size: 11, weight: isColSelected ? .semibold : .medium))
                         .foregroundStyle(dayColor.opacity(selectedDay == nil || isColSelected ? 1.0 : 0.48))
                 )
-                context.draw(dayTxt, at: CGPoint(x: cx, y: size.height - 6), anchor: .center)
+                context.draw(dayTxt, at: CGPoint(x: cx, y: size.height - 8), anchor: .center)
 
                 guard maxHour > 0, easedP > 0.01 else { continue }
 

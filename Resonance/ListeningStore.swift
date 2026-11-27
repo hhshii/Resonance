@@ -1,6 +1,7 @@
 import Foundation
 import HealthKit
 import Observation
+import UIKit
 
 struct CachedLaunchSnapshot: Codable, Sendable {
     static let currentSchemaVersion = 4
@@ -92,6 +93,7 @@ private enum LocalLaunchCache {
     @ObservationIgnored private var filterTask: Task<Void, Never>?
     @ObservationIgnored private var filterGeneration = 0
     @ObservationIgnored private var lastAttempt: Date?
+    @ObservationIgnored private var deferredRefreshUntilUnlock = false
     @ObservationIgnored private var reportCalendar = Calendar.current
     @ObservationIgnored private var reportDate = Date.now
     @ObservationIgnored private var rawSamples: [ListeningSample] = []
@@ -188,6 +190,9 @@ private enum LocalLaunchCache {
         calendar: Calendar
     ) {
         guard !usesUITestSeed, range != .custom, report.seconds > 0 else { return }
+        let defaultRaw = defaults.object(forKey: "defaultListeningRange") as? Int
+        let preferredRange = defaultRaw.flatMap(ListeningRange.init(rawValue:)) ?? .all
+        guard range == preferredRange else { return }
         let snapshot = CachedLaunchSnapshot(
             schemaVersion: CachedLaunchSnapshot.currentSchemaVersion,
             rangeRawValue: range.rawValue,
@@ -200,7 +205,6 @@ private enum LocalLaunchCache {
             deviceTotals: deviceTotals,
             savedAt: .now
         )
-        cachedLaunch = snapshot
         Task.detached(priority: .utility) {
             LocalLaunchCache.save(snapshot)
         }
@@ -428,7 +432,9 @@ private enum LocalLaunchCache {
             isRestoringLaunchCache = false
         }
         await checkAuthorizationRequestStatus()
-        didRequest = defaults.bool(forKey: "healthRequestShown") || authRequestStatus == .unnecessary
+        if authRequestStatus == .unknown {
+            didRequest = defaults.bool(forKey: "healthRequestShown")
+        }
         if didRequest {
             await refresh()
         }
@@ -446,6 +452,9 @@ private enum LocalLaunchCache {
                 defaults.set(true, forKey: "healthRequestShown")
             } else if status == .shouldRequest {
                 didRequest = false
+                defaults.removeObject(forKey: "healthRequestShown")
+                cachedLaunch = nil
+                Task.detached(priority: .utility) { LocalLaunchCache.clear() }
             }
         }
     }
@@ -483,24 +492,65 @@ private enum LocalLaunchCache {
             reportCalendar = calendar
             revision += 1
         }
-        // When returning from Apple Health with zero records so far, bypass the 60s cooldown so newly granted access takes effect immediately.
-        let minInterval: TimeInterval = hasRawSamples ? 60 : 2
+        guard UIApplication.shared.isProtectedDataAvailable else {
+            deferredRefreshUntilUnlock = true
+            return
+        }
+        // Bypass the 60s cooldown when recovering from a previous error, deferred unlock read, or zero-record state.
+        let needsImmediateRetry = error != nil || deferredRefreshUntilUnlock || !hasRawSamples
+        let minInterval: TimeInterval = needsImmediateRetry ? 1 : 60
         guard lastAttempt.map({ now.timeIntervalSince($0) >= minInterval || now < $0 }) ?? true else { return }
+        deferredRefreshUntilUnlock = false
         if !hasRawSamples {
             await checkAuthorizationRequestStatus()
         }
         await refresh()
     }
 
+    func refreshWhenProtectedDataAvailable() async {
+        guard sourceRestored, didRequest, !usesUITestSeed else { return }
+        guard deferredRefreshUntilUnlock || error != nil || !hasLoadedLiveLibrary else { return }
+        deferredRefreshUntilUnlock = false
+        await refresh()
+    }
+
     func refresh() async {
         guard didRequest, !usesUITestSeed, !isLoading, HKHealthStore.isHealthDataAvailable() else { return }
+        guard UIApplication.shared.isProtectedDataAvailable else {
+            deferredRefreshUntilUnlock = true
+            return
+        }
         let generation = sourceGeneration
         isLoading = true
         defer { if generation == sourceGeneration { isLoading = false } }
-        await load(generation: generation)
+        await load(generation: generation, allowTransientRetry: true)
     }
 
-    private func load(generation: Int) async {
+    /// User-initiated pull-to-refresh: ensures the native refresh spinner remains clearly
+    /// visible long enough to confirm the sync ran, and awaits any in-flight read instead
+    /// of collapsing immediately.
+    func pullToRefresh() async {
+        let start = ContinuousClock.now
+        if isLoading, let activeRead = healthRead {
+            _ = try? await activeRead.value
+        } else {
+            await refresh()
+        }
+        let elapsed = start.duration(to: .now)
+        let minVisible = Duration.milliseconds(500)
+        if elapsed < minVisible {
+            try? await Task.sleep(for: minVisible - elapsed)
+        }
+        if !Task.isCancelled {
+            TactileEngine.shared.faderDetent()
+        }
+    }
+
+    private func load(generation: Int, allowTransientRetry: Bool = true) async {
+        guard UIApplication.shared.isProtectedDataAvailable else {
+            deferredRefreshUntilUnlock = true
+            return
+        }
         error = nil
         lastAttempt = .now
         let previousSamples: [ListeningSample]? = hasLoadedLiveLibrary ? rawSamples : nil
@@ -523,12 +573,37 @@ private enum LocalLaunchCache {
             }
             guard generation == sourceGeneration, !Task.isCancelled else { return }
             hasLoadedLiveLibrary = true
+            deferredRefreshUntilUnlock = false
             if let library {
                 apply(library)
             } else {
                 lastRead = .now
             }
             lastAttempt = .now
+        } catch is CancellationError {
+            return
+        } catch let hkError as HKError {
+            guard generation == sourceGeneration, !Task.isCancelled else { return }
+            if hkError.code == .errorNoData {
+                hasLoadedLiveLibrary = true
+                deferredRefreshUntilUnlock = false
+                apply(ListeningLibrary(samples: []))
+                lastAttempt = .now
+                return
+            }
+            if hkError.code == .errorDatabaseInaccessible {
+                if !UIApplication.shared.isProtectedDataAvailable {
+                    deferredRefreshUntilUnlock = true
+                    return
+                }
+                if allowTransientRetry {
+                    try? await Task.sleep(for: .milliseconds(700))
+                    guard generation == sourceGeneration, !Task.isCancelled else { return }
+                    await load(generation: generation, allowTransientRetry: false)
+                    return
+                }
+            }
+            self.error = L10n.tr("error.read_locked")
         } catch {
             guard generation == sourceGeneration, !Task.isCancelled else { return }
             self.error = L10n.tr("error.read_locked")
@@ -541,22 +616,8 @@ private enum LocalLaunchCache {
         rawHeadphones = library.headphones
         rawDeviceSeconds = library.deviceSeconds
         totalSampleCount = library.samples.count
-        var minStart: Date?
-        var maxEnd: Date?
-        for sample in library.samples {
-            if let curMin = minStart {
-                if sample.start < curMin { minStart = sample.start }
-            } else {
-                minStart = sample.start
-            }
-            if let curMax = maxEnd {
-                if sample.end > curMax { maxEnd = sample.end }
-            } else {
-                maxEnd = sample.end
-            }
-        }
-        earliestSampleDate = minStart
-        latestSampleDate = maxEnd
+        earliestSampleDate = library.earliestSampleDate
+        latestSampleDate = library.latestSampleDate
         reportDate = .now
         reportCalendar = .current
         lastRead = reportDate
@@ -568,18 +629,34 @@ private struct ListeningLibrary: Sendable {
     let samples: [ListeningSample]
     let headphones: [Headphones]
     let deviceSeconds: [String: Double]
+    let earliestSampleDate: Date?
+    let latestSampleDate: Date?
 
     init(samples: [ListeningSample], catalog: [String: Headphones] = [:]) {
         self.samples = samples
         var latest: [String: (date: Date, headphones: Headphones)] = [:]
         var intervalsByDevice: [String: [(Date, Date)]] = [:]
+        var minStart: Date?
+        var maxEnd: Date?
         for sample in samples {
+            if let curMin = minStart {
+                if sample.start < curMin { minStart = sample.start }
+            } else {
+                minStart = sample.start
+            }
+            if let curMax = maxEnd {
+                if sample.end > curMax { maxEnd = sample.end }
+            } else {
+                maxEnd = sample.end
+            }
             intervalsByDevice[sample.device, default: []].append((sample.start, sample.end))
             if let previous = latest[sample.device], !(previous.date < sample.end) { continue }
             let resolved = catalog[sample.device]
                 ?? Headphones(id: sample.device, name: sample.name, visualKind: sample.device == "unknown" ? .unknown : .studioOverEar)
             latest[sample.device] = (sample.end, resolved)
         }
+        self.earliestSampleDate = minStart
+        self.latestSampleDate = maxEnd
         var totals: [String: Double] = [:]
         totals.reserveCapacity(intervalsByDevice.count)
         for (deviceID, spans) in intervalsByDevice {
@@ -762,6 +839,24 @@ private struct ListeningLibrary: Sendable {
                 }
             }
         }
+        // Ensure simulator UI tests & App Store screenshots always have realistic Today sessions even right after midnight
+        let hasTodaySample = examples.contains { calendar.isDate($0.start, inSameDayAs: base) }
+        if !hasTodaySample {
+            let todaySlots: [(Int, Int, Int, Double, Headphones)] = [
+                (8, 15, 42, 66, pro2),
+                (12, 25, 54, 62, maxUSBC),
+                (15, 40, 68, 59, maxUSBC),
+                (18, 20, 38, 68, pro2),
+                (21, 5, 64, 57, maxUSBC),
+            ]
+            for (h, m, mins, db, dev) in todaySlots {
+                if let s = calendar.date(bySettingHour: h, minute: m, second: 0, of: base) {
+                    let e = s.addingTimeInterval(Double(mins) * 60)
+                    examples.append(ListeningSample(start: s, end: e, decibels: db, device: dev.id, name: dev.name))
+                }
+            }
+        }
+
         // Sparse usage (<1% share) for AirPods 4 so UI tests explicitly verify "<1%" rendering
         for rareOffset in [6, 19, 44] {
             if let d = calendar.date(byAdding: .day, value: -rareOffset, to: base),

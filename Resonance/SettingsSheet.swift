@@ -854,6 +854,7 @@ struct HealthAuthGuideView: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.openURL) private var openURL
     @Environment(\.locale) private var locale
+    @Environment(\.appThemeColor) private var themeColor
 
     private var isDark: Bool { scheme == .dark }
 
@@ -948,7 +949,7 @@ struct HealthAuthGuideView: View {
                 Text("\(step)")
                     .font(.caption.weight(.bold))
                     .monospacedDigit()
-                    .foregroundStyle(.white)
+                    .foregroundStyle(themeColor.onAccentInk(scheme: scheme))
                     .frame(width: 22, height: 22)
                     .background(Palette.accent, in: Circle())
                 Text(title)
@@ -1203,6 +1204,7 @@ struct AppIconGalleryView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var scheme
     @Environment(\.locale) private var locale
+    @Environment(\.appThemeColor) private var themeColor
     @State private var switchingIcon: AppIconOption?
     @State private var errorNotice: String?
 
@@ -1331,7 +1333,7 @@ struct AppIconGalleryView: View {
                     if isSelected {
                         Image(systemName: "checkmark.circle.fill")
                             .font(.system(size: 18, weight: .bold))
-                            .foregroundStyle(.white, Palette.accent)
+                            .foregroundStyle(themeColor.onAccentInk(scheme: scheme), Palette.accent)
                             .offset(x: 3, y: 3)
                     } else if isBusy {
                         ProgressView()
@@ -1483,7 +1485,7 @@ struct ThemeColorGalleryView: View {
                         .overlay {
                             Image(systemName: "waveform")
                                 .font(.system(size: 14, weight: .bold))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(theme.onAccentInk(scheme: scheme))
                         }
                         .shadow(color: theme.accent.opacity(0.32), radius: 8, y: 3)
 
@@ -1513,7 +1515,7 @@ struct ThemeColorGalleryView: View {
                     Text("24h")
                         .font(.caption.weight(.bold))
                         .monospacedDigit()
-                        .foregroundStyle(.white)
+                        .foregroundStyle(theme.onAccentInk(scheme: scheme))
                         .padding(.horizontal, 11)
                         .padding(.vertical, 5)
                         .background(theme.accent, in: Capsule())
@@ -1624,7 +1626,7 @@ struct ThemeColorGalleryView: View {
     private func swatchTile(_ option: AppThemeColor, isSelected: Bool) -> some View {
         Button {
             guard option.rawValue != selectedRaw else { return }
-            TactileEngine.shared.lockConfirm()
+            TactileEngine.shared.faderDetent()
             Palette.setTheme(option)
             withAnimation(reduceMotion ? nil : Motion.fluid) {
                 selectedRaw = option.rawValue
@@ -1661,7 +1663,7 @@ struct ThemeColorGalleryView: View {
                     if isSelected {
                         Image(systemName: "checkmark")
                             .font(.system(size: 16, weight: .bold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(option.onAccentInk(scheme: scheme))
                             .transition(.scale(scale: 0.92).combined(with: .opacity))
                     }
                 }
@@ -1755,7 +1757,6 @@ struct ManageHeadphonesView: View {
                                     isOn: Binding(
                                         get: { !store.isHeadphoneExcluded(headphone.id) },
                                         set: { newValue in
-                                            TactileEngine.shared.faderDetent()
                                             withAnimation(reduceMotion ? nil : Motion.fluid) {
                                                 store.setHeadphoneIncluded(headphone, included: newValue)
                                             }
@@ -1813,3 +1814,4 @@ struct ManageHeadphonesView: View {
         }
     }
 }
+

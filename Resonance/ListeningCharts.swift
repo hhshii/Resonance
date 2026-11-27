@@ -142,7 +142,7 @@ struct ListeningHighlights: Sendable {
                     device: topFreq,
                     badgeTitle: L10n.tr("highlights.award.most_frequent"),
                     icon: "bolt.fill",
-                    accent: .amber,
+                    accent: .accent,
                     deviceName: topFreq.headphone.shortDisambiguatedName(among: allHeadphones),
                     metric: L10n.sessions(topFreq.sessions),
                     detail: L10n.fmt("highlights.active_days_fmt", topFreq.activeDays)
@@ -243,7 +243,7 @@ struct ListeningHighlights: Sendable {
                 builtFacts.append(ListeningFunFact(
                     id: "goldenHour",
                     icon: "clock.fill",
-                    accent: .amber,
+                    accent: .accent,
                     title: L10n.tr("highlights.fact.golden_hour"),
                     value: rangeStr,
                     detail: L10n.fmt("highlights.fact.golden_hour_detail_fmt", duration(bestSec), shareStr)
@@ -282,8 +282,8 @@ struct ListeningHighlights: Sendable {
         if report.insights.longestStreak >= 2 {
             builtFacts.append(ListeningFunFact(
                 id: "longestStreakRecord",
-                icon: "bolt.circle.fill",
-                accent: .amber,
+                icon: "bolt.fill",
+                accent: .teal,
                 title: L10n.tr("highlights.fact.longest_streak"),
                 value: L10n.days(report.insights.longestStreak),
                 detail: L10n.tr("highlights.fact.longest_streak_detail")
@@ -310,7 +310,7 @@ struct ListeningHighlights: Sendable {
             builtFacts.append(ListeningFunFact(
                 id: "peakMonth",
                 icon: "sparkles",
-                accent: .amber,
+                accent: .indigo,
                 title: L10n.tr("highlights.fact.peak_month"),
                 value: L10n.dateYM(bestMonth.date),
                 detail: duration(bestMonth.seconds)
@@ -632,6 +632,17 @@ enum AppThemeColor: String, CaseIterable, Identifiable, Sendable {
             }
         }
     }
+
+    /// WCAG AA foreground ink for text/icons placed directly on top of a filled `accent` surface.
+    func onAccentInk(scheme: ColorScheme) -> Color {
+        guard scheme == .dark else { return .white }
+        switch self {
+        case .amber, .emerald, .aurora, .sunset, .rose:
+            return Color(red: 0.05, green: 0.06, blue: 0.09)
+        case .sapphire, .amethyst, .graphite:
+            return .white
+        }
+    }
 }
 
 private struct AppThemeColorKey: EnvironmentKey {
@@ -715,8 +726,8 @@ enum Palette {
         dark: UIColor(red: 0.580, green: 0.616, blue: 0.690, alpha: 1.0)
     )
     static let subtleInk = dynamic(
-        light: UIColor(red: 0.490, green: 0.520, blue: 0.580, alpha: 1.0),
-        dark: UIColor(red: 0.420, green: 0.455, blue: 0.525, alpha: 1.0)
+        light: UIColor(red: 0.470, green: 0.500, blue: 0.560, alpha: 1.0),
+        dark: UIColor(red: 0.530, green: 0.570, blue: 0.650, alpha: 1.0)
     )
 
     // Active User-Selected Theme Accent (Default: Apple Spatial Sapphire)
@@ -906,11 +917,20 @@ final class HardwareRenderCache: @unchecked Sendable {
     private let prewarmLock = OSAllocatedUnfairLock<Set<String>>(initialState: [])
 
     private init() {
-        cache.countLimit = 64
+        cache.countLimit = 48
+        cache.totalCostLimit = 24 * 1024 * 1024
     }
 
     private func metrics(for size: CGFloat) -> (quantized: Int, qSize: CGFloat, pad: CGFloat) {
-        let quantized = max(24, Int((size / 2.0).rounded()) * 2)
+        // 3 canonical render buckets matching all list/card/hero sizes so prewarm hits 100% of views
+        let quantized: Int
+        if size <= 56 {
+            quantized = 48
+        } else if size <= 160 {
+            quantized = 160
+        } else {
+            quantized = 210
+        }
         let qSize = CGFloat(quantized)
         let pad = ceil(max(10, qSize * 0.24))
         return (quantized, qSize, pad)
@@ -963,7 +983,8 @@ final class HardwareRenderCache: @unchecked Sendable {
             cg.restoreGState()
         }
 
-        cache.setObject(rendered, forKey: key)
+        let cost = Int(rendered.size.width * rendered.scale * rendered.size.height * rendered.scale * 4)
+        cache.setObject(rendered, forKey: key, cost: cost)
         return (rendered, m.pad)
     }
 
@@ -990,7 +1011,7 @@ final class HardwareRenderCache: @unchecked Sendable {
         guard !pending.isEmpty else { return }
         Task.detached(priority: .utility) { [weak self] in
             guard let self else { return }
-            let sizes: [CGFloat] = [48, 200]
+            let sizes: [CGFloat] = [48, 160, 210]
             for asset in pending {
                 for isDark in [false, true] {
                     for sz in sizes {
@@ -1174,7 +1195,6 @@ struct LivingAcousticCore: View {
         let accent = Palette.accent
         let accentBright = Palette.accentBright
         let teal = Palette.teal
-        let amber = Palette.amber
         let isDark = scheme == .dark
 
         return ZStack {
@@ -1296,7 +1316,7 @@ struct LivingAcousticCore: View {
                     ctx.stroke(
                         upper,
                         with: .linearGradient(
-                            Gradient(colors: [layer.stroke.opacity(0.15), layer.stroke, amber.opacity(layer.scale == 1.0 ? 0.85 : 0.35), layer.stroke, layer.stroke.opacity(0.15)]),
+                            Gradient(colors: [layer.stroke.opacity(0.15), layer.stroke, accentBright.opacity(layer.scale == 1.0 ? 0.85 : 0.35), layer.stroke, layer.stroke.opacity(0.15)]),
                             startPoint: CGPoint(x: w * 0.04, y: midY),
                             endPoint: CGPoint(x: w * 0.96, y: midY)
                         ),
@@ -1323,7 +1343,7 @@ struct LivingAcousticCore: View {
                     let rect = CGRect(x: x - 1.6, y: midY - barH * 0.68, width: 3.2, height: barH)
                     let capsule = Path(roundedRect: rect, cornerRadius: 1.6)
                     let barColor = e > 0.78
-                        ? amber.opacity(isDark ? 0.90 : 0.82)
+                        ? accentBright.opacity(isDark ? 0.94 : 0.88)
                         : accent.opacity(isDark ? (0.35 + 0.55 * e) : (0.24 + 0.60 * e))
                     ctx.fill(capsule, with: .color(barColor))
                 }
@@ -1401,6 +1421,8 @@ struct AmbientAcousticHalo: View {
             )
 
             // 48 luminous micro-pulses interpolating the 24h listening rhythm around the AirPods
+            let r0 = baseR + 4.0
+            let maxLen = min(20.0, max(4.0, min(size.width, size.height) * 0.5 - r0 - 2.0))
             for i in 0..<48 {
                 let hrFloat = Double(i) / 2.0
                 let h0 = Int(hrFloat) % 24
@@ -1410,8 +1432,7 @@ struct AmbientAcousticHalo: View {
                         + (hours.indices.contains(h1) ? hours[h1] : 0) * frac
                 let ratio = val / maxVal
                 let rad = (Double(i) / 48.0) * (.pi * 2.0) - .pi / 2.0
-                let len = 4.0 + ratio * 20.0
-                let r0 = baseR + 4.0
+                let len = 3.5 + ratio * (maxLen - 3.5)
                 let r1 = r0 + len
                 var p = Path()
                 p.move(to: CGPoint(x: center.x + cos(rad) * r0, y: center.y + sin(rad) * r0))
@@ -1642,6 +1663,12 @@ struct OperableTrendChart: View {
     @State private var scrubbedIndex: Int?
     @State private var isDragging = false
     @State private var animatedYMax: Double = 1.0
+    @State private var morphFromBars: [TrendBarSnapshot] = []
+    @State private var morphStart: CGFloat = 0
+    @State private var morphTarget: CGFloat = 0
+    @State private var morphPhase: CGFloat = 0
+    @State private var morphCache = TrendMorphCache()
+    @Namespace private var unitPillNS
 
     private var plotHeight: CGFloat {
         if verticalSizeClass == .compact { return compact ? 132 : 148 }
@@ -1685,15 +1712,52 @@ struct OperableTrendChart: View {
         return CGFloat(max(0, min(maxScroll, lastActiveIdx - visible + 1)))
     }
 
-    private func switchUnit(to target: TrendGranularity) {
-        guard unit != target else { return }
-        withAnimation(reduceMotion ? nil : Motion.fluid) {
-            chosenUnit = target
-            scrollIndex = nil
-            programmaticTarget = nil
-            scrubbedIndex = nil
-            isDragging = false
+    private func anchoredScrollIndex(
+        for targetUnit: TrendGranularity,
+        anchorDate: Date?
+    ) -> CGFloat {
+        let targetPeriods = targetUnit == .day ? [] : report.periods(targetUnit.component)
+        let total = totalCount(for: targetUnit, periods: targetPeriods)
+        let visible = max(1, min(total, targetUnit.pageSize))
+        let maxScroll = max(0, total - visible)
+        guard maxScroll > 0 else { return 0 }
+        guard let anchorDate else {
+            return computeDefaultScrollIndex(for: targetUnit, periods: targetPeriods)
         }
+        let targetIdx: Int = {
+            if targetUnit == .day {
+                return report.days.lastIndex(where: { $0.date <= anchorDate }) ?? max(0, total - 1)
+            }
+            return targetPeriods.lastIndex(where: { $0.date <= anchorDate }) ?? max(0, total - 1)
+        }()
+        let centered = targetIdx - visible / 2
+        return CGFloat(max(0, min(maxScroll, centered)))
+    }
+
+    private func switchUnit(
+        to target: TrendGranularity,
+        currentPeriods: [ListeningPeriod],
+        currentScroll: CGFloat,
+        defaultScroll: CGFloat,
+        focusedIdx: Int?
+    ) {
+        guard unit != target else { return }
+        let userMovedAway = scrubbedIndex != nil || abs(currentScroll - defaultScroll) > 0.55
+        let anchorDate: Date? = {
+            guard userMovedAway, let idx = focusedIdx else { return nil }
+            let count = totalCount(for: unit, periods: currentPeriods)
+            guard idx >= 0 && idx < count else { return nil }
+            return itemDate(at: idx, periods: currentPeriods)
+        }()
+        let nextScroll = anchoredScrollIndex(for: target, anchorDate: anchorDate)
+
+        withAnimation(reduceMotion ? nil : Motion.snappy) {
+            chosenUnit = target
+        }
+        scrollIndex = nextScroll
+        programmaticTarget = nil
+        scrubbedIndex = nil
+        isDragging = false
     }
 
     private func stepScroll(by delta: Int, current: CGFloat, maxScroll: Int) {
@@ -1815,13 +1879,27 @@ struct OperableTrendChart: View {
                             Button {
                                 guard unit != g else { return }
                                 TactileEngine.shared.faderDetent()
-                                switchUnit(to: g)
+                                switchUnit(
+                                    to: g,
+                                    currentPeriods: periods,
+                                    currentScroll: currentScroll,
+                                    defaultScroll: defaultScroll,
+                                    focusedIdx: focusedIdx
+                                )
                             } label: {
                                 Text(g.localizedLabel)
                                     .font(.caption.weight(on ? .bold : .medium))
-                                    .foregroundStyle(on ? .white : Palette.muted)
-                                    .frame(width: 28, height: 26)
-                                    .background(on ? Palette.accent : Color.clear, in: Capsule())
+                                    .foregroundStyle(on ? themeColor.onAccentInk(scheme: scheme) : Palette.muted)
+                                    .frame(minWidth: 32, minHeight: 28)
+                                    .background {
+                                        if on {
+                                            Capsule()
+                                                .fill(Palette.accent)
+                                                .matchedGeometryEffect(id: "trend-unit-pill", in: unitPillNS)
+                                        }
+                                    }
+                                    .frame(minHeight: 40)
+                                    .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
                             .accessibilityIdentifier("\(accessibilityPrefix)-unit-\(g.rawValue)")
@@ -1933,13 +2011,25 @@ struct OperableTrendChart: View {
                                     let target = unit.zoomedIn()
                                     if target != unit {
                                         TactileEngine.shared.lockConfirm()
-                                        switchUnit(to: target)
+                                        switchUnit(
+                                            to: target,
+                                            currentPeriods: periods,
+                                            currentScroll: currentScroll,
+                                            defaultScroll: defaultScroll,
+                                            focusedIdx: focusedIdx
+                                        )
                                     }
                                 } else if scale < 0.80 {
                                     let target = unit.zoomedOut()
                                     if target != unit {
                                         TactileEngine.shared.lockConfirm()
-                                        switchUnit(to: target)
+                                        switchUnit(
+                                            to: target,
+                                            currentPeriods: periods,
+                                            currentScroll: currentScroll,
+                                            defaultScroll: defaultScroll,
+                                            focusedIdx: focusedIdx
+                                        )
                                     }
                                 }
                             }
@@ -1961,10 +2051,12 @@ struct OperableTrendChart: View {
                                         .frame(width: 6, height: 6)
                                     Text(L10n.tr("chart.ma7"))
                                         .font(.caption2.weight(.semibold))
-                                        .foregroundStyle(showRollingAvg ? Palette.amber : Palette.muted)
+                                        .foregroundStyle(showRollingAvg ? Color.primary : Palette.muted)
                                 }
                                 .padding(.horizontal, 9).padding(.vertical, 4)
                                 .background(showRollingAvg ? Palette.amber.opacity(0.14) : Palette.innerWell, in: Capsule())
+                                .frame(minHeight: 36)
+                                .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
                             .opacity(showsMAToggle ? 1 : 0)
@@ -1991,21 +2083,51 @@ struct OperableTrendChart: View {
         }
         .onAppear {
             animatedYMax = windowStats.targetYMax
+            morphCache.committedToken = resetToken
         }
         .onChange(of: windowStats.targetYMax) { _, newYMax in
             if reduceMotion {
                 animatedYMax = newYMax
             } else {
-                withAnimation(.spring(duration: 0.30, bounce: 0.0)) {
+                withAnimation(.spring(duration: 0.36, bounce: 0.0)) {
                     animatedYMax = newYMax
                 }
             }
         }
         .onChange(of: reportToken) { _, _ in
-            scrollIndex = nil
-            programmaticTarget = nil
+            if let forced = chosenUnit, forced != .day {
+                let forcedCount = report.periods(forced.component).count
+                if forcedCount < 2 && report.days.count > forcedCount {
+                    chosenUnit = nil
+                }
+            }
+            let nextUnit = unit
+            let nextPeriods = (nextUnit == .day) ? [] : report.periods(nextUnit.component)
+            let nextDefault = computeDefaultScrollIndex(for: nextUnit, periods: nextPeriods)
+            scrollIndex = nextDefault
+            programmaticTarget = nextDefault
+            programmaticTrigger += 1
             scrubbedIndex = nil
             isDragging = false
+        }
+        .onChange(of: resetToken) { oldToken, newToken in
+            guard oldToken != newToken else { return }
+            let captured = morphCache.bars
+            morphCache.committedToken = newToken
+            guard !captured.isEmpty, !reduceMotion else {
+                morphFromBars = []
+                morphStart = morphPhase
+                morphTarget = morphPhase
+                return
+            }
+            morphFromBars = captured
+            let start = morphCache.livePhase
+            let target = floor(start) + 1.0
+            morphStart = start
+            morphTarget = target
+            withAnimation(.spring(duration: 0.44, bounce: 0.0)) {
+                morphPhase = target
+            }
         }
     }
 
@@ -2021,7 +2143,7 @@ struct OperableTrendChart: View {
         focusedIdx: Int?,
         resetToken: String
     ) -> some View {
-        let yAxisWidth: CGFloat = 40
+        let yAxisWidth: CGFloat = 48
         let xAxisHeight: CGFloat = 22
         let topPad: CGFloat = 10
 
@@ -2034,6 +2156,13 @@ struct OperableTrendChart: View {
                 // Stationary Leading Y-Axis + Dashed Gridlines + Smoothly Scrolling Metal Canvas Bars & X-Axis
                 ContinuousTrendPlotCanvas(
                     yMaxHours: yMaxHours,
+                    morphPhase: morphPhase,
+                    morphStart: morphStart,
+                    morphTarget: morphTarget,
+                    morphFromBars: morphFromBars,
+                    resetToken: resetToken,
+                    reduceMotion: reduceMotion,
+                    morphCache: morphCache,
                     scrollOffset: currentScroll,
                     visibleCount: effectiveVisibleCount,
                     totalItems: totalItems,
@@ -2065,6 +2194,7 @@ struct OperableTrendChart: View {
                     HStack(spacing: 6) {
                         Text(shortTickLabel(dt))
                             .font(.caption2.weight(.semibold))
+                            .monospacedDigit()
                             .foregroundStyle(Palette.muted)
                         Text(compactDuration(sec))
                             .font(.caption.weight(.bold))
@@ -2084,7 +2214,7 @@ struct OperableTrendChart: View {
                     itemCount: totalItems,
                     visibleCount: effectiveVisibleCount,
                     resetToken: resetToken,
-                    initialScrollIndex: defaultScroll,
+                    initialScrollIndex: currentScroll,
                     programmaticTargetIndex: programmaticTarget,
                     programmaticTrigger: programmaticTrigger,
                     reduceMotion: reduceMotion,
@@ -2291,7 +2421,9 @@ struct OperableHourlyChart: View {
                         .foregroundStyle(activeSec > 0 ? Color.primary : Palette.muted)
                     Text(scrubbedHour != nil
                          ? String(format: "%02d:00–%02d:00", activeHour, activeHour + 1)
-                         : L10n.fmt("chart.daily_peak_fmt", String(format: "%02d:00–%02d:00", peakHour, peakHour + 1)))
+                         : (totalSeconds > 0
+                            ? L10n.fmt("chart.daily_peak_fmt", String(format: "%02d:00–%02d:00", peakHour, peakHour + 1))
+                            : "00:00–24:00"))
                         .font(.caption.weight(.medium))
                         .foregroundStyle(Palette.muted)
                         .monospacedDigit()
@@ -2332,30 +2464,39 @@ struct OperableHourlyChart: View {
                         )
                         .interpolationMethod(.catmullRom)
                         .foregroundStyle(
-                            LinearGradient(
-                                colors: [Palette.accentBright, Palette.accent],
-                                startPoint: .leading,
-                                endPoint: .trailing
-                            )
+                            totalSeconds > 0
+                                ? LinearGradient(
+                                    colors: [Palette.accentBright, Palette.accent],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                )
+                                : LinearGradient(
+                                    colors: [Palette.hairline, Palette.hairline],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                )
                         )
-                        .lineStyle(StrokeStyle(lineWidth: 2.6, lineCap: .round))
+                        .lineStyle(StrokeStyle(lineWidth: totalSeconds > 0 ? 2.6 : 1.5, lineCap: .round))
                     }
 
-                    let focusVal = hours.indices.contains(activeHour) ? hours[activeHour] / maxSec : 0
-                    RuleMark(x: .value("小时", activeHour))
-                        .foregroundStyle(Palette.accent.opacity(0.45))
-                        .lineStyle(StrokeStyle(lineWidth: 1.2, dash: [3, 3]))
+                    if totalSeconds > 0 {
+                        let focusVal = hours.indices.contains(activeHour) ? hours[activeHour] / maxSec : 0
+                        RuleMark(x: .value("小时", activeHour))
+                            .foregroundStyle(Palette.accent.opacity(0.45))
+                            .lineStyle(StrokeStyle(lineWidth: 1.2, dash: [3, 3]))
 
-                    PointMark(
-                        x: .value("小时", activeHour),
-                        y: .value("时长", focusVal)
-                    )
-                    .symbolSize(96)
-                    .foregroundStyle(Palette.accent)
+                        PointMark(
+                            x: .value("小时", activeHour),
+                            y: .value("时长", focusVal)
+                        )
+                        .symbolSize(96)
+                        .foregroundStyle(Palette.accent)
+                    }
                 }
                 .chartXScale(domain: 0...23)
                 .chartYScale(domain: 0...1.15)
                 .chartYAxis(.hidden)
+                .animation(reduceMotion ? nil : .spring(duration: 0.48, bounce: 0.08), value: hours)
                 .chartXAxis {
                     AxisMarks(values: [0, 6, 12, 18, 23]) { value in
                         if let h = value.as(Int.self) {
@@ -2379,6 +2520,7 @@ struct OperableHourlyChart: View {
                                     HStack(spacing: 5) {
                                         Text(String(format: "%02d:00", h))
                                             .font(.caption2.weight(.semibold))
+                                            .monospacedDigit()
                                             .foregroundStyle(Palette.muted)
                                         Text(hours[h] > 0 ? duration(hours[h]) : L10n.tr("common.no_record"))
                                             .font(.caption.weight(.bold))
@@ -2400,7 +2542,11 @@ struct OperableHourlyChart: View {
                                                 let norm = Float(min(max(hours[h] / maxSec, 0.2), 1.0))
                                                 TactileEngine.shared.dialTick(intensityNormalized: norm)
                                             }
-                                            isDragging = true
+                                            if !isDragging {
+                                                withAnimation(reduceMotion ? nil : Motion.snappy) {
+                                                    isDragging = true
+                                                }
+                                            }
                                             scrubbedHour = h
                                         }
                                     },
@@ -2802,12 +2948,41 @@ private struct ContinuousTimelineScrollSurface: UIViewRepresentable {
     }
 }
 
+// MARK: - Temporal Bar Morphing Snapshot & Live Cache (Smooth Zoom In/Out Without Reload Flash)
+
+private struct TrendBarSnapshot: Sendable {
+    let startDate: Date
+    let endDate: Date
+    let xFrac: CGFloat
+    let widthFrac: CGFloat
+    let heightFrac: CGFloat
+    let isFocused: Bool
+
+    var midDate: Date {
+        startDate.addingTimeInterval(endDate.timeIntervalSince(startDate) * 0.5)
+    }
+}
+
+@MainActor
+private final class TrendMorphCache {
+    var committedToken: String = ""
+    var bars: [TrendBarSnapshot] = []
+    var livePhase: CGFloat = 0
+}
+
 /// High-precision Metal-backed Canvas for Apple Health-style continuous trend chart:
-/// Only draws the ~16 visible bars inside the current viewport (zero O(N) mark overhead on multi-year histories)
-/// and smoothly animates Y-axis rescaling via SwiftUI `@Animatable`.
+/// Only draws the ~16 visible bars inside the current viewport (zero O(N) mark overhead on multi-year histories),
+/// smoothly animates Y-axis rescaling, AND temporally morphs existing bars across range/granularity changes.
 @Animatable
 private struct ContinuousTrendPlotCanvas: View {
     var yMaxHours: Double
+    var morphPhase: CGFloat
+    @AnimatableIgnored let morphStart: CGFloat
+    @AnimatableIgnored let morphTarget: CGFloat
+    @AnimatableIgnored let morphFromBars: [TrendBarSnapshot]
+    @AnimatableIgnored let resetToken: String
+    @AnimatableIgnored let reduceMotion: Bool
+    @AnimatableIgnored let morphCache: TrendMorphCache
     @AnimatableIgnored let scrollOffset: CGFloat
     @AnimatableIgnored let visibleCount: Int
     @AnimatableIgnored let totalItems: Int
@@ -2834,6 +3009,24 @@ private struct ContinuousTrendPlotCanvas: View {
         unit == .day ? days[i].date : periods[i].date
     }
 
+    private func intervalEnd(for start: Date) -> Date {
+        switch unit {
+        case .day: calendar.date(byAdding: .day, value: 1, to: start) ?? start.addingTimeInterval(86400)
+        case .week: calendar.date(byAdding: .day, value: 7, to: start) ?? start.addingTimeInterval(7 * 86400)
+        case .month: calendar.date(byAdding: .month, value: 1, to: start) ?? start.addingTimeInterval(30 * 86400)
+        case .year: calendar.date(byAdding: .year, value: 1, to: start) ?? start.addingTimeInterval(365 * 86400)
+        }
+    }
+
+    private func smoothstep(_ edge0: CGFloat, _ edge1: CGFloat, _ x: CGFloat) -> CGFloat {
+        let t = max(0, min(1, (x - edge0) / max(0.0001, edge1 - edge0)))
+        return t * t * (3 - 2 * t)
+    }
+
+    private func lerp(_ a: CGFloat, _ b: CGFloat, _ t: CGFloat) -> CGFloat {
+        a + (b - a) * t
+    }
+
     var body: some View {
         let safeYMax = max(0.5, yMaxHours)
         let effVisible = max(1, visibleCount)
@@ -2841,7 +3034,20 @@ private struct ContinuousTrendPlotCanvas: View {
         let accentBright = themeColor.accentBright
         let accentDeep = themeColor.accentDeep
 
+        let isPendingMorph = !reduceMotion && !morphCache.committedToken.isEmpty
+            && morphCache.committedToken != resetToken && !morphCache.bars.isEmpty
+        let morphSpan = morphTarget - morphStart
+        let rawT: CGFloat = {
+            if reduceMotion { return 1.0 }
+            if isPendingMorph { return 0.0 }
+            guard morphSpan > 0.001, !morphFromBars.isEmpty else { return 1.0 }
+            return max(0, min(1, (morphPhase - morphStart) / morphSpan))
+        }()
+        let activeFromBars = isPendingMorph ? morphCache.bars : morphFromBars
+        let isMorphing = rawT < 0.999 && !activeFromBars.isEmpty
+
         Canvas { ctx, size in
+            morphCache.livePhase = morphPhase
             let plotX = yAxisWidth
             let plotW = max(1, size.width - yAxisWidth)
             let baselineY = max(topPad + 1, size.height - xAxisHeight)
@@ -2882,34 +3088,197 @@ private struct ContinuousTrendPlotCanvas: View {
             let lastVisible = min(totalItems - 1, Int(ceil(scrollOffset)) + effVisible + 1)
             guard firstVisible <= lastVisible else { return }
 
-            // 2. Clipped Plot Region: Bars, 7-Day Rolling Average & Selection Dashed Rule
+            // Helper to draw a single bar in plot coordinates
+            func drawBar(
+                in layerCtx: inout GraphicsContext,
+                xFrac: CGFloat,
+                widthFrac: CGFloat,
+                heightFrac: CGFloat,
+                isFocused: Bool,
+                alpha: Double
+            ) {
+                guard alpha > 0.01, heightFrac > 0.001, widthFrac > 0.001 else { return }
+                let cx = plotX + xFrac * plotW
+                let w = max(3.5, widthFrac * plotW)
+                let h = max(3.5, min(usableH, heightFrac * usableH))
+                let rect = CGRect(x: cx - w / 2.0, y: baselineY - h, width: w, height: h)
+                let r = min(6.0, w / 2.0)
+                let path = Path(roundedRect: rect, cornerRadius: r)
+                let colors = isFocused
+                    ? [accentBright.opacity(alpha), accent.opacity(alpha)]
+                    : [accent.opacity(0.68 * alpha), accentDeep.opacity(0.42 * alpha)]
+                layerCtx.fill(
+                    path,
+                    with: .linearGradient(
+                        Gradient(colors: colors),
+                        startPoint: CGPoint(x: cx, y: rect.minY),
+                        endPoint: CGPoint(x: cx, y: rect.maxY)
+                    )
+                )
+            }
+
+            // 2. Clipped Plot Region: Bars (Normal Fast Path or Temporal Morph), 7-Day MA & Selection Rule
             ctx.drawLayer { layerCtx in
                 let plotClip = CGRect(x: plotX, y: 0, width: plotW, height: baselineY + 1)
                 layerCtx.clip(to: Path(plotClip))
 
-                for i in firstVisible...lastVisible {
-                    let hrs = secondsAt(i) / 3600.0
-                    guard hrs > 0 else { continue }
-                    let cx = plotX + (CGFloat(i) + 0.5 - scrollOffset) * barStep
-                    let barH = max(3.5, min(usableH, CGFloat(hrs / safeYMax) * usableH))
-                    let rect = CGRect(x: cx - barW / 2.0, y: baselineY - barH, width: barW, height: barH)
-                    let path = Path(roundedRect: rect, cornerRadius: cornerR)
+                if isMorphing {
+                    let t = rawT
+                    var targetBars: [TrendBarSnapshot] = []
+                    targetBars.reserveCapacity(lastVisible - firstVisible + 1)
+                    for i in firstVisible...lastVisible {
+                        let hrs = secondsAt(i) / 3600.0
+                        guard hrs > 0 else { continue }
+                        let start = dateAt(i)
+                        let end = intervalEnd(for: start)
+                        let xFrac = ((CGFloat(i) + 0.5 - scrollOffset) * barStep) / plotW
+                        let hFrac = min(1.0, CGFloat(hrs / safeYMax))
+                        targetBars.append(TrendBarSnapshot(
+                            startDate: start,
+                            endDate: end,
+                            xFrac: xFrac,
+                            widthFrac: barW / plotW,
+                            heightFrac: hFrac,
+                            isFocused: focusedIdx == i
+                        ))
+                    }
 
-                    let isFocused = focusedIdx == i
-                    let dimmed = activeIdx != nil && activeIdx != i
-                    let alpha: Double = dimmed ? 0.24 : 1.0
-                    let colors = isFocused
-                        ? [accentBright.opacity(alpha), accent.opacity(alpha)]
-                        : [accent.opacity(0.68 * alpha), accentDeep.opacity(0.42 * alpha)]
+                    let fromStartMin = activeFromBars.first?.startDate ?? .distantFuture
+                    let fromEndMax = activeFromBars.last?.endDate ?? .distantPast
+                    let toStartMin = targetBars.first?.startDate ?? .distantFuture
+                    let toEndMax = targetBars.last?.endDate ?? .distantPast
 
-                    layerCtx.fill(
-                        path,
-                        with: .linearGradient(
-                            Gradient(colors: colors),
-                            startPoint: CGPoint(x: cx, y: rect.minY),
-                            endPoint: CGPoint(x: cx, y: rect.maxY)
+                    var matchedFromIndices: Set<Int> = []
+                    var liveRendered: [TrendBarSnapshot] = []
+                    liveRendered.reserveCapacity(targetBars.count + activeFromBars.count)
+
+                    // Pass 1: Draw target bars morphing from exact date matches, parent coarse bars, or child fine bars
+                    for toBar in targetBars {
+                        if let exactIdx = activeFromBars.firstIndex(where: {
+                            abs($0.startDate.timeIntervalSince(toBar.startDate)) < 60
+                            && abs($0.endDate.timeIntervalSince(toBar.endDate)) < 60
+                        }) {
+                            // Exact same bucket (e.g. 7d <-> 30d in Day mode): glide directly from old rect to new rect!
+                            matchedFromIndices.insert(exactIdx)
+                            let from = activeFromBars[exactIdx]
+                            let x = lerp(from.xFrac, toBar.xFrac, t)
+                            let w = lerp(from.widthFrac, toBar.widthFrac, t)
+                            let h = lerp(from.heightFrac, toBar.heightFrac, t)
+                            drawBar(in: &layerCtx, xFrac: x, widthFrac: w, heightFrac: h, isFocused: toBar.isFocused, alpha: 1.0)
+                            liveRendered.append(TrendBarSnapshot(startDate: toBar.startDate, endDate: toBar.endDate, xFrac: x, widthFrac: w, heightFrac: h, isFocused: toBar.isFocused))
+                        } else if let parentIdx = activeFromBars.firstIndex(where: {
+                            toBar.midDate >= $0.startDate && toBar.midDate < $0.endDate
+                        }) {
+                            // Zooming IN (Large -> Small): fan out smoothly from parent coarse bar!
+                            let parent = activeFromBars[parentIdx]
+                            let x = lerp(parent.xFrac, toBar.xFrac, t)
+                            let w = lerp(min(parent.widthFrac, toBar.widthFrac * 1.45), toBar.widthFrac, t)
+                            let h = lerp(parent.heightFrac * 0.86, toBar.heightFrac, t)
+                            let alpha = Double(smoothstep(0.06, 0.48, t))
+                            drawBar(in: &layerCtx, xFrac: x, widthFrac: w, heightFrac: h, isFocused: toBar.isFocused, alpha: alpha)
+                            if alpha > 0.3 {
+                                liveRendered.append(TrendBarSnapshot(startDate: toBar.startDate, endDate: toBar.endDate, xFrac: x, widthFrac: w, heightFrac: h, isFocused: toBar.isFocused))
+                            }
+                        } else {
+                            // Check if zooming OUT (Small -> Large): aggregate child fine bars into this coarse bar!
+                            let childIndices = activeFromBars.indices.filter {
+                                let mid = activeFromBars[$0].midDate
+                                return mid >= toBar.startDate && mid < toBar.endDate
+                            }
+                            if !childIndices.isEmpty {
+                                let avgX = childIndices.reduce(CGFloat(0)) { $0 + activeFromBars[$1].xFrac } / CGFloat(childIndices.count)
+                                let avgH = childIndices.reduce(CGFloat(0)) { $0 + activeFromBars[$1].heightFrac } / CGFloat(childIndices.count)
+                                let x = lerp(avgX, toBar.xFrac, t)
+                                let w = lerp(toBar.widthFrac * 0.72, toBar.widthFrac, t)
+                                let h = lerp(avgH, toBar.heightFrac, t)
+                                let alpha = Double(smoothstep(0.14, 0.62, t))
+                                drawBar(in: &layerCtx, xFrac: x, widthFrac: w, heightFrac: h, isFocused: toBar.isFocused, alpha: alpha)
+                                if alpha > 0.3 {
+                                    liveRendered.append(TrendBarSnapshot(startDate: toBar.startDate, endDate: toBar.endDate, xFrac: x, widthFrac: w, heightFrac: h, isFocused: toBar.isFocused))
+                                }
+                            } else {
+                                // Newly revealed period outside previous window: emerge smoothly from baseline with subtle directional slide
+                                let enterShift: CGFloat = toBar.endDate <= fromStartMin ? -0.05 : (toBar.startDate >= fromEndMax ? 0.05 : 0)
+                                let x = lerp(toBar.xFrac + enterShift, toBar.xFrac, t)
+                                let h = lerp(0.0, toBar.heightFrac, smoothstep(0.05, 0.85, t))
+                                let alpha = Double(smoothstep(0.10, 0.72, t))
+                                drawBar(in: &layerCtx, xFrac: x, widthFrac: toBar.widthFrac, heightFrac: h, isFocused: toBar.isFocused, alpha: alpha)
+                                if alpha > 0.35 {
+                                    liveRendered.append(TrendBarSnapshot(startDate: toBar.startDate, endDate: toBar.endDate, xFrac: x, widthFrac: toBar.widthFrac, heightFrac: h, isFocused: toBar.isFocused))
+                                }
+                            }
+                        }
+                    }
+
+                    // Pass 2: Draw outgoing old bars (converging into coarse parents or gliding softly away)
+                    for (idx, fromBar) in activeFromBars.enumerated() where !matchedFromIndices.contains(idx) {
+                        if let coarseParent = targetBars.first(where: {
+                            fromBar.midDate >= $0.startDate && fromBar.midDate < $0.endDate
+                        }) {
+                            // Zooming OUT: old fine bars converge smoothly into their new coarse parent bar
+                            let x = lerp(fromBar.xFrac, coarseParent.xFrac, t)
+                            let w = lerp(fromBar.widthFrac, coarseParent.widthFrac * 0.65, t)
+                            let h = lerp(fromBar.heightFrac, coarseParent.heightFrac, t)
+                            let alpha = Double(1.0 - smoothstep(0.12, 0.65, t))
+                            drawBar(in: &layerCtx, xFrac: x, widthFrac: w, heightFrac: h, isFocused: fromBar.isFocused, alpha: alpha)
+                        } else {
+                            let exitShift: CGFloat = fromBar.endDate <= toStartMin ? -0.08 : (fromBar.startDate >= toEndMax ? 0.08 : 0)
+                            let x = lerp(fromBar.xFrac, fromBar.xFrac + exitShift, t)
+                            let h = lerp(fromBar.heightFrac, fromBar.heightFrac * 0.35, t)
+                            let alpha = Double(1.0 - smoothstep(0.0, 0.52, t))
+                            drawBar(in: &layerCtx, xFrac: x, widthFrac: fromBar.widthFrac, heightFrac: h, isFocused: fromBar.isFocused, alpha: alpha)
+                        }
+                    }
+
+                    if !isPendingMorph && !liveRendered.isEmpty {
+                        morphCache.bars = liveRendered
+                    }
+                } else {
+                    var snapshot: [TrendBarSnapshot] = []
+                    snapshot.reserveCapacity(lastVisible - firstVisible + 1)
+
+                    for i in firstVisible...lastVisible {
+                        let hrs = secondsAt(i) / 3600.0
+                        guard hrs > 0 else { continue }
+                        let cx = plotX + (CGFloat(i) + 0.5 - scrollOffset) * barStep
+                        let barH = max(3.5, min(usableH, CGFloat(hrs / safeYMax) * usableH))
+                        let rect = CGRect(x: cx - barW / 2.0, y: baselineY - barH, width: barW, height: barH)
+                        let path = Path(roundedRect: rect, cornerRadius: cornerR)
+
+                        let isFocused = focusedIdx == i
+                        let dimmed = activeIdx != nil && activeIdx != i
+                        let alpha: Double = dimmed ? 0.24 : 1.0
+                        let colors = isFocused
+                            ? [accentBright.opacity(alpha), accent.opacity(alpha)]
+                            : [accent.opacity(0.68 * alpha), accentDeep.opacity(0.42 * alpha)]
+
+                        layerCtx.fill(
+                            path,
+                            with: .linearGradient(
+                                Gradient(colors: colors),
+                                startPoint: CGPoint(x: cx, y: rect.minY),
+                                endPoint: CGPoint(x: cx, y: rect.maxY)
+                            )
                         )
-                    )
+
+                        let xFrac = (cx - plotX) / plotW
+                        if xFrac >= -0.08 && xFrac <= 1.08 {
+                            let start = dateAt(i)
+                            snapshot.append(TrendBarSnapshot(
+                                startDate: start,
+                                endDate: intervalEnd(for: start),
+                                xFrac: xFrac,
+                                widthFrac: barW / plotW,
+                                heightFrac: min(1.0, CGFloat(hrs / safeYMax)),
+                                isFocused: isFocused
+                            ))
+                        }
+                    }
+
+                    if morphCache.committedToken == resetToken || morphCache.committedToken.isEmpty {
+                        morphCache.committedToken = resetToken
+                        morphCache.bars = snapshot
+                    }
                 }
 
                 // Smooth continuous 7-day rolling average curve in Day mode
@@ -2924,6 +3293,7 @@ private struct ContinuousTrendPlotCanvas: View {
                     }
                     if pts.count >= 2 {
                         let linePath = monotoneCurvePath(through: pts)
+                        layerCtx.opacity = isMorphing ? Double(smoothstep(0.35, 0.90, rawT)) : 1.0
                         layerCtx.stroke(
                             linePath,
                             with: .color(Palette.amber),
@@ -2933,7 +3303,7 @@ private struct ContinuousTrendPlotCanvas: View {
                 }
 
                 // Vertical dashed rule for actively tapped/scrubbed bar
-                if let activeIdx, activeIdx >= firstVisible && activeIdx <= lastVisible {
+                if let activeIdx, activeIdx >= firstVisible && activeIdx <= lastVisible, !isMorphing {
                     let cx = plotX + (CGFloat(activeIdx) + 0.5 - scrollOffset) * barStep
                     var rule = Path()
                     rule.move(to: CGPoint(x: cx, y: topPad))
@@ -2948,6 +3318,9 @@ private struct ContinuousTrendPlotCanvas: View {
 
             // 3. Clipped Scrolling X-Axis Labels (calendar-anchored with collision guard & smooth edge fade!)
             ctx.drawLayer { axisCtx in
+                if isMorphing {
+                    axisCtx.opacity = Double(smoothstep(0.25, 0.85, rawT))
+                }
                 let axisClip = CGRect(x: plotX, y: baselineY, width: plotW, height: xAxisHeight)
                 axisCtx.clip(to: Path(axisClip))
 
@@ -3437,7 +3810,8 @@ struct CustomDateSheet: View {
             }
             .onChange(of: draftStart) { _, d in if draftEnd < d { draftEnd = d } }
         }
-        .presentationDetents([.medium])
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
         .presentationCornerRadius(32)
     }
 
@@ -3522,7 +3896,7 @@ struct MethodologyContent: View {
             )
             methodCard(
                 icon: "airpodspro",
-                color: Palette.amber,
+                color: Palette.accent,
                 title: L10n.tr("method.card2.title"),
                 items: [
                     L10n.tr("method.card2.b1"),

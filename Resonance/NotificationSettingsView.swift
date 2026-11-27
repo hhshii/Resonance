@@ -9,26 +9,28 @@ struct NotificationSettingsView: View {
     @Environment(\.openURL) private var openURL
     @Environment(\.calendar) private var calendar
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var center = ListeningBriefingCenter.shared
-    @State private var previewStatusVisible = false
-    @State private var previewResetTask: Task<Void, Never>?
 
     private var masterBinding: Binding<Bool> {
         Binding(
             get: { center.preferences.masterEnabled },
             set: { newValue in
-                TactileEngine.shared.faderDetent()
                 if newValue {
                     Task {
                         let granted = await center.requestAuthorizationIfNeeded()
-                        center.preferences.masterEnabled = granted || center.authorizationStatus == .denied
+                        withAnimation(reduceMotion ? nil : .snappy(duration: 0.24)) {
+                            center.preferences.masterEnabled = granted || center.authorizationStatus == .denied
+                        }
                         if granted {
                             syncNow()
                         }
                     }
                 } else {
-                    center.preferences.masterEnabled = false
+                    withAnimation(reduceMotion ? nil : .snappy(duration: 0.24)) {
+                        center.preferences.masterEnabled = false
+                    }
                     syncNow()
                 }
             }
@@ -124,20 +126,19 @@ struct NotificationSettingsView: View {
                     }
                 }
                 .accessibilityIdentifier("notifications-master-toggle")
-            } footer: {
-                Text(L10n.tr("notifications.master.footer"))
             }
 
             if center.preferences.masterEnabled {
-                // Schedule Section
+                // Daily Briefing
                 Section {
                     Toggle(
                         L10n.tr("notifications.daily.toggle"),
                         isOn: Binding(
                             get: { center.preferences.dailyEnabled },
                             set: { val in
-                                TactileEngine.shared.faderDetent()
-                                center.preferences.dailyEnabled = val
+                                withAnimation(reduceMotion ? nil : .snappy(duration: 0.24)) {
+                                    center.preferences.dailyEnabled = val
+                                }
                                 syncNow()
                             }
                         )
@@ -151,14 +152,20 @@ struct NotificationSettingsView: View {
                             displayedComponents: .hourAndMinute
                         )
                     }
+                } header: {
+                    Text(L10n.tr("notifications.section.schedule"))
+                }
 
+                // Weekly Briefing
+                Section {
                     Toggle(
                         L10n.tr("notifications.weekly.toggle"),
                         isOn: Binding(
                             get: { center.preferences.weeklyEnabled },
                             set: { val in
-                                TactileEngine.shared.faderDetent()
-                                center.preferences.weeklyEnabled = val
+                                withAnimation(reduceMotion ? nil : .snappy(duration: 0.24)) {
+                                    center.preferences.weeklyEnabled = val
+                                }
                                 syncNow()
                             }
                         )
@@ -189,14 +196,18 @@ struct NotificationSettingsView: View {
                             displayedComponents: .hourAndMinute
                         )
                     }
+                }
 
+                // Monthly Briefing
+                Section {
                     Toggle(
                         L10n.tr("notifications.monthly.toggle"),
                         isOn: Binding(
                             get: { center.preferences.monthlyEnabled },
                             set: { val in
-                                TactileEngine.shared.faderDetent()
-                                center.preferences.monthlyEnabled = val
+                                withAnimation(reduceMotion ? nil : .snappy(duration: 0.24)) {
+                                    center.preferences.monthlyEnabled = val
+                                }
                                 syncNow()
                             }
                         )
@@ -210,8 +221,6 @@ struct NotificationSettingsView: View {
                             displayedComponents: .hourAndMinute
                         )
                     }
-                } header: {
-                    Text(L10n.tr("notifications.section.schedule"))
                 }
 
                 // Content Detail Switches
@@ -221,7 +230,6 @@ struct NotificationSettingsView: View {
                         isOn: Binding(
                             get: { center.preferences.includeDecibels },
                             set: { val in
-                                TactileEngine.shared.faderDetent()
                                 center.preferences.includeDecibels = val
                                 syncNow()
                             }
@@ -234,7 +242,6 @@ struct NotificationSettingsView: View {
                         isOn: Binding(
                             get: { center.preferences.includeTopHeadphone },
                             set: { val in
-                                TactileEngine.shared.faderDetent()
                                 center.preferences.includeTopHeadphone = val
                                 syncNow()
                             }
@@ -247,7 +254,6 @@ struct NotificationSettingsView: View {
                         isOn: Binding(
                             get: { center.preferences.includeLoudShare },
                             set: { val in
-                                TactileEngine.shared.faderDetent()
                                 center.preferences.includeLoudShare = val
                                 syncNow()
                             }
@@ -260,7 +266,6 @@ struct NotificationSettingsView: View {
                         isOn: Binding(
                             get: { center.preferences.quietWhenNoRecord },
                             set: { val in
-                                TactileEngine.shared.faderDetent()
                                 center.preferences.quietWhenNoRecord = val
                                 syncNow()
                             }
@@ -269,48 +274,6 @@ struct NotificationSettingsView: View {
                     .accessibilityIdentifier("notifications-detail-quiet-toggle")
                 } header: {
                     Text(L10n.tr("notifications.section.details"))
-                } footer: {
-                    Text(L10n.tr("notifications.section.details_footer"))
-                }
-
-                // Live Preview Test
-                Section {
-                    Button {
-                        TactileEngine.shared.lockConfirm()
-                        Task {
-                            let sent = await center.sendPreviewNotification(
-                                samples: store.samples,
-                                headphones: store.headphones,
-                                calendar: calendar
-                            )
-                            if sent {
-                                withAnimation(.snappy(duration: 0.2)) {
-                                    previewStatusVisible = true
-                                }
-                                previewResetTask?.cancel()
-                                previewResetTask = Task {
-                                    try? await Task.sleep(for: .seconds(3.5))
-                                    guard !Task.isCancelled else { return }
-                                    withAnimation(.snappy(duration: 0.2)) {
-                                        previewStatusVisible = false
-                                    }
-                                }
-                            }
-                        }
-                    } label: {
-                        HStack {
-                            Label(L10n.tr("notifications.preview.button"), systemImage: "paperplane.fill")
-                            Spacer(minLength: 8)
-                            Text(L10n.tr("notifications.preview.scheduled"))
-                                .font(.caption.weight(.medium))
-                                .foregroundStyle(Palette.muted)
-                                .opacity(previewStatusVisible ? 1 : 0)
-                                .accessibilityHidden(!previewStatusVisible)
-                        }
-                    }
-                    .accessibilityIdentifier("notifications-preview-button")
-                } footer: {
-                    Text(L10n.tr("notifications.preview.footer"))
                 }
             }
         }
@@ -334,9 +297,6 @@ struct NotificationSettingsView: View {
                     syncNow()
                 }
             }
-        }
-        .onDisappear {
-            previewResetTask?.cancel()
         }
     }
 

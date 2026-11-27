@@ -42,8 +42,8 @@ struct ResonanceTimelineProvider: TimelineProvider {
             entries.append(ResonanceWidgetEntry(date: tomorrow, snapshot: snapshot, isPreview: false))
         }
 
-        let nextRefresh = calendar.date(byAdding: .minute, value: 30, to: now) ?? now.addingTimeInterval(1800)
-        completion(Timeline(entries: entries, policy: .after(nextRefresh)))
+        // App calls WidgetCenter.shared.reloadAllTimelines() on live updates; midnight entry handles day rollover cleanly.
+        completion(Timeline(entries: entries, policy: .atEnd))
     }
 }
 

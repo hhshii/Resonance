@@ -48,8 +48,14 @@ import XCTest
         app.launchArguments = launchSettings + ["-ResonanceUITestSeed", "-ResonanceForceLight"]
         app.launch()
 
+        // 0. Today is the dedicated first tab on launch
+        XCTAssertTrue(element("today-total-duration", in: app).waitForExistence(timeout: 15))
+        XCTAssertFalse(element("day-detail-toggle-sessions", in: app).exists, "今日聆听时段应全部展开，不再收起")
+        screenshot("01d-今日-首标签")
+
         // 1. Overview: compact top bar + centered Apple page indicator
-        XCTAssertTrue(element("overview-total-duration", in: app).waitForExistence(timeout: 15))
+        tapNativeTab("总览", in: app)
+        XCTAssertTrue(element("overview-total-duration", in: app).waitForExistence(timeout: 8))
         screenshot("02-总览-全部耳机")
 
         // 2. Top-bar compact time range menu
@@ -209,7 +215,9 @@ import XCTest
         app.launchArguments = ["-healthRequestShown", "NO", "-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-ResonanceUITestSeed", "-ResonanceForceDark"]
         app.launch()
 
-        XCTAssertTrue(element("overview-total-duration", in: app).waitForExistence(timeout: 15))
+        XCTAssertTrue(element("today-total-duration", in: app).waitForExistence(timeout: 15))
+        tapNativeTab("Overview", in: app)
+        XCTAssertTrue(element("overview-total-duration", in: app).waitForExistence(timeout: 8))
         app.buttons["open-poster-studio"].tap()
         let awardsTab = app.buttons["poster-style-awards"]
         XCTAssertTrue(awardsTab.waitForExistence(timeout: 5))
@@ -241,7 +249,11 @@ import XCTest
         // Portrait pass
         XCUIDevice.shared.orientation = .portrait
         app.launch()
-        XCTAssertTrue(element("overview-total-duration", in: app).waitForExistence(timeout: 15))
+        XCTAssertTrue(element("today-total-duration", in: app).waitForExistence(timeout: 15))
+        screenshot("Portrait-00-Today")
+
+        tapNativeTab("总览", in: app)
+        XCTAssertTrue(element("overview-total-duration", in: app).waitForExistence(timeout: 8))
         screenshot("Portrait-01-Overview")
 
         tapNativeTab("统计", in: app)
@@ -295,12 +307,15 @@ import XCTest
         app.launchArguments = launchSettings + ["-ResonanceUITestSeed", "-ResonanceForceLight"]
         app.launch()
 
-        XCTAssertTrue(element("overview-total-duration", in: app).waitForExistence(timeout: 15))
+        XCTAssertTrue(element("today-total-duration", in: app).waitForExistence(timeout: 15))
+        tapNativeTab("总览", in: app)
+        XCTAssertTrue(element("overview-total-duration", in: app).waitForExistence(timeout: 8))
         XCTAssertTrue(app.staticTexts["耳机回声"].waitForExistence(timeout: 5))
 
         app.buttons["open-settings-button"].tap()
         XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 5))
         XCTAssertFalse(element("settings-language-picker", in: app).exists, "应用内语言选择器应已移除，由 iOS 系统设置接管")
+        XCTAssertFalse(element("settings-today-presentation-link", in: app).exists, "今日聆听展示方式设置应已移除")
         app.buttons["settings-done-button"].tap()
     }
 
@@ -311,7 +326,9 @@ import XCTest
         app.launchArguments = launchSettings + ["-ResonanceUITestSeed", "-ResonanceForceLight"]
         app.launch()
 
-        XCTAssertTrue(element("overview-total-duration", in: app).waitForExistence(timeout: 15))
+        XCTAssertTrue(element("today-total-duration", in: app).waitForExistence(timeout: 15))
+        tapNativeTab("总览", in: app)
+        XCTAssertTrue(element("overview-total-duration", in: app).waitForExistence(timeout: 8))
 
         // Open Settings -> Theme Color Gallery
         app.buttons["open-settings-button"].tap()
@@ -375,7 +392,7 @@ import XCTest
         app.launch()
 
         XCUIDevice.shared.orientation = .portrait
-        XCTAssertTrue(element("overview-total-duration", in: app).waitForExistence(timeout: 15))
+        XCTAssertTrue(element("today-total-duration", in: app).waitForExistence(timeout: 15))
 
         tapNativeTab("耳机", in: app)
         XCTAssertTrue(element("gear-share-title", in: app).waitForExistence(timeout: 8))
@@ -409,8 +426,10 @@ import XCTest
         app.launchArguments = launchSettings + ["-ResonanceUITestSeed", "-ResonanceForceLight"]
         app.launch()
 
+        XCTAssertTrue(element("today-total-duration", in: app).waitForExistence(timeout: 15))
+        tapNativeTab("总览", in: app)
         let totalEl = element("overview-total-duration", in: app)
-        XCTAssertTrue(totalEl.waitForExistence(timeout: 15))
+        XCTAssertTrue(totalEl.waitForExistence(timeout: 8))
         let originalTotal = totalEl.label
         XCTAssertFalse(originalTotal.isEmpty)
 
@@ -473,7 +492,9 @@ import XCTest
         app.launchArguments = launchSettings + ["-ResonanceUITestSeed", "-ResonanceForceDark"]
         app.launch()
 
-        XCTAssertTrue(element("overview-total-duration", in: app).waitForExistence(timeout: 15))
+        XCTAssertTrue(element("today-total-duration", in: app).waitForExistence(timeout: 15))
+        tapNativeTab("总览", in: app)
+        XCTAssertTrue(element("overview-total-duration", in: app).waitForExistence(timeout: 8))
 
         // 1. Scroll Overview to inspect the new NetEase-style Acoustic Persona card in Dark Mode
         let personaCard = element("overview-persona-card", in: app)
@@ -528,7 +549,7 @@ import XCTest
         app.launchArguments = launchSettings + ["-ResonanceUITestSeed", "-ResonanceForceLight"]
         app.launch()
 
-        XCTAssertTrue(element("overview-total-duration", in: app).waitForExistence(timeout: 15))
+        XCTAssertTrue(element("today-total-duration", in: app).waitForExistence(timeout: 15))
         tapNativeTab("统计", in: app)
 
         // 1. Trend chart (Month view - Apple Health continuous month-by-month scrolling!)
@@ -614,7 +635,7 @@ import XCTest
         app.launchArguments = launchSettings + ["-ResonanceUITestSeed", "-ResonanceForceLight"]
         app.launch()
 
-        XCTAssertTrue(element("overview-total-duration", in: app).waitForExistence(timeout: 15))
+        XCTAssertTrue(element("today-total-duration", in: app).waitForExistence(timeout: 15))
         tapNativeTab("统计", in: app)
 
         let calBtn = app.buttons["charts-section-足迹"]
@@ -629,6 +650,7 @@ import XCTest
         XCTAssertTrue(element("day-detail-timeline-title", in: app).waitForExistence(timeout: 5), "当日详情应展示使用时段")
         XCTAssertTrue(element("day-detail-device-0", in: app).exists, "当日详情应列出至少一副耳机")
         XCTAssertTrue(element("day-detail-session-0", in: app).exists, "当日详情应列出至少一条时段记录")
+        XCTAssertFalse(element("day-detail-toggle-sessions", in: app).exists, "使用时段应全部展示，不应收起")
         screenshot("DayDetail-01-Overview")
 
         if element("day-detail-device-1", in: app).exists {

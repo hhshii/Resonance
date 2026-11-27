@@ -97,7 +97,7 @@ struct HeadphonesStudioStage: View {
             .padding(.top, 2)
             .padding(.bottom, 34)
         }
-        .scrollEdgeEffectStyle(.soft, for: .all)
+        .scrollEdgeEffectStyle(.soft, for: .bottom)
         .trackStudioScrollHeader()
         .refreshable { await onRefresh() }
         .onAppear { syncCompareDefaults() }
@@ -161,7 +161,7 @@ struct HeadphonesStudioStage: View {
                         devices.first(where: { $0.id == id })?.headphone.disambiguatedName(among: allHeadphones) ?? L10n.tr("common.headphone")
                     },
                     onSelect: { id in
-                        TactileEngine.shared.faderDetent()
+                        guard focusedDeviceID != id else { return }
                         withAnimation(reduceMotion ? nil : Motion.fluid) {
                             focusedDeviceID = id
                         }
@@ -528,7 +528,7 @@ struct HeadphonesStudioStage: View {
 
         return HStack(alignment: .center, spacing: 6) {
             Button {
-                TactileEngine.shared.faderDetent(accent: !isFocused)
+                guard focusedDeviceID != item.id else { return }
                 withAnimation(reduceMotion ? nil : Motion.fluid) {
                     focusedDeviceID = item.id
                 }
@@ -688,6 +688,7 @@ struct HeadphonesStudioStage: View {
     private struct ShareSegment: Identifiable {
         let id: String
         let deviceID: String?
+        let name: String
         let share: Double
         let color: Color
     }
@@ -699,6 +700,7 @@ struct HeadphonesStudioStage: View {
                 ShareSegment(
                     id: d.id,
                     deviceID: d.id,
+                    name: d.headphone.disambiguatedName(among: allHeadphones),
                     share: shareRatio(for: d.seconds),
                     color: segmentColor(rank: idx)
                 )
@@ -708,6 +710,7 @@ struct HeadphonesStudioStage: View {
             ShareSegment(
                 id: d.id,
                 deviceID: d.id,
+                name: d.headphone.disambiguatedName(among: allHeadphones),
                 share: shareRatio(for: d.seconds),
                 color: segmentColor(rank: idx)
             )
@@ -718,6 +721,7 @@ struct HeadphonesStudioStage: View {
             ShareSegment(
                 id: "other-devices",
                 deviceID: tail.first?.id,
+                name: L10n.tr("common.headphone"),
                 share: shareRatio(for: tailSeconds),
                 color: Palette.subtleInk.opacity(0.65)
             )
@@ -741,8 +745,7 @@ struct HeadphonesStudioStage: View {
                     let isSelected = seg.deviceID != nil && activeID == seg.deviceID
                     let w = max(6, rawWidths[index] * scale)
                     Button {
-                        guard let target = seg.deviceID else { return }
-                        TactileEngine.shared.faderDetent(accent: !isSelected)
+                        guard let target = seg.deviceID, focusedDeviceID != target else { return }
                         withAnimation(reduceMotion ? nil : Motion.fluid) {
                             focusedDeviceID = target
                         }
@@ -764,6 +767,9 @@ struct HeadphonesStudioStage: View {
                             .frame(width: w, height: 18)
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel(seg.name)
+                    .accessibilityValue(L10n.sharePercent(seg.share))
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
                     .accessibilityIdentifier("share-bar-seg-\(index)")
                 }
             }
@@ -791,10 +797,9 @@ struct HeadphonesStudioStage: View {
     private func segmentColor(rank: Int) -> Color {
         switch rank {
         case 0: Palette.accent
-        case 1: Palette.amber
-        case 2: Palette.teal
-        case 3: Palette.accentBright
-        case 4: Palette.accentDeep
+        case 1: Palette.teal
+        case 2: Palette.accentBright
+        case 3: Palette.accentDeep
         default: Palette.subtleInk
         }
     }
@@ -1072,7 +1077,7 @@ private struct HeadphoneCompareStudio: View {
                 HStack(spacing: 12) {
                     compareHeader(device: devA, tint: Palette.accent, selection: $selectionA, otherSelection: $selectionB)
                     Rectangle().fill(Palette.hairline).frame(width: 0.5, height: 158)
-                    compareHeader(device: devB, tint: Palette.amber, selection: $selectionB, otherSelection: $selectionA)
+                    compareHeader(device: devB, tint: Palette.teal, selection: $selectionB, otherSelection: $selectionA)
                 }
 
                 EditorialRule()
@@ -1118,7 +1123,7 @@ private struct HeadphoneCompareStudio: View {
                         Text(devB.peakHourLabel)
                             .font(.caption.weight(.bold))
                             .monospacedDigit()
-                            .foregroundStyle(Palette.amber)
+                            .foregroundStyle(Palette.teal)
                     }
                 }
             }
@@ -1163,7 +1168,7 @@ private struct HeadphoneCompareStudio: View {
                         .interpolationMethod(.catmullRom)
                         .foregroundStyle(
                             LinearGradient(
-                                colors: [Palette.amber.opacity(0.26), .clear],
+                                colors: [Palette.teal.opacity(0.26), .clear],
                                 startPoint: .top, endPoint: .bottom
                             )
                         )
@@ -1174,7 +1179,7 @@ private struct HeadphoneCompareStudio: View {
                             series: .value("Gear", "B")
                         )
                         .interpolationMethod(.catmullRom)
-                        .foregroundStyle(Palette.amber)
+                        .foregroundStyle(Palette.teal)
                         .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round))
                     }
                 }
@@ -1195,7 +1200,7 @@ private struct HeadphoneCompareStudio: View {
 
                 HStack(spacing: 14) {
                     legendDot(Palette.accent, label: devA.headphone.disambiguatedName(among: allHeadphones))
-                    legendDot(Palette.amber, label: devB.headphone.disambiguatedName(among: allHeadphones))
+                    legendDot(Palette.teal, label: devB.headphone.disambiguatedName(among: allHeadphones))
                 }
             }
         }
@@ -1283,7 +1288,7 @@ private struct HeadphoneCompareStudio: View {
                     Text(labelB)
                         .font(.caption.weight(.bold))
                         .monospacedDigit()
-                        .foregroundStyle(Palette.amber)
+                        .foregroundStyle(Palette.teal)
                         .lineLimit(1)
                 }
             }
@@ -1314,7 +1319,7 @@ private struct HeadphoneCompareStudio: View {
                 if widthB > 0 {
                     ctx.fill(
                         Path(CGRect(x: widthA + gap, y: 0, width: widthB, height: size.height)),
-                        with: .color(Palette.amber.opacity(valB >= valA ? 1.0 : 0.72))
+                        with: .color(Palette.teal.opacity(valB >= valA ? 1.0 : 0.72))
                     )
                 }
             }

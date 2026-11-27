@@ -133,7 +133,7 @@ enum L10n {
     }
 
     static func duration(_ seconds: Double) -> String {
-        if seconds <= 0 { return tr("duration.zero") }
+        guard seconds.isFinite, seconds > 0 else { return tr("duration.zero") }
         if seconds < 1 { return tr("duration.sub_second") }
         if seconds < 60 { return fmt("duration.seconds_fmt", Int(seconds)) }
         let minutes = Int(seconds / 60)
@@ -146,7 +146,7 @@ enum L10n {
     }
 
     static func compactCenterDuration(_ seconds: Double) -> String {
-        if seconds <= 0 { return tr("duration.zero") }
+        guard seconds.isFinite, seconds > 0 else { return tr("duration.zero") }
         if seconds < 1 { return tr("duration.sub_second") }
         if seconds < 60 { return fmt("duration.seconds_fmt", Int(seconds)) }
         let minutes = Int(seconds / 60)

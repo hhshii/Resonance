@@ -38,7 +38,7 @@ private struct HardwareSpotlightWidgetView: View {
                 case .systemSmall:
                     smallHardware(top)
                 case .systemMedium:
-                    mediumHardware(top, allTop: snap.topDevices)
+                    mediumHardware(top, allTop: snap.topDevices, totalDevicesCount: snap.totalDevicesCount)
                 case .accessoryRectangular:
                     rectangularLockHardware(top, streak: snap.currentStreak)
                 default:
@@ -89,21 +89,30 @@ private struct HardwareSpotlightWidgetView: View {
                     .widgetAccentable()
             }
 
-            ZStack {
-                WidgetHardwareHalo(hours: top.hours24, tint: palette.accent)
-                    .frame(width: 82, height: 82)
-                    .widgetAccentable()
+            GeometryReader { geo in
+                let stageSide = min(geo.size.width, geo.size.height)
+                ZStack {
+                    WidgetHardwareHalo(hours: top.hours24, tint: palette.accent)
+                        .frame(width: stageSide, height: stageSide)
+                        .widgetAccentable()
 
-                hardwareArtwork(assetName: top.assetName, fallbackSymbol: top.fallbackSymbol, size: 66)
+                    hardwareArtwork(
+                        assetName: top.assetName,
+                        fallbackSymbol: top.fallbackSymbol,
+                        size: stageSide * 0.78
+                    )
+                }
+                .frame(width: geo.size.width, height: geo.size.height)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .padding(.vertical, 2)
 
             VStack(alignment: .leading, spacing: 1.5) {
                 Text(top.name)
-                    .font(.system(size: 12.5, weight: .bold))
+                    .font(.system(size: 12, weight: .bold))
                     .foregroundStyle(.primary)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                    .minimumScaleFactor(0.72)
 
                 let detail: String = {
                     let hrs = WidgetFormat.compactDecimalHours(top.seconds)
@@ -117,7 +126,7 @@ private struct HardwareSpotlightWidgetView: View {
                     .monospacedDigit()
                     .foregroundStyle(palette.muted)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                    .minimumScaleFactor(0.75)
             }
         }
         .accessibilityElement(children: .ignore)
@@ -126,12 +135,60 @@ private struct HardwareSpotlightWidgetView: View {
 
     // MARK: - Medium 4x2
 
-    private func mediumHardware(_ top: WidgetDeviceSummary, allTop: [WidgetDeviceSummary]) -> some View {
+    private struct BreakdownItem: Identifiable {
+        let id: String
+        let label: String
+        let share: Double
+        let color: Color
+        let isPrimary: Bool
+    }
+
+    private func mediumHardware(_ top: WidgetDeviceSummary, allTop: [WidgetDeviceSummary], totalDevicesCount: Int) -> some View {
         let top2 = Array(allTop.prefix(2))
         let top2Share = top2.reduce(0) { $0 + $1.share }
         let otherShare = max(0, 1.0 - top2Share)
 
-        return HStack(alignment: .center, spacing: 14) {
+        let breakdownItems: [BreakdownItem] = {
+            var items: [BreakdownItem] = []
+            if allTop.indices.contains(0) {
+                items.append(BreakdownItem(
+                    id: allTop[0].id,
+                    label: allTop[0].shortName,
+                    share: allTop[0].share,
+                    color: palette.accent,
+                    isPrimary: true
+                ))
+            }
+            if allTop.indices.contains(1) {
+                items.append(BreakdownItem(
+                    id: allTop[1].id,
+                    label: allTop[1].shortName,
+                    share: allTop[1].share,
+                    color: palette.amber,
+                    isPrimary: false
+                ))
+            }
+            if totalDevicesCount == 3, allTop.indices.contains(2), allTop[2].share > 0.005 {
+                items.append(BreakdownItem(
+                    id: allTop[2].id,
+                    label: allTop[2].shortName,
+                    share: allTop[2].share,
+                    color: palette.teal,
+                    isPrimary: false
+                ))
+            } else if otherShare > 0.005 {
+                items.append(BreakdownItem(
+                    id: "__other__",
+                    label: L10n.tr("widget.gear.other"),
+                    share: otherShare,
+                    color: palette.teal,
+                    isPrimary: false
+                ))
+            }
+            return items
+        }()
+
+        return HStack(alignment: .center, spacing: 12) {
             GeometryReader { geo in
                 let stageSide = min(geo.size.width, geo.size.height)
                 ZStack {
@@ -148,15 +205,11 @@ private struct HardwareSpotlightWidgetView: View {
                 .frame(width: geo.size.width, height: geo.size.height)
             }
             .aspectRatio(1, contentMode: .fit)
-            .frame(maxHeight: .infinity)
+            .frame(maxWidth: 110, maxHeight: .infinity)
 
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 4) {
-                    Text(top.subtitle ?? L10n.tr("widget.gear.primary"))
-                        .font(.system(size: 10, weight: .bold))
-                        .foregroundStyle(palette.accent)
-                        .lineLimit(1)
-                        .widgetAccentable()
+                    WidgetKickerHeader(title: L10n.tr("widget.gear.primary"), palette: palette)
                     Spacer(minLength: 4)
                     if let span = top.companionshipDays {
                         Text(L10n.fmt("gear.companion_days_fmt", span))
@@ -164,87 +217,139 @@ private struct HardwareSpotlightWidgetView: View {
                             .monospacedDigit()
                             .foregroundStyle(palette.muted)
                             .lineLimit(1)
+                            .fixedSize()
                     }
                 }
 
                 Text(top.name)
-                    .font(.system(size: 15.5, weight: .bold))
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                    .padding(.top, 2)
-
-                Text(WidgetFormat.compactHM(top.seconds))
-                    .font(.system(size: 24, weight: .bold, design: .rounded))
-                    .tracking(-0.5)
-                    .monospacedDigit()
+                    .font(.system(size: 14.5, weight: .bold))
                     .foregroundStyle(.primary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
-                    .padding(.top, 2)
+                    .padding(.top, 2.5)
 
-                Spacer(minLength: 6)
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(WidgetFormat.compactHM(top.seconds))
+                        .font(.system(size: 21, weight: .bold, design: .rounded))
+                        .tracking(-0.5)
+                        .monospacedDigit()
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.76)
 
-                // Multi-device 100% proportion strip
-                Canvas { ctx, size in
-                    let r = size.height / 2
-                    let segs: [(Double, Color)] = {
-                        var arr: [(Double, Color)] = []
-                        if allTop.indices.contains(0) { arr.append((allTop[0].share, palette.accent)) }
-                        if allTop.indices.contains(1) { arr.append((allTop[1].share, palette.amber)) }
-                        if otherShare > 0.005 { arr.append((otherShare, palette.teal)) }
-                        return arr
-                    }()
-                    guard !segs.isEmpty else { return }
-                    let gap: CGFloat = segs.count > 1 ? 2.5 : 0
-                    let minSegW: CGFloat = 5
-                    let totalGap = gap * CGFloat(segs.count - 1)
-                    let usable = max(1, size.width - totalGap)
-                    var x: CGFloat = 0
-                    for (idx, seg) in segs.enumerated() {
-                        let remainingCount = segs.count - 1 - idx
-                        let reservedRight = CGFloat(remainingCount) * (minSegW + gap)
-                        let maxAllowed = max(0, size.width - x - reservedRight)
-                        let clampedW: CGFloat
-                        if idx == segs.count - 1 {
-                            clampedW = max(0, size.width - x)
-                        } else {
-                            let ideal = max(minSegW, usable * CGFloat(seg.0))
-                            clampedW = min(ideal, maxAllowed)
-                        }
-                        if clampedW > 0 {
-                            ctx.fill(
-                                Path(roundedRect: CGRect(x: x, y: 0, width: clampedW, height: size.height), cornerRadius: r),
-                                with: .color(seg.1)
-                            )
-                            x += clampedW + gap
-                        }
-                    }
-                }
-                .frame(height: 6.5)
-                .widgetAccentable()
-                .padding(.bottom, 5)
+                    Spacer(minLength: 4)
 
-                HStack(spacing: 6) {
-                    legendChip(name: top.shortName, share: top.share, color: palette.accent)
-                    if allTop.count >= 2 {
-                        legendChip(name: allTop[1].shortName, share: allTop[1].share, color: palette.amber)
-                    }
-                    if otherShare > 0.01 {
-                        Text("\(L10n.tr("widget.gear.other")) \(L10n.sharePercent(otherShare, maxFractionDigits: 0))")
-                            .font(.system(size: 9, weight: .medium))
+                    if top.activeDays > 0 {
+                        Text(L10n.fmt("gear.detail.active_fmt", top.activeDays))
+                            .font(.system(size: 10, weight: .medium))
                             .monospacedDigit()
                             .foregroundStyle(palette.subtle)
                             .lineLimit(1)
-                            .minimumScaleFactor(0.85)
+                            .fixedSize()
                     }
-                    Spacer(minLength: 0)
+                }
+                .padding(.top, 1)
+
+                Spacer(minLength: 5)
+
+                if breakdownItems.count >= 2 {
+                    proportionStrip(segments: breakdownItems.map { ($0.share, $0.color) })
+                        .frame(height: 5.5)
+                        .widgetAccentable()
+                        .padding(.bottom, 5)
+
+                    VStack(spacing: breakdownItems.count == 2 ? 4 : 2.5) {
+                        ForEach(breakdownItems) { item in
+                            HStack(spacing: 5) {
+                                Circle()
+                                    .fill(item.color)
+                                    .frame(width: 5.5, height: 5.5)
+                                    .widgetAccentable()
+                                Text(item.label)
+                                    .font(.system(size: 10, weight: item.isPrimary ? .semibold : .medium))
+                                    .foregroundStyle(item.isPrimary ? Color.primary : palette.muted)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.82)
+                                    .truncationMode(.tail)
+                                Spacer(minLength: 6)
+                                Text(L10n.sharePercent(item.share, maxFractionDigits: 0))
+                                    .font(.system(size: 10, weight: item.isPrimary ? .bold : .semibold))
+                                    .monospacedDigit()
+                                    .foregroundStyle(item.isPrimary ? palette.accent : palette.muted)
+                                    .fixedSize()
+                                    .widgetAccentable()
+                            }
+                        }
+                    }
+                } else {
+                    if let subtitle = top.subtitle, !subtitle.isEmpty {
+                        Text(subtitle)
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(palette.accent)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                            .widgetAccentable()
+                            .padding(.bottom, 5)
+                    }
+
+                    proportionStrip(segments: [(1.0, palette.accent)])
+                        .frame(height: 5.5)
+                        .widgetAccentable()
+                        .padding(.bottom, 5)
+
+                    HStack(spacing: 5) {
+                        if let peak = top.peakHour {
+                            Text("\(L10n.tr("gear.peak_hour")) \(String(format: "%02d:00", peak))")
+                                .font(.system(size: 10, weight: .medium))
+                                .monospacedDigit()
+                                .foregroundStyle(palette.muted)
+                                .lineLimit(1)
+                        }
+                        Spacer(minLength: 4)
+                        Text(L10n.sharePercent(top.share, maxFractionDigits: 0))
+                            .font(.system(size: 10, weight: .bold))
+                            .monospacedDigit()
+                            .foregroundStyle(palette.accent)
+                            .fixedSize()
+                            .widgetAccentable()
+                    }
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(top.name) \(L10n.duration(top.seconds)) \(L10n.sharePercent(top.share, maxFractionDigits: 0))")
+    }
+
+    private func proportionStrip(segments: [(Double, Color)]) -> some View {
+        Canvas { ctx, size in
+            guard !segments.isEmpty else { return }
+            let r = size.height / 2
+            let gap: CGFloat = segments.count > 1 ? 2.5 : 0
+            let minSegW: CGFloat = 5
+            let totalGap = gap * CGFloat(segments.count - 1)
+            let usable = max(1, size.width - totalGap)
+            var x: CGFloat = 0
+            for (idx, seg) in segments.enumerated() {
+                let remainingCount = segments.count - 1 - idx
+                let reservedRight = CGFloat(remainingCount) * (minSegW + gap)
+                let maxAllowed = max(0, size.width - x - reservedRight)
+                let clampedW: CGFloat
+                if idx == segments.count - 1 {
+                    clampedW = max(0, size.width - x)
+                } else {
+                    let ideal = max(minSegW, usable * CGFloat(seg.0))
+                    clampedW = min(ideal, maxAllowed)
+                }
+                if clampedW > 0 {
+                    ctx.fill(
+                        Path(roundedRect: CGRect(x: x, y: 0, width: clampedW, height: size.height), cornerRadius: r),
+                        with: .color(seg.1)
+                    )
+                    x += clampedW + gap
+                }
+            }
+        }
     }
 
     // MARK: - Lock Screen Rectangular (Proposal G)
@@ -307,18 +412,6 @@ private struct HardwareSpotlightWidgetView: View {
                 .padding(size * 0.2)
                 .foregroundStyle(palette.accent)
                 .frame(width: size, height: size)
-        }
-    }
-
-    private func legendChip(name: String, share: Double, color: Color) -> some View {
-        HStack(spacing: 3) {
-            Circle().fill(color).frame(width: 5, height: 5)
-            Text("\(name) \(L10n.sharePercent(share, maxFractionDigits: 0))")
-                .font(.system(size: 9, weight: .medium))
-                .monospacedDigit()
-                .foregroundStyle(palette.muted)
-                .lineLimit(1)
-                .minimumScaleFactor(0.85)
         }
     }
 }

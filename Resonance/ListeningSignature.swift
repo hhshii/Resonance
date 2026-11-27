@@ -32,20 +32,49 @@ struct ListeningSignature: Sendable {
     }
 }
 
-// MARK: - SPACE 1: Living Hardware-First Acoustic Studio Overview
+// MARK: - Today Listening Summary Model (Always Reflects Local Calendar Today)
+
+struct TodayOverviewSummary: Sendable {
+    let date: Date
+    let day: ListeningDay
+    let seconds: Double
+    let decibels: Double?
+    let loudShare: Double
+    let sessions: Int
+    let hourlySeconds: [Double]
+    let topDeviceName: String?
+    let referenceAverageSeconds: Double
+    var breakdown: ListeningDayBreakdown? = nil
+
+    var hasRecord: Bool { seconds > 0 }
+
+    static func empty(for date: Date, referenceAverageSeconds: Double = 0) -> TodayOverviewSummary {
+        TodayOverviewSummary(
+            date: date,
+            day: ListeningDay(date: date, seconds: 0, decibels: nil, loudShare: 0, byVolume: VolumeBand.zeroDurations),
+            seconds: 0,
+            decibels: nil,
+            loudShare: 0,
+            sessions: 0,
+            hourlySeconds: Array(repeating: 0.0, count: 24),
+            topDeviceName: nil,
+            referenceAverageSeconds: referenceAverageSeconds,
+            breakdown: nil
+        )
+    }
+}
+
+// MARK: - SPACE 2: Living Hardware-First Acoustic Studio Overview
 
 struct OverviewStage: View {
     let report: ListeningReport
     let signature: ListeningSignature
     let persona: AcousticPersona
     let devices: [DeviceListeningTotal]
-    let periodLabel: String
     let duration: (Double) -> String
     let onRefresh: () async -> Void
 
-    @Environment(\.colorScheme) private var scheme
     @Environment(\.dynamicTypeSize) private var typeSize
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.locale) private var locale
     @Environment(\.appThemeColor) private var themeColor
 
@@ -84,10 +113,10 @@ struct OverviewStage: View {
                 )
                 .dashboardColumn(ctx.isWideUnfolded ? .fullWidth : .leading)
             }
-            .padding(.top, 6)
+            .padding(.top, 4)
             .padding(.bottom, 34)
         }
-        .scrollEdgeEffectStyle(.soft, for: .all)
+        .scrollEdgeEffectStyle(.soft, for: .bottom)
         .trackStudioScrollHeader()
         .refreshable { await onRefresh() }
     }
@@ -132,26 +161,23 @@ struct OverviewStage: View {
                     .foregroundStyle(Palette.muted)
             }
 
-            Text(duration(days > 1 ? report.insights.activeDayAverage : report.seconds))
-                .font(.system(size: 23, weight: .bold, design: .rounded))
-                .tracking(-0.5)
-                .monospacedDigit()
-                .foregroundStyle(.primary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.74)
-                .contentTransition(.numericText())
-                .animation(reduceMotion ? nil : Motion.snappy, value: report.insights.activeDayAverage)
+            MetricDurationText(
+                seconds: days > 1 ? report.insights.activeDayAverage : report.seconds,
+                style: .bento
+            )
 
             if !recentDays.isEmpty {
                 let ceiling = max(recentDays.map(\.seconds).max() ?? 1, 1)
                 let values = recentDays.map { $0.seconds / ceiling }
                 Canvas { ctx, size in
                     guard values.count >= 2 else { return }
+                    let padX: CGFloat = 2
                     let padY: CGFloat = 5
+                    let usableW = max(1, size.width - padX * 2)
                     let usableH = max(1, size.height - padY * 2)
-                    let stepX = size.width / CGFloat(values.count - 1)
+                    let stepX = usableW / CGFloat(values.count - 1)
                     let pts = values.enumerated().map { idx, v in
-                        CGPoint(x: CGFloat(idx) * stepX, y: size.height - padY - CGFloat(v) * usableH)
+                        CGPoint(x: padX + CGFloat(idx) * stepX, y: size.height - padY - CGFloat(v) * usableH)
                     }
                     var line = Path()
                     line.move(to: pts[0])
@@ -211,20 +237,29 @@ struct OverviewStage: View {
                     .foregroundStyle(Palette.muted)
             }
 
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(L10n.days(streakVal))
-                    .font(.system(size: 22, weight: .bold, design: .rounded))
-                    .monospacedDigit()
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.76)
-                Spacer()
-                HStack(spacing: 3.5) {
-                    ForEach(recent7.indices, id: \.self) { idx in
-                        Circle()
-                            .fill(recent7[idx].seconds > 0 ? Palette.amber : Palette.innerWell)
-                            .frame(width: 6, height: 6)
-                    }
+            let streakFormatted = streakVal.formatted()
+            let streakUnit = L10n.days(streakVal)
+                .replacingOccurrences(of: streakFormatted, with: "")
+                .trimmingCharacters(in: .whitespaces)
+            let dots = HStack(spacing: 3.5) {
+                ForEach(recent7.indices, id: \.self) { idx in
+                    Circle()
+                        .fill(recent7[idx].seconds > 0 ? Palette.amber : Palette.innerWell)
+                        .frame(width: 6, height: 6)
+                }
+            }
+
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    MetricNumberUnitText(number: streakFormatted, unit: streakUnit, style: .bento)
+                        .fixedSize(horizontal: true, vertical: false)
+                    Spacer(minLength: 4)
+                    dots
+                }
+
+                VStack(alignment: .leading, spacing: 6) {
+                    MetricNumberUnitText(number: streakFormatted, unit: streakUnit, style: .bento)
+                    dots
                 }
             }
 
@@ -253,12 +288,7 @@ struct OverviewStage: View {
                     .foregroundStyle(Palette.muted)
             }
 
-            Text(duration(report.averageSessionSeconds))
-                .font(.system(size: 22, weight: .bold, design: .rounded))
-                .monospacedDigit()
-                .foregroundStyle(.primary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
+            MetricDurationText(seconds: report.averageSessionSeconds, style: .bento)
 
             if fillsHeight {
                 Spacer(minLength: 0)
@@ -274,6 +304,7 @@ struct OverviewStage: View {
     }
 }
 
+
 // MARK: - NetEase-Inspired Editorial Acoustic Persona Card (Data-Woven Archetype + 4 Bipolar Axes)
 
 struct AcousticPersonaCard: View {
@@ -286,13 +317,12 @@ struct AcousticPersonaCard: View {
     @Environment(\.locale) private var locale
     @Environment(\.appThemeColor) private var themeColor
 
-    private var archetypeAccent: Color {
+    /// Strict 4-role color spec: card glow, badge, and bipolar axes always follow the active theme;
+    /// warm amber is reserved strictly for the tiny kicker icon on dawn/dusk archetypes (<1% area).
+    private var kickerIconColor: Color {
         switch persona.archetype {
-        case .nightWanderer, .midnightDreamer: AppThemeColor.amethyst.accent
-        case .dawnListener: Palette.amber
-        case .commuteDrifter, .afternoonArchitect: Palette.accent
-        case .duskPoet, .eveningResonator: Palette.amber
-        case .allDayCompanion: Palette.teal
+        case .dawnListener, .duskPoet, .eveningResonator: Palette.amber
+        default: Palette.accent
         }
     }
 
@@ -307,8 +337,8 @@ struct AcousticPersonaCard: View {
         ZStack(alignment: .topTrailing) {
             RadialGradient(
                 colors: [
-                    archetypeAccent.opacity(scheme == .dark ? 0.22 : 0.11),
-                    Palette.accent.opacity(scheme == .dark ? 0.08 : 0.04),
+                    Palette.accent.opacity(scheme == .dark ? 0.20 : 0.10),
+                    Palette.accentBright.opacity(scheme == .dark ? 0.06 : 0.03),
                     .clear
                 ],
                 center: UnitPoint(x: 0.90, y: 0.08),
@@ -324,16 +354,18 @@ struct AcousticPersonaCard: View {
                         HStack(spacing: 5) {
                             Image(systemName: persona.symbol)
                                 .font(.caption2.weight(.bold))
-                                .foregroundStyle(archetypeAccent)
+                                .foregroundStyle(kickerIconColor)
                             Text(L10n.tr("persona.card.kicker"))
                                 .font(.caption.weight(.semibold))
-                                .foregroundStyle(archetypeAccent)
+                                .foregroundStyle(Palette.accent)
                         }
 
                         Text(persona.title)
                             .font(.system(size: 25, weight: .bold, design: .rounded))
                             .tracking(-0.5)
                             .foregroundStyle(.primary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.82)
                             .accessibilityIdentifier("overview-persona-title")
                     }
 
@@ -341,10 +373,10 @@ struct AcousticPersonaCard: View {
 
                     Text(persona.code)
                         .font(.caption2.weight(.semibold))
-                        .foregroundStyle(archetypeAccent)
+                        .foregroundStyle(Palette.accent)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 5)
-                        .background(archetypeAccent.opacity(scheme == .dark ? 0.18 : 0.10), in: Capsule())
+                        .background(Palette.accent.opacity(scheme == .dark ? 0.18 : 0.10), in: Capsule())
                         .lineLimit(1)
                 }
 
@@ -435,10 +467,14 @@ struct AcousticPersonaCard: View {
                 Text(axis.leftLabel)
                     .font(.caption2.weight(rightDominant ? .medium : .bold))
                     .foregroundStyle(rightDominant ? Palette.muted : .primary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.82)
                 Spacer(minLength: 4)
                 Text(axis.rightLabel)
                     .font(.caption2.weight(rightDominant ? .bold : .medium))
                     .foregroundStyle(rightDominant ? .primary : Palette.muted)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.82)
             }
 
             Canvas { ctx, size in
@@ -454,19 +490,22 @@ struct AcousticPersonaCard: View {
                 ctx.fill(
                     Path(roundedRect: segRect, cornerRadius: 2.5),
                     with: .linearGradient(
-                        Gradient(colors: [archetypeAccent.opacity(0.65), archetypeAccent]),
+                        Gradient(colors: [Palette.accent.opacity(0.65), Palette.accent]),
                         startPoint: CGPoint(x: startX, y: midY),
                         endPoint: CGPoint(x: startX + segW, y: midY)
                     )
                 )
 
-                let cx = min(max(5.5, knobX), max(5.5, w - 5.5))
-                let knobRect = CGRect(x: cx - 5.5, y: midY - 5.5, width: 11, height: 11)
+                let radius: CGFloat = 5.5
+                let strokeWidth: CGFloat = 2.2
+                let outerRadius = radius + strokeWidth / 2
+                let cx = min(max(outerRadius, knobX), max(outerRadius, w - outerRadius))
+                let knobRect = CGRect(x: cx - radius, y: midY - radius, width: radius * 2, height: radius * 2)
                 let knobPath = Path(ellipseIn: knobRect)
                 ctx.fill(knobPath, with: .color(Palette.surface))
-                ctx.stroke(knobPath, with: .color(archetypeAccent), lineWidth: 2.2)
+                ctx.stroke(knobPath, with: .color(Palette.accent), lineWidth: strokeWidth)
             }
-            .frame(height: 11)
+            .frame(height: 16)
             .accessibilityHidden(true)
         }
     }

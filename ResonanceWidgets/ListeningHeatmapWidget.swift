@@ -182,7 +182,7 @@ private struct HeatmapMatrixCanvas: View {
             let totalH = side * 7.0 + gap * 6.0
             let offsetX = (size.width - totalW) * 0.5
             let offsetY = (size.height - totalH) * 0.5
-            let cornerR = max(2.0, side * 0.26)
+            let cornerR = min(max(2.0, side * 0.26), side * 0.5)
 
             var buckets = Array(repeating: Path(), count: 5)
             for col in 0..<visibleWeeks {

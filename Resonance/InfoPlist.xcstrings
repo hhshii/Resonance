@@ -4,13 +4,49 @@
     "CFBundleDisplayName": {
       "extractionState": "manual",
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resonance"
+          }
+        },
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Resonance"
           }
         },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resonance"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resonance"
+          }
+        },
         "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resonance"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resonance"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resonance"
+          }
+        },
+        "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "Resonance"
@@ -27,76 +63,22 @@
             "state": "translated",
             "value": "耳機回聲"
           }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Resonance"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Resonance"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Resonance"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Resonance"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Resonance"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Resonance"
-          }
         }
       }
     },
     "NSHealthShareUsageDescription": {
       "extractionState": "manual",
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Liest Kopfhörer-Audiodaten aus Apple Health ausschließlich lokal auf deinem iPhone. Es werden keine Daten hochgeladen."
+          }
+        },
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Reads Apple Health headphone audio records strictly on-device to calculate your listening time, daily habits, and per-headphone breakdown. Nothing is ever uploaded."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Apple ヘルスケアのヘッドフォン音量記録を端末内のみで読み取り、再生時間・時間帯・イヤホン別統計を計算します。データは外部送信されません。"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "仅在本机读取 Apple 健康中的耳机音频记录，用于统计使用时长、时段分布和各耳机占比，不上传任何数据。"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "僅在本機讀取 Apple 健康中的耳機音訊記錄，用於統計使用時長、時段分佈與各耳機佔比，不上傳任何資料。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "기기 내에서 Apple 건강의 헤드폰 오디오 기록만 읽어 사용 시간과 습관을 통계합니다. 데이터는 외부로 전송되지 않습니다."
           }
         },
         "es": {
@@ -111,10 +93,16 @@
             "value": "Lit uniquement en local les données audio Apple Santé pour calculer votre temps d'écoute et vos habitudes. Rien n'est envoyé."
           }
         },
-        "de": {
+        "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Liest Kopfhörer-Audiodaten aus Apple Health ausschließlich lokal auf deinem iPhone. Es werden keine Daten hochgeladen."
+            "value": "Apple ヘルスケアのヘッドフォン音量記録を端末内のみで読み取り、再生時間・時間帯・イヤホン別統計を計算します。データは外部送信されません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기기 내에서 Apple 건강의 헤드폰 오디오 기록만 읽어 사용 시간과 습관을 통계합니다. 데이터는 외부로 전송되지 않습니다."
           }
         },
         "pt-BR": {
@@ -128,70 +116,82 @@
             "state": "translated",
             "value": "Локально читает записи уровня звука наушников из Apple «Здоровья» для расчёта статистики. Данные никуда не отправляются."
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅在本机读取 Apple 健康中的耳机音频记录，用于统计使用时长、时段分布和各耳机占比，不上传任何数据。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "僅在本機讀取 Apple 健康中的耳機音訊記錄，用於統計使用時長、時段分佈與各耳機佔比，不上傳任何資料。"
+          }
         }
       }
     },
     "NSHealthUpdateUsageDescription": {
       "extractionState": "manual",
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resonance liest Kopfhörer-Audiodaten ausschließlich lokal und schreibt keinerlei Daten in Apple Health."
+          }
+        },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Resonance only reads headphone audio records on-device and never writes or modifies any data in Apple Health."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Resonance は端末内でヘッドフォン音量記録を読み取るのみで、Apple ヘルスケアへの書き込みは行いません。"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "本应用仅在本机读取耳机音频记录用于统计展示，不会向 Apple 健康写入或修改任何数据。"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "本 App 僅於本機讀取耳機音訊記錄用於統計展示，不會向 Apple 健康寫入或修改任何資料。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Resonance는 기기 내에서 헤드폰 오디오 기록만 읽으며 Apple 건강에 데이터를 쓰거나 수정하지 않습니다."
+            "value": "Resonance only reads Headphone Audio Exposure locally and never writes any data to Apple Health."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Resonance solo lee registros de audio de auriculares en tu dispositivo y nunca escribe ni modifica datos en Apple Salud."
+            "value": "Resonance solo lee la exposición al audio de auriculares localmente y nunca escribe datos en Salud de Apple."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Resonance lit uniquement les données audio sur l'appareil et n'écrit ni ne modifie jamais de données dans Apple Santé."
+            "value": "Resonance lit uniquement vos données audio localement et n’écrit aucune donnée dans Apple Santé."
           }
         },
-        "de": {
+        "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Resonance liest Kopfhörer-Audiodaten nur lokal auf dem Gerät und schreibt oder ändert keine Daten in Apple Health."
+            "value": "Resonanceは端末内での統計表示のためにヘッドフォン音量データを読み取るのみで、Appleヘルスケアへ書き込むことはありません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resonance는 기기 내 통계를 위해 헤드폰 오디오 노출 데이터만 읽으며 Apple 건강에 데이터를 쓰지 않습니다."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "O Resonance apenas lê registros de áudio de fones localmente e nunca grava ou altera dados no Apple Saúde."
+            "value": "Resonance apenas lê localmente a exposição de áudio nos fones e nunca grava dados no Apple Saúde."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Resonance только читает записи звука наушников локально и никогда не записывает и не изменяет данные в Apple «Здоровье»."
+            "value": "Resonance только локально читает данные об уровне звука наушников и никогда не записывает данные в Apple «Здоровье»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本应用仅读取耳机音频记录用于本地统计，不会向 Apple 健康写入任何数据。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本 App 僅讀取耳機音訊記錄用於本機統計，不會向 Apple 健康寫入任何資料。"
           }
         }
       }
@@ -199,34 +199,16 @@
     "NSPhotoLibraryAddUsageDescription": {
       "extractionState": "manual",
       "localizations": {
-        "zh-Hans": {
+        "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "将生成的聆听统计海报保存到你的相册。"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "將生成的聆聽統計海報儲存到你的相簿。"
+            "value": "Speichert deine erstellten Hörstatistik-Poster in deiner Fotomediathek."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Saves your generated listening summary posters to your Photo Library."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "作成したリスニング統計ポスターを写真ライブラリに保存します。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "생성한 청취 통계 포스터를 사진 보관함에 저장합니다."
           }
         },
         "es": {
@@ -241,10 +223,16 @@
             "value": "Enregistre vos affiches de statistiques d’écoute dans votre photothèque."
           }
         },
-        "de": {
+        "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Speichert deine erstellten Hörstatistik-Poster in deiner Fotomediathek."
+            "value": "作成したリスニング統計ポスターを写真ライブラリに保存します。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "생성한 청취 통계 포스터를 사진 보관함에 저장합니다."
           }
         },
         "pt-BR": {
@@ -257,6 +245,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Сохраняет созданные постеры статистики прослушивания в вашу Медиатеку."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将生成的聆听统计海报保存到你的相册。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "將生成的聆聽統計海報儲存到你的相簿。"
           }
         }
       }

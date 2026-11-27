@@ -54,7 +54,7 @@ private struct TodayPulseWidgetView: View {
                 smallView
             }
         }
-        .widgetURL(URL(string: "resonance://overview"))
+        .widgetURL(URL(string: "resonance://today"))
         .containerBackground(for: .widget) {
             if family == .systemSmall || family == .systemMedium {
                 ResonanceWidgetBackground(theme: entry.themeColor, glowCenter: UnitPoint(x: 0.85, y: 0.14))
@@ -169,8 +169,27 @@ private struct TodayPulseWidgetView: View {
 
             VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .center, spacing: 6) {
-                    WidgetKickerHeader(title: "\(L10n.tr("widget.today.title")) · \(L10n.tr("app.title"))", palette: palette)
+                    let hasBothBadges = snap.currentStreak >= 2 && todayDB != nil
+                    let headerTitle = hasBothBadges
+                        ? L10n.tr("widget.today.title")
+                        : "\(L10n.tr("widget.today.title")) · \(L10n.tr("app.title"))"
+                    WidgetKickerHeader(title: headerTitle, palette: palette)
                     Spacer(minLength: 4)
+                    if snap.currentStreak >= 2 {
+                        HStack(spacing: 2.5) {
+                            Image(systemName: "flame.fill")
+                                .font(.system(size: 8.5, weight: .bold))
+                            Text(L10n.days(snap.currentStreak))
+                                .font(.system(size: 9.5, weight: .bold))
+                        }
+                        .monospacedDigit()
+                        .foregroundStyle(palette.amber)
+                        .padding(.horizontal, 6.5)
+                        .padding(.vertical, 3)
+                        .background(palette.amber.opacity(palette.isAccented ? 0.16 : 0.14), in: Capsule())
+                        .fixedSize()
+                        .widgetAccentable()
+                    }
                     if let db = todayDB {
                         let isLoud = db >= 80
                         HStack(spacing: 4) {
@@ -178,19 +197,20 @@ private struct TodayPulseWidgetView: View {
                                 .fill(isLoud ? palette.volume : palette.teal)
                                 .frame(width: 5.5, height: 5.5)
                             Text("\(Int(db.rounded())) dB · \(isLoud ? L10n.tr("widget.today.level_loud") : L10n.tr("widget.today.level_gentle"))")
-                                .font(.system(size: 10, weight: .bold))
+                                .font(.system(size: 9.5, weight: .bold))
                                 .monospacedDigit()
                                 .foregroundStyle(isLoud ? palette.volume : palette.teal)
                         }
-                        .padding(.horizontal, 8)
+                        .padding(.horizontal, 7.5)
                         .padding(.vertical, 3)
                         .background(palette.innerWell, in: Capsule())
+                        .fixedSize()
                         .widgetAccentable()
                     }
                 }
 
                 HStack(alignment: .bottom, spacing: 14) {
-                    // Left column: Hero duration + sessions + streak/device
+                    // Left column: Hero duration + sessions + dedicated full-width device line
                     VStack(alignment: .leading, spacing: 0) {
                         heroDurationText(seconds: todaySec, size: 30)
 
@@ -219,30 +239,22 @@ private struct TodayPulseWidgetView: View {
 
                         Spacer(minLength: 6)
 
-                        HStack(spacing: 6) {
-                            if snap.currentStreak >= 2 {
-                                HStack(spacing: 2.5) {
-                                    Image(systemName: "flame.fill")
-                                        .font(.system(size: 9, weight: .bold))
-                                    Text(L10n.days(snap.currentStreak))
-                                        .font(.system(size: 10, weight: .bold))
-                                }
-                                .monospacedDigit()
-                                .foregroundStyle(palette.amber)
-                                .padding(.horizontal, 7)
-                                .padding(.vertical, 3)
-                                .background(palette.amber.opacity(palette.isAccented ? 0.16 : 0.14), in: Capsule())
-                                .widgetAccentable()
-                            }
-                            if let dev = snap.effectiveTodayTopDeviceName(at: entry.date, calendar: calendar) ?? snap.topDevices.first?.shortName {
+                        if let dev = snap.effectiveTodayTopDeviceName(at: entry.date, calendar: calendar) ?? snap.topDevices.first?.shortName {
+                            HStack(spacing: 4) {
+                                Image(systemName: "headphones")
+                                    .font(.system(size: 9, weight: .semibold))
+                                    .foregroundStyle(palette.accent)
+                                    .widgetAccentable()
                                 Text(dev)
-                                    .font(.system(size: 10, weight: .medium))
-                                    .foregroundStyle(palette.subtle)
+                                    .font(.system(size: 10.5, weight: .medium))
+                                    .foregroundStyle(palette.muted)
                                     .lineLimit(1)
+                                    .minimumScaleFactor(0.8)
+                                    .truncationMode(.tail)
                             }
                         }
                     }
-                    .frame(width: 126, alignment: .leading)
+                    .frame(width: 132, alignment: .leading)
                     .frame(maxHeight: .infinity)
 
                     // Right column: Smooth 24h continuous waveform curve + peak beacon
