@@ -2,7 +2,7 @@
 
 ## 产品方向
 
-- 原生 iPhone App，最低 iOS 26，使用 SwiftUI、Swift Charts、HealthKit。直接读取 Apple 健康已有的「耳机音频音量」，不要求导出 ZIP。
+- 原生 iPhone App，最低 iOS 18（iOS 26+ 原生启用 Liquid Glass，iOS 18 优雅降级至系统材质），使用 SwiftUI、Swift Charts、HealthKit。直接读取 Apple 健康已有的「耳机音频音量」，不要求导出 ZIP。
 - 优化优先级：数据正确、图表好读且可交互、界面简洁有辨识度。保留声波元素和原生 Liquid Glass 气质；优先将玻璃用于按钮、筛选等交互层，不必给每张数据卡片加玻璃。
 - 色彩语义规范（四层分工，严格遵守）：
   - 主色（`Palette.accent`，跟随主题色）：一切单维度由低到高的连续强度色阶（年度热力图、7×24 时段矩阵、月历密度、小时柱图）严格同色系单调递进，绝不在最高档突兀跳色；
@@ -24,9 +24,30 @@
 | `UITests/DashboardUITests.swift` | 模拟器演示模式的交互回归测试 |
 | `Resonance/Resonance.entitlements` | HealthKit entitlement |
 | `Resonance/Assets.xcassets`、`Scripts/make_icon.py` | 声波主屏图标和可复现生成器 |
+| `Resonance/HardwareAssets`、`ResonanceWidgets/WidgetHardwareAssets` | 主 App（1024px）与小组件（260px）透明 HEIC 耳机硬件图 |
+| `Resonance/HeadphoneCatalog.swift` | 离线耳机型号目录、品牌知识图谱、蓝牙 VID 与形态识别引擎 |
+| `Scripts/ci_checks.py` | 多语言、工程卫生、HealthKit 只读与耳机图库/形态一致性静态检查 |
 | `Resonance.xcodeproj` | iPhone 应用工程，共享 scheme 为 `Resonance` |
 
 新增 Swift 文件时，确认已加入 Xcode target。本工程没有第三方依赖；没有明确需求时不要引入依赖、改签名设置或未经确认直接发布到 TestFlight。
+
+## 耳机目录与硬件图资产规范
+
+新增或调整任何耳机型号与硬件图片时，必须同时遵守以下三项约束（由 `Scripts/ci_checks.py` 自动强校验）：
+
+1. **耳机规格与识别建模（`Resonance/HeadphoneCatalog.swift`）**：
+   - 每个 `Spec` 的 `canonicalKey` 必须全局唯一；`matchAliases` 须覆盖中英文、空格/连写、数字与罗马数字变体，有硬件型号码（如 `A3048`、`T0022`、`M2437E1`）或蓝牙 PID 时一并填入。
+   - 严格按真实佩戴形态设置 `visualKind` 与绑定素材：**入耳式（带硅胶耳塞套）**、**半入耳式（无硅胶套）**、**开放式（耳夹 / 耳挂 / 骨传导）**、**颈挂式**、**头戴式**必须各用其对应形态图，**严禁把半入耳型号绑定到带耳塞套的入耳图（或反之）**。
+   - 严禁非 Apple / Beats 品牌复用 `HardwareAirPods*` 或 `HardwareEarPods`。未收录品牌或未收录形态只能落到对应的 3 套无标中性兜底图之一（`HardwareGenericOverEar` / `HardwareGenericInEar` / `HardwareGenericOpenEar`）。
+   - 同步维护 `inferBrandAssetName` 与 `worldBrandRegistry`，确保未来新代或长尾型号能按品牌与形态正确归类；若新增了可识别素材映射，需同步递增 `CachedLaunchSnapshot.currentSchemaVersion`（`ListeningStore.swift`）以刷新启动缓存。
+2. **耳机图片视觉要求**：
+   - 仅保留耳机主体（TWS / 耳夹 / 耳挂为左右双耳 3/4 均衡视角；头戴式 / 骨传导 / 颈挂为单机 3/4 视角），**禁止包含充电盒、包装、文字、徽章（如 Hi-Res / RedDot 贴纸）、水印及底层投影**。
+   - 必须为干净透明背景，在深色与浅色两种底色下双检无白边、无镂空误填洞、无裁切残边。
+   - 每新增一套 `Hardware*.heic`，必须同步登记到 `Resonance/ListeningCharts.swift` 中 `HardwareProductView.isWhiteShell` 的浅壳/深壳列表，避免浅色模式白壳缺微光底托。
+3. **图片格式、目录与体积约束**：
+   - 统一采用带 Alpha 透明通道的 **HEIC（有损压缩质量 `q=0.85`）**，通过系统原生 `ImageIO`（`CGImageSourceCreateThumbnailAtIndex`）按目标像素硬件解码，零第三方依赖。
+   - 主 App 素材放 `Resonance/HardwareAssets/<AssetName>.heic`（1024×1024，单图 ≤ 220 KB）；小组件素材放 `ResonanceWidgets/WidgetHardwareAssets/<AssetName>.heic`（260×260，单图 ≤ 45 KB）；**两端文件集合必须 100% 同步**。
+   - **严禁**将 `Hardware*.imageset` PNG 放回 `Resonance/Assets.xcassets` 或 `ResonanceWidgets/WidgetAssets.xcassets`，防止 `Assets.car` 体积膨胀。
 
 ## 统计与隐私约束
 
@@ -45,9 +66,13 @@
 ```sh
 mkdir -p .build/ModuleCache.noindex
 swiftc -module-cache-path "$PWD/.build/ModuleCache.noindex" \
-  Resonance/HeadphoneCatalog.swift Resonance/ListeningReport.swift Tests/ListeningReportTests.swift \
+  Resonance/HeadphoneCatalog.swift Resonance/ListeningReport.swift \
+  Resonance/Localization.swift Resonance/WidgetSnapshot.swift \
+  Tests/ListeningReportTests.swift \
   -o .build/report-tests
 .build/report-tests
+
+python3 Scripts/ci_checks.py
 
 xcodebuild -project Resonance.xcodeproj -scheme Resonance -configuration Debug \
   -destination 'generic/platform=iOS' -derivedDataPath "$PWD/.build/DerivedData" \

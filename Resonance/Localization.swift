@@ -132,11 +132,18 @@ enum L10n {
         return !code.hasPrefix("zh") && !code.hasPrefix("ja") && !code.hasPrefix("ko")
     }
 
+    /// Converts a duration in seconds (>= 60) into display minutes using ceiling rounding,
+    /// with a tiny floating-point epsilon so exact multiples like 3600.00001s stay 60 min (1 hr).
+    static func ceilingMinutes(for seconds: Double) -> Int {
+        guard seconds.isFinite, seconds > 0 else { return 0 }
+        return max(1, Int(ceil(max(0, seconds - 1e-4) / 60.0)))
+    }
+
     static func duration(_ seconds: Double) -> String {
         guard seconds.isFinite, seconds > 0 else { return tr("duration.zero") }
         if seconds < 1 { return tr("duration.sub_second") }
         if seconds < 60 { return fmt("duration.seconds_fmt", Int(seconds)) }
-        let minutes = Int(seconds / 60)
+        let minutes = ceilingMinutes(for: seconds)
         guard minutes >= 60 else { return fmt("duration.minutes_fmt", minutes) }
         let hours = (minutes / 60).formatted()
         let rem = minutes % 60
@@ -149,7 +156,7 @@ enum L10n {
         guard seconds.isFinite, seconds > 0 else { return tr("duration.zero") }
         if seconds < 1 { return tr("duration.sub_second") }
         if seconds < 60 { return fmt("duration.seconds_fmt", Int(seconds)) }
-        let minutes = Int(seconds / 60)
+        let minutes = ceilingMinutes(for: seconds)
         if minutes < 60 { return fmt("duration.minutes_fmt", minutes) }
         let h = minutes / 60
         let m = minutes % 60

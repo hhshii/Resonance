@@ -233,7 +233,7 @@ import Foundation
         let persona = AcousticPersona(report: energyReport)
         precondition(!persona.title.isEmpty && !persona.levelTag.isEmpty)
         precondition(!persona.motto.isEmpty && !persona.code.isEmpty)
-        precondition(persona.tags.count == 3 && persona.axes.count == 4)
+        precondition(persona.tags.count >= 3 && persona.axes.count == 6)
         precondition(persona.axes.allSatisfy { $0.value >= 0.0 && $0.value <= 1.0 })
         let narrative = persona.narrative { "\(Int($0 / 60)) 分钟" }
         precondition(narrative.contains("08:00") || narrative.contains("21:00"))
@@ -360,6 +360,265 @@ import Foundation
         precondition(wiredEarPods.productAssetName == "HardwareEarPods", "earpods-wired must map to HardwareEarPods, got \(wiredEarPods.productAssetName)")
         precondition(pb3.productAssetName == "HardwareBeatsInEar", "powerbeats-3 must map to HardwareBeatsInEar, got \(pb3.productAssetName)")
 
+        // Apple & Beats name-only Bluetooth recognition (when HKDevice omits model code / PID / manufacturer)
+        let appleBeatsNameCases: [(name: String, expectedName: String, expectedAsset: String, expectedMaker: String)] = [
+            ("AirPods (第 1 代)", "AirPods", "HardwareAirPods1", "Apple Inc."),
+            ("AirPods (第 2 代)", "AirPods 2", "HardwareAirPodsClassic", "Apple Inc."),
+            ("AirPods (第 3 代)", "AirPods 3", "HardwareAirPods3", "Apple Inc."),
+            ("AirPods 4", "AirPods 4", "HardwareAirPodsOpen", "Apple Inc."),
+            ("AirPods 4 (主动降噪)", "AirPods 4 (ANC)", "HardwareAirPodsOpen", "Apple Inc."),
+            ("AirPods 4 with Active Noise Cancellation", "AirPods 4 (ANC)", "HardwareAirPodsOpen", "Apple Inc."),
+            ("AirPods 5", "AirPods 5", "HardwareAirPods5", "Apple Inc."),
+            ("AirPods Pro (第 1 代)", "AirPods Pro", "HardwareAirPodsPro", "Apple Inc."),
+            ("AirPods Pro (第 2 代)", "AirPods Pro 2", "HardwareAirPodsPro2", "Apple Inc."),
+            ("AirPods Pro (USB-C)", "AirPods Pro 2", "HardwareAirPodsPro2", "Apple Inc."),
+            ("AirPods Pro 3", "AirPods Pro 3", "HardwareAirPodsPro3", "Apple Inc."),
+            ("AirPods Max (USB-C)", "AirPods Max (USB-C)", "HardwareAirPodsMax", "Apple Inc."),
+            ("AirPods Max 2", "AirPods Max 2", "HardwareAirPodsMax", "Apple Inc."),
+            ("EarPods (USB-C)", "EarPods (USB-C)", "HardwareEarPods", "Apple Inc."),
+            ("EarPods (Lightning)", "EarPods", "HardwareEarPods", "Apple Inc."),
+            ("Beats Fit Pro", "Beats Fit Pro", "HardwareBeatsInEar", "Beats"),
+            ("Beats Studio Buds +", "Beats Studio Buds +", "HardwareBeatsInEar", "Beats"),
+            ("Beats Studio Buds+", "Beats Studio Buds +", "HardwareBeatsInEar", "Beats"),
+            ("Beats Studio Buds", "Beats Studio Buds", "HardwareBeatsInEar", "Beats"),
+            ("Beats Solo Buds", "Beats Solo Buds", "HardwareBeatsInEar", "Beats"),
+            ("Beats Flex", "Beats Flex", "HardwareBeatsInEar", "Beats"),
+            ("Powerbeats Pro 2", "Powerbeats Pro 2", "HardwareBeatsInEar", "Beats"),
+            ("Powerbeats Fit", "Powerbeats Fit", "HardwareBeatsInEar", "Beats"),
+            ("Beats Studio Pro", "Beats Studio Pro", "HardwareHeadphonesStudio", "Beats"),
+            ("Beats Solo 4", "Beats Solo 4", "HardwareHeadphonesStudio", "Beats"),
+            ("Beats Studio3 Wireless", "Beats Studio3 Wireless", "HardwareHeadphonesStudio", "Beats"),
+        ]
+        for tc in appleBeatsNameCases {
+            let hp = HeadphoneCatalog.resolve(name: tc.name, manufacturer: nil, model: nil, hardwareVersion: nil)!
+            precondition(hp.name == tc.expectedName, "Apple/Beats name-only: expected \(tc.expectedName) for \(tc.name), got \(hp.name)")
+            precondition(hp.productAssetName == tc.expectedAsset, "Apple/Beats name-only: expected asset \(tc.expectedAsset) for \(tc.name), got \(hp.productAssetName)")
+            precondition(hp.manufacturer == tc.expectedMaker, "Apple/Beats name-only: expected maker \(tc.expectedMaker) for \(tc.name), got \(hp.manufacturer ?? "nil")")
+        }
+
+        // Mainstream mainland China smartphone brand headphones: model code + EN/ZH Bluetooth name resolution & asset mapping
+        let chinaBrandCases: [(name: String, maker: String?, model: String?, expectedName: String, expectedAsset: String, expectedMaker: String)] = [
+            ("HUAWEI FreeBuds Pro 4", nil, "T0022", "HUAWEI FreeBuds Pro 4", "HardwareHuaweiFreeBudsPro4", "HUAWEI"),
+            ("华为 FreeBuds Pro 5", nil, nil, "HUAWEI FreeBuds Pro 5", "HardwareHuaweiFreeBudsPro4", "HUAWEI"),
+            ("HUAWEI FreeBuds Pro 3", nil, "T0018", "HUAWEI FreeBuds Pro 3", "HardwareHuaweiFreeBudsPro", "HUAWEI"),
+            ("HUAWEI FreeBuds 6", nil, "T0020", "HUAWEI FreeBuds 6", "HardwareHuaweiFreeBudsOpen", "HUAWEI"),
+            ("HUAWEI FreeBuds 4", nil, "T0004", "HUAWEI FreeBuds 4", "HardwareHuaweiFreeBuds4", "HUAWEI"),
+            ("HUAWEI FreeBuds 5i", nil, nil, "HUAWEI FreeBuds 5i", "HardwareHuaweiFreeBudsI", "HUAWEI"),
+            ("HUAWEI FreeBuds 7i", nil, nil, "HUAWEI FreeBuds 7i", "HardwareHuaweiFreeBudsI", "HUAWEI"),
+            ("HUAWEI FreeClip", nil, nil, "HUAWEI FreeClip", "HardwareHuaweiFreeClip", "HUAWEI"),
+            ("HUAWEI FreeClip 2", nil, "T0027", "HUAWEI FreeClip 2", "HardwareHuaweiFreeClip", "HUAWEI"),
+            ("HUAWEI FreeArc", nil, nil, "HUAWEI FreeArc", "HardwareHuaweiFreeArc", "HUAWEI"),
+            ("HUAWEI FreeLace Pro 2", nil, "M0006", "HUAWEI FreeLace Pro 2", "HardwareHuaweiFreeLace", "HUAWEI"),
+            ("HUAWEI FreeBuds Neo", nil, nil, "HUAWEI FreeBuds Neo", "HardwareHuaweiFreeBudsI", "HUAWEI"),
+            ("HUAWEI FreeBuds Studio", nil, nil, "HUAWEI FreeBuds Studio", "HardwareHuaweiFreeBudsStudio", "HUAWEI"),
+            ("Xiaomi Buds 5 Pro", nil, "M2437E1", "Xiaomi Buds 5 Pro", "HardwareXiaomiBudsPro", "Xiaomi"),
+            ("Xiaomi Buds 6", nil, nil, "Xiaomi Buds 6", "HardwareXiaomiBuds", "Xiaomi"),
+            ("小米开放式耳机", nil, nil, "Xiaomi OpenWear Stereo", "HardwareXiaomiOpenWear", "Xiaomi"),
+            ("Xiaomi OpenWear Stereo Pro", nil, "M2503E1", "Xiaomi OpenWear Stereo Pro", "HardwareXiaomiOpenWear", "Xiaomi"),
+            ("REDMI Buds 6 Pro", nil, "M2430E1", "Redmi Buds 6 Pro", "HardwareRedmiBuds", "Redmi"),
+            ("Redmi Buds 6 活力版", nil, nil, "Redmi Buds 6 活力版", "HardwareRedmiBudsOpen", "Redmi"),
+            ("Redmi Buds 8S", nil, nil, "Redmi Buds 8S", "HardwareRedmiBudsOpen", "Redmi"),
+            ("Redmi Buds 8 Pro", nil, nil, "Redmi Buds 8 Pro", "HardwareRedmiBuds", "Redmi"),
+            ("Redmi 耳罩式耳机 Neo", nil, nil, "Redmi 耳罩式耳机 Neo", "HardwareRedmiOverEar", "Redmi"),
+            ("OPPO Enco X4", nil, nil, "OPPO Enco X4", "HardwareOppoEnco", "OPPO"),
+            ("OPPO Enco X3", nil, "ETED1", "OPPO Enco X3", "HardwareOppoEnco", "OPPO"),
+            ("OPPO Enco X3i", nil, "E509A", "OPPO Enco X3i", "HardwareOppoEnco", "OPPO"),
+            ("OPPO Enco Air5s", nil, nil, "OPPO Enco Air5s", "HardwareOppoEncoOpen", "OPPO"),
+            ("OPPO Enco Clip 2", nil, nil, "OPPO Enco Clip 2", "HardwareOppoEncoClip", "OPPO"),
+            ("OnePlus Buds 4", nil, nil, "OnePlus Buds 4", "HardwareOnePlusBuds", "OnePlus"),
+            ("OnePlus Buds Pro 3", nil, "E512A", "OnePlus Buds Pro 3", "HardwareOnePlusBuds", "OnePlus"),
+            ("vivo TWS 4 Hi-Fi", nil, nil, "vivo TWS 4 Hi-Fi", "HardwareVivoTWS", "vivo"),
+            ("vivo TWS 5 Pro", nil, nil, "vivo TWS 5 Pro", "HardwareVivoTWS", "vivo"),
+            ("vivo TWS Air3 Pro", nil, nil, "vivo TWS Air3 Pro", "HardwareVivoTWSAir", "vivo"),
+            ("vivo Buds Clip", nil, nil, "vivo Buds Clip", "HardwareGenericOpenEar", "vivo"),
+            ("iQOO TWS 2", nil, nil, "iQOO TWS 2", "HardwareIQOOTWS", "iQOO"),
+            ("iQOO TWS Air3", nil, nil, "iQOO TWS Air3", "HardwareVivoTWSAir", "iQOO"),
+            ("HONOR Earbuds 4", nil, nil, "HONOR Earbuds 4", "HardwareHonorEarbuds", "HONOR"),
+            ("HONOR Earbuds 3 Pro", nil, nil, "HONOR Earbuds 3 Pro", "HardwareHonorEarbuds", "HONOR"),
+            ("HONOR Earbuds X9", nil, nil, "HONOR Earbuds X9", "HardwareHonorOpenFit", "HONOR"),
+            ("HONOR Earbuds Open", nil, nil, "HONOR Earbuds Open", "HardwareHonorOpen", "HONOR"),
+            ("HONOR FlyClip", nil, nil, "HONOR FlyClip", "HardwareGenericOpenEar", "HONOR"),
+            ("realme Buds Air 8 Pro", nil, nil, "realme Buds Air 8 Pro", "HardwareRealmeBuds", "realme"),
+            ("realme Buds Air 6 Pro", nil, "RMA2401", "realme Buds Air 6 Pro", "HardwareRealmeBuds", "realme"),
+            ("MEIZU LIVE AI", nil, nil, "MEIZU LIVE AI", "HardwareMeizuBuds", "MEIZU"),
+            ("lifeme Blus 4", nil, nil, "MEIZU Blus 4", "HardwareMeizuBuds", "MEIZU"),
+            ("PANDAER Air Pro 3", nil, nil, "PANDAER Air Pro 3", "HardwareMeizuBuds", "MEIZU"),
+        ]
+        var seenChinaAssets = Set<String>()
+        for tc in chinaBrandCases {
+            let hp = HeadphoneCatalog.resolve(name: tc.name, manufacturer: tc.maker, model: tc.model, hardwareVersion: nil)!
+            precondition(hp.name == tc.expectedName, "Expected \(tc.expectedName) for \(tc.name), got \(hp.name)")
+            precondition(hp.productAssetName == tc.expectedAsset, "Expected \(tc.expectedAsset) for \(tc.name), got \(hp.productAssetName)")
+            precondition(hp.manufacturer == tc.expectedMaker, "Expected maker \(tc.expectedMaker) for \(tc.name), got \(hp.manufacturer ?? "nil")")
+            seenChinaAssets.insert(hp.productAssetName)
+        }
+        precondition(seenChinaAssets.filter { !$0.hasPrefix("HardwareGeneric") }.count == 27, "All 27 dedicated China phone brand hardware assets must be covered, got \(seenChinaAssets.filter { !$0.hasPrefix("HardwareGeneric") }.count)")
+
+        // Boundary check: FreeBuds 5i must NOT collide with FreeBuds 5, Enco X3i must NOT collide with Enco X3,
+        // model code lookup alone (e.g. T0022 / M2437E1) resolves to canonical product, and unlisted future models fall back to brand art.
+        let fb5 = HeadphoneCatalog.resolve(name: "HUAWEI FreeBuds 5", manufacturer: nil, model: nil, hardwareVersion: nil)!
+        let fb5i = HeadphoneCatalog.resolve(name: "HUAWEI FreeBuds 5i", manufacturer: nil, model: nil, hardwareVersion: nil)!
+        precondition(fb5.id != fb5i.id && fb5.productAssetName == "HardwareHuaweiFreeBudsOpen" && fb5i.productAssetName == "HardwareHuaweiFreeBudsI")
+        let codeOnlyHuawei = HeadphoneCatalog.resolve(name: "T0022", manufacturer: nil, model: "T0022", hardwareVersion: nil)!
+        precondition(codeOnlyHuawei.name == "HUAWEI FreeBuds Pro 4" && codeOnlyHuawei.productAssetName == "HardwareHuaweiFreeBudsPro4")
+        let futureHuawei = HeadphoneCatalog.resolve(name: "HUAWEI FreeBuds Pro 6", manufacturer: "HUAWEI", model: nil, hardwareVersion: nil)!
+        let futureVivo = HeadphoneCatalog.resolve(name: "vivo TWS 6 Pro", manufacturer: "vivo", model: nil, hardwareVersion: nil)!
+        let futureRedmi = HeadphoneCatalog.resolve(name: "Redmi Buds 9", manufacturer: "Xiaomi", model: nil, hardwareVersion: nil)!
+        let futureHonorOpen = HeadphoneCatalog.resolve(name: "荣耀开放式耳机 2", manufacturer: "HONOR", model: nil, hardwareVersion: nil)!
+        precondition(futureHuawei.productAssetName == "HardwareHuaweiFreeBudsPro")
+        precondition(futureVivo.productAssetName == "HardwareVivoTWS")
+        precondition(futureRedmi.productAssetName == "HardwareRedmiBuds")
+        precondition(futureHonorOpen.productAssetName == "HardwareHonorOpen")
+
+        // Every China-brand catalog spec must have a non-empty dedicated Hardware* asset name
+        for spec in HeadphoneCatalog.allChinaPhoneBrandHeadphones {
+            let hp = HeadphoneCatalog.resolve(name: spec.productName, manufacturer: nil, model: spec.canonicalCode, hardwareVersion: nil)!
+            precondition(hp.productAssetName == spec.assetName && (spec.assetName?.hasPrefix("Hardware") == true),
+                         "Spec \(spec.canonicalKey) resolved to unexpected asset \(hp.productAssetName)")
+        }
+
+        // Brand-safe neutral generic fallback guarantee: unlisted/unknown brands NEVER show AirPods or Beats artwork!
+        let unknownBrandInEar = HeadphoneCatalog.resolve(name: "BrandA Super Buds Pro", manufacturer: "BrandA", model: nil, hardwareVersion: nil)!
+        let unknownBrandOpen = HeadphoneCatalog.resolve(name: "BrandA 开放式耳夹耳机", manufacturer: "BrandA", model: nil, hardwareVersion: nil)!
+        let unknownBrandOver = HeadphoneCatalog.resolve(name: "BrandA Studio Monitor", manufacturer: "BrandA", model: nil, hardwareVersion: nil)!
+        let unknownGeneric = HeadphoneCatalog.resolve(name: "未知耳机", manufacturer: nil, model: nil, hardwareVersion: nil)!
+        precondition(unknownBrandInEar.productAssetName == "HardwareGenericInEar", "Unlisted in-ear must use HardwareGenericInEar, got \(unknownBrandInEar.productAssetName)")
+        precondition(unknownBrandOpen.productAssetName == "HardwareGenericOpenEar", "Unlisted open-ear must use HardwareGenericOpenEar, got \(unknownBrandOpen.productAssetName)")
+        precondition(unknownBrandOver.productAssetName == "HardwareGenericOverEar", "Unlisted over-ear must use HardwareGenericOverEar, got \(unknownBrandOver.productAssetName)")
+        precondition(unknownGeneric.productAssetName == "HardwareGenericOverEar", "Unknown headphone must use HardwareGenericOverEar, got \(unknownGeneric.productAssetName)")
+
+        // Mainstream global audio brands (12 brands, 22 official hardware assets, including LE_ iOS Bluetooth prefixes)
+        let globalBrandCases: [(name: String, expectedName: String, expectedAsset: String, expectedMaker: String)] = [
+            ("LE_WH-1000XM5", "Sony WH-1000XM5", "HardwareSonyWH", "Sony"),
+            ("WH-1000XM6", "Sony WH-1000XM6", "HardwareSonyWH", "Sony"),
+            ("WF-1000XM5", "Sony WF-1000XM5", "HardwareSonyWF", "Sony"),
+            ("LE_WF-1000XM6", "Sony WF-1000XM6", "HardwareSonyWF", "Sony"),
+            ("Bose QuietComfort Ultra Headphones", "Bose QuietComfort Ultra Headphones", "HardwareBoseQC", "Bose"),
+            ("Bose QuietComfort Ultra Earbuds", "Bose QuietComfort Ultra Earbuds", "HardwareBoseEarbuds", "Bose"),
+            ("Bose Ultra Open Earbuds", "Bose Ultra Open Earbuds", "HardwareBoseOpen", "Bose"),
+            ("Galaxy Buds3 Pro", "Samsung Galaxy Buds3 Pro", "HardwareSamsungBuds", "Samsung"),
+            ("Galaxy Buds4 Pro", "Samsung Galaxy Buds4 Pro", "HardwareSamsungBuds", "Samsung"),
+            ("MOMENTUM 4", "Sennheiser MOMENTUM 4 Wireless", "HardwareSennheiserOverEar", "Sennheiser"),
+            ("MOMENTUM True Wireless 4", "Sennheiser MOMENTUM True Wireless 4", "HardwareSennheiserMTW", "Sennheiser"),
+            ("OpenRun Pro 2 by Shokz", "Shokz OpenRun Pro 2", "HardwareShokzOpenRun", "Shokz"),
+            ("OpenFit 2 by Shokz", "Shokz OpenFit 2", "HardwareShokzOpenFit", "Shokz"),
+            ("Major V", "Marshall Major V", "HardwareMarshallOverEar", "Marshall"),
+            ("Motif II A.N.C.", "Marshall Motif II A.N.C.", "HardwareMarshallBuds", "Marshall"),
+            ("JBL Tour One M3", "JBL Tour One M3", "HardwareJBLOverEar", "JBL"),
+            ("JBL Tour Pro 3", "JBL Tour Pro 3", "HardwareJBLBuds", "JBL"),
+            ("Nothing Ear (a)", "Nothing Ear (a)", "HardwareNothingEar", "Nothing"),
+            ("Nothing Ear (3)", "Nothing Ear (3)", "HardwareNothingEar", "Nothing"),
+            ("JBL Live 770NC", "JBL Live 770NC", "HardwareJBLOverEar", "JBL"),
+            ("Soundcore Space One", "Soundcore Space One", "HardwareSoundcoreOverEar", "Soundcore"),
+            ("Soundcore Liberty 4 Pro", "Soundcore Liberty 4 Pro", "HardwareSoundcoreBuds", "Soundcore"),
+            ("EDIFIER WH950NB", "Edifier WH950NB", "HardwareEdifierOverEar", "Edifier"),
+            ("EDIFIER NeoBuds Pro 2", "Edifier NeoBuds Pro 2", "HardwareEdifierBuds", "Edifier"),
+            ("Bowers & Wilkins Px8", "Bowers & Wilkins Px8", "HardwareBWOverEar", "Bowers & Wilkins"),
+            ("Bowers & Wilkins Pi8", "Bowers & Wilkins Pi8", "HardwareBWBuds", "Bowers & Wilkins"),
+            ("Beoplay HX", "Bang & Olufsen Beoplay HX", "HardwareBOOverEar", "Bang & Olufsen"),
+            ("Beoplay EX", "Bang & Olufsen Beoplay EX", "HardwareBOBuds", "Bang & Olufsen"),
+        ]
+        var seenGlobalAssets = Set<String>()
+        for tc in globalBrandCases {
+            let hp = HeadphoneCatalog.resolve(name: tc.name, manufacturer: nil, model: nil, hardwareVersion: nil)!
+            precondition(hp.name == tc.expectedName, "Global brand: expected \(tc.expectedName) for \(tc.name), got \(hp.name)")
+            precondition(hp.productAssetName == tc.expectedAsset, "Global brand: expected asset \(tc.expectedAsset) for \(tc.name), got \(hp.productAssetName)")
+            precondition(hp.manufacturer == tc.expectedMaker, "Global brand: expected maker \(tc.expectedMaker) for \(tc.name), got \(hp.manufacturer ?? "nil")")
+            seenGlobalAssets.insert(hp.productAssetName)
+        }
+        precondition(seenGlobalAssets.count == 23, "All 23 global audio brand assets must be covered, got \(seenGlobalAssets.count)")
+
+        // Every global-brand catalog spec resolves to its own dedicated Hardware* asset
+        for spec in HeadphoneCatalog.allGlobalAudioHeadphones {
+            let hp = HeadphoneCatalog.resolve(name: spec.productName, manufacturer: nil, model: spec.canonicalCode, hardwareVersion: nil)!
+            precondition(hp.productAssetName == spec.assetName && (spec.assetName?.hasPrefix("Hardware") == true),
+                         "Global spec \(spec.canonicalKey) resolved to unexpected asset \(hp.productAssetName)")
+        }
+        for spec in HeadphoneCatalog.allChinaAudioHeadphones {
+            let hp = HeadphoneCatalog.resolve(name: spec.productName, manufacturer: nil, model: spec.canonicalCode, hardwareVersion: nil)!
+            precondition(hp.productAssetName == spec.assetName && (spec.assetName?.hasPrefix("Hardware") == true),
+                         "China audio spec \(spec.canonicalKey) resolved to unexpected asset \(hp.productAssetName)")
+        }
+
+        // Layer 1 & 3: Messy Bluetooth transport affixes, owner possessives, space-collapsed, Roman/Arabic equivalence & duplicate unification
+        let messyHuawei = HeadphoneCatalog.resolve(name: "张三的 HUAWEI FreeBudsPro4 (4A2F)", manufacturer: nil, model: nil, hardwareVersion: nil)!
+        let cleanHuawei = HeadphoneCatalog.resolve(name: "HUAWEI FreeBuds Pro 4", manufacturer: nil, model: nil, hardwareVersion: nil)!
+        precondition(messyHuawei.id == cleanHuawei.id && messyHuawei.name == "HUAWEI FreeBuds Pro 4")
+
+        let messySony = HeadphoneCatalog.resolve(name: "LE_WH1000XM5_BLE", manufacturer: nil, model: nil, hardwareVersion: nil)!
+        let cleanSony = HeadphoneCatalog.resolve(name: "WH-1000XM5", manufacturer: nil, model: nil, hardwareVersion: nil)!
+        precondition(messySony.id == cleanSony.id && messySony.productAssetName == "HardwareSonyWH")
+
+        let romanAirPods = HeadphoneCatalog.resolve(name: "Fawen’s AirPods Pro II", manufacturer: nil, model: nil, hardwareVersion: nil)!
+        precondition(romanAirPods.name == "AirPods Pro 2" && romanAirPods.productAssetName == "HardwareAirPodsPro2")
+
+        let arabicMarshall = HeadphoneCatalog.resolve(name: "Marshall Major 5", manufacturer: nil, model: nil, hardwareVersion: nil)!
+        precondition(arabicMarshall.name == "Marshall Major V" && arabicMarshall.productAssetName == "HardwareMarshallOverEar")
+
+        let sonosBLE = HeadphoneCatalog.resolve(name: "LE_Sonos Ace (9B1C)", manufacturer: nil, model: nil, hardwareVersion: nil)!
+        let sonosClean = HeadphoneCatalog.resolve(name: "Sonos Ace", manufacturer: nil, model: nil, hardwareVersion: nil)!
+        precondition(sonosBLE.id == sonosClean.id && sonosBLE.name == "Sonos Ace" && sonosBLE.manufacturer == "Sonos" && sonosBLE.productAssetName == "HardwareGenericOverEar")
+
+        // Layer 2: Bluetooth SIG Company VID recognition even when user nicknamed a third-party headphone
+        let nicknamedSonyVID = HeadphoneCatalog.resolve(name: "我的通勤耳机", manufacturer: nil, model: "0x012D,0x0DF0", hardwareVersion: nil)!
+        precondition(nicknamedSonyVID.manufacturer == "Sony" && nicknamedSonyVID.productAssetName == "HardwareSonyWH")
+        let nicknamedBoseVID = HeadphoneCatalog.resolve(name: "小黑", manufacturer: nil, model: "0x009E,0x4020", hardwareVersion: nil)!
+        precondition(nicknamedBoseVID.manufacturer == "Bose" && nicknamedBoseVID.productAssetName == "HardwareBoseQC")
+
+        // Layer 4 & 5: Universal 95+ World Brand Knowledge Graph & multi-lingual acoustic form-factor classifier
+        let worldBrandCases: [(name: String, expectedMaker: String, expectedAsset: String)] = [
+            ("ATH-M50xBT2", "Audio-Technica", "HardwareGenericOverEar"),
+            ("铁三角 ATH-TWX9", "Audio-Technica", "HardwareGenericInEar"),
+            ("Technics EAH-AZ100", "Technics", "HardwareGenericInEar"),
+            ("Pixel Buds Pro 2", "Google", "HardwareGenericInEar"),
+            ("Focal Bathys", "Focal", "HardwareGenericOverEar"),
+            ("Dyson OnTrac", "Dyson", "HardwareGenericOverEar"),
+            ("水月雨 太空漫游", "Moondrop", "HardwareMoondropBuds"),
+            ("Moondrop Golden Ages", "Moondrop", "HardwareMoondropBuds"),
+            ("水月雨 羽翼", "Moondrop", "HardwareMoondropOverEar"),
+            ("Cleer ARC 3", "Cleer", "HardwareCleerOpen"),
+            ("南卡 Runner Pro 5", "NANK", "HardwareNankBone"),
+            ("南卡 OE Pro 2", "NANK", "HardwareNankOpen"),
+            ("Razer Barracuda Pro", "Razer", "HardwareGenericOverEar"),
+            ("Razer Hammerhead Pro", "Razer", "HardwareGenericInEar"),
+            ("Jabra Elite 10", "Jabra", "HardwareGenericInEar"),
+            ("1MORE SonoFlow", "1MORE", "Hardware1MoreOverEar"),
+            ("1MORE EVO", "1MORE", "Hardware1MoreBuds"),
+            ("QCY MeloBuds Pro", "QCY", "HardwareQCYBuds"),
+            ("QCY H3 Pro", "QCY", "HardwareQCYOverEar"),
+            ("倍思 Bowie M2s Pro", "Baseus", "HardwareBaseusBuds"),
+            ("倍思 Bowie H1 Pro", "Baseus", "HardwareBaseusOverEar"),
+            ("FIIL CC Pro2", "FIIL", "HardwareFIILBuds"),
+            ("弱水时砂 琉璃 X", "Rose Technics", "HardwareRoseTechnicsBuds"),
+            ("Roseselsa EarFree i5", "Rose Technics", "HardwareRoseTechnicsBuds"),
+            ("飞傲 FW5", "FiiO", "HardwareFiiOBuds"),
+            ("FiiO FT1", "FiiO", "HardwareFiiOOverEar"),
+            ("绿联 HiTune T6", "UGREEN", "HardwareUGREENBuds"),
+            ("绿联 HiTune Max5c", "UGREEN", "HardwareUGREENOverEar"),
+            ("泥炭 Air5 Pro", "SoundPEATS", "HardwareSoundPEATSBuds"),
+            ("塞那 S6S", "SANAG", "HardwareSanagClip"),
+            ("HiFiMAN Ananda BT", "HiFiMAN", "HardwareHiFiMANOverEar"),
+            ("漫步者花再 Evo Pro", "Edifier", "HardwareEdifierBuds"),
+            ("竹林鸟 惊鸿", "竹林鸟", "HardwareGenericOverEar"),
+            ("Audeze Maxwell", "Audeze", "HardwareGenericOverEar"),
+            ("Devialet Gemini II", "Devialet", "HardwareGenericInEar"),
+            ("Denon PerL Pro", "Denon", "HardwareGenericInEar"),
+            ("Oladance OWS Pro", "Oladance", "HardwareOladanceOpen"),
+        ]
+        for tc in worldBrandCases {
+            let hp = HeadphoneCatalog.resolve(name: tc.name, manufacturer: nil, model: nil, hardwareVersion: nil)!
+            precondition(hp.manufacturer == tc.expectedMaker, "World brand: expected maker \(tc.expectedMaker) for \(tc.name), got \(hp.manufacturer ?? "nil")")
+            precondition(hp.productAssetName == tc.expectedAsset, "World brand: expected asset \(tc.expectedAsset) for \(tc.name), got \(hp.productAssetName)")
+        }
+
+        // Layer 6: Local on-device IdentityOverride (catalog spec calibration & custom form-factor calibration)
+        let renamedBud = HeadphoneCatalog.resolve(name: "小黑", manufacturer: nil, model: nil, hardwareVersion: nil)!
+        precondition(renamedBud.productAssetName == "HardwareGenericOverEar")
+        let calibratedSpec = HeadphoneCatalog.applying(.init(canonicalSpecKey: "sony-wf-1000xm5"), to: renamedBud)
+        precondition(calibratedSpec.id == renamedBud.id && calibratedSpec.name == "Sony WF-1000XM5" && calibratedSpec.manufacturer == "Sony" && calibratedSpec.productAssetName == "HardwareSonyWF")
+        let calibratedCustom = HeadphoneCatalog.applying(.init(customName: "定制开放耳机", customManufacturer: "StudioLab", customVisualKind: .genericOpenEar, customAssetName: "HardwareGenericOpenEar"), to: renamedBud)
+        precondition(calibratedCustom.id == renamedBud.id && calibratedCustom.name == "定制开放耳机" && calibratedCustom.manufacturer == "StudioLab" && calibratedCustom.productAssetName == "HardwareGenericOpenEar")
+
         // Regression: single-device .all report starts on that device's own earliest sample rather than an older unrelated headphone
         let singleDeviceHistory = ListeningReport.make(historyRows, range: .all, device: "b", today: midnight, calendar: calendar)
         precondition(singleDeviceHistory.days.count == 1 && singleDeviceHistory.seconds == 120,
@@ -449,6 +708,13 @@ import Foundation
         precondition(dayDetail.sessions[2].deviceID == "c" && abs(dayDetail.sessions[2].seconds - 45) < 0.001)
         precondition(dayDetail.sessions[3].deviceID == "b" && abs(dayDetail.sessions[3].seconds - 1200) < 0.001 && dayDetail.sessions[3].end == dayDetail.dayInterval.end)
 
+        // Codable round-trip for per-day breakdown launch cache persistence (including hourlyDecibels)
+        precondition(dayDetail.hourlyDecibels.count == 24)
+        precondition(dayDetail.hourlyDecibels[8] != nil && dayDetail.hourlyDecibels[10] == nil)
+        let encodedBreakdown = try! JSONEncoder().encode(dayDetail)
+        let decodedBreakdown = try! JSONDecoder().decode(ListeningDayBreakdown.self, from: encodedBreakdown)
+        precondition(decodedBreakdown == dayDetail)
+
         // DST 25-hour fall-back day breakdown
         let dstDayDetail = ListeningDayBreakdown.make(
             for: fallback,
@@ -485,6 +751,72 @@ import Foundation
         precondition(widgetSnap.effectiveTodayTopDeviceName(at: nextDay, calendar: calendar) == nil)
         precondition(widgetSnap.allTimeSeconds == 12600)
 
-        print("PASS: overlap, fragmentation-invariant max-dB, sessions & counted average, energy, bands, fractional seconds, DST 23/23.5/24.5/25h transitions, per-device union & sessions, per-day breakdown, widget snapshot & day rollover, 24h profiles, hourly dB, streaks, persona, HeadphoneCatalog multi-gen/Lightning/A2931/recorder/internalID disambiguation, full history, inclusive dates and cached weekly/monthly/yearly aggregates")
+        // WHO weekly safe listening dose formula invariants (80 dB x 40h = 1.0, 83 dB x 20h = 1.0, 86 dB x 10h = 1.0)
+        precondition(abs(ListeningReport.soundDoseFraction(seconds: 40 * 3600, decibels: 80) - 1.0) < 0.0001)
+        precondition(abs(ListeningReport.soundDoseFraction(seconds: 20 * 3600, decibels: 83) - 1.0) < 0.0001)
+        precondition(abs(ListeningReport.soundDoseFraction(seconds: 10 * 3600, decibels: 86) - 1.0) < 0.0001)
+
+        // Session duration buckets, circadian start/end medians, ear-care streak, rest streak, period delta & 16-persona triggers
+        var richSamples: [ListeningSample] = []
+        for offset in 0..<14 {
+            let d = calendar.date(byAdding: .day, value: -offset, to: midnight)!
+            // Leave day offset 4 and 5 silent to verify longestRestStreak == 2
+            if offset == 4 || offset == 5 { continue }
+            let startHour = offset == 0 ? 1 : 9 // day 0 has a late-night 01:00 clip
+            let s1 = calendar.date(bySettingHour: startHour, minute: 30, second: 0, of: d)!
+            let dur: Double = offset < 7 ? 4200 : 1800 // 70m in recent 7d vs 30m in prior 7d
+            let db: Double = offset == 6 ? 86.0 : 58.0 // day 6 has high volume; recent 0..3 & 7..13 are safe
+            richSamples.append(.init(start: s1, end: s1.addingTimeInterval(dur), decibels: db, device: "devA", name: "AirPods Pro 2"))
+        }
+        let richWeek = ListeningReport.make(richSamples, range: .week, device: "all", today: midnight, calendar: calendar)
+        precondition(richWeek.lateNightDays == 1)
+        precondition(richWeek.loudDaysCount == 1)
+        precondition(richWeek.currentSafeStreak == 4) // days 0,1,2,3 (day 4,5 silent -> stops at day 4)
+        precondition(richWeek.longestRestStreak == 2)
+        precondition(richWeek.longSessionCount60m == 5)
+        precondition(richWeek.sessionBucketCounts[SessionDurationBucket.deep.rawValue] == 5)
+        precondition(richWeek.medianStartMinute != nil && richWeek.medianEndMinute != nil)
+        precondition(richWeek.loudestDay != nil && abs((richWeek.loudestDay?.decibels ?? 0) - 86.0) < 0.01)
+        precondition(richWeek.quietestDay != nil && abs((richWeek.quietestDay?.decibels ?? 0) - 58.0) < 0.01)
+        precondition(richWeek.weeklySoundDose > 0.1)
+        // Period delta compares recent 7d (5*70m = 21000s) vs prior 7d (7*30m = 12600s)
+        precondition(richWeek.periodDelta != nil)
+        if let delta = richWeek.periodDelta {
+            precondition(abs(delta.currentSeconds - 21000) < 1)
+            precondition(abs(delta.previousSeconds - 12600) < 1)
+            precondition((delta.durationChangeRatio ?? 0) > 0.6)
+        }
+
+        // Verify 6-axis persona & new specialized archetypes (velvetGuardian, stageIgniter, gearCurator)
+        var quietSamples: [ListeningSample] = []
+        var loudSamples: [ListeningSample] = []
+        var multiGearSamples: [ListeningSample] = []
+        for offset in 0..<12 {
+            let d = calendar.date(byAdding: .day, value: -offset, to: midnight)!
+            let s = calendar.date(bySettingHour: 14, minute: 0, second: 0, of: d)!
+            quietSamples.append(.init(start: s, end: s.addingTimeInterval(1800), decibels: 57, device: "a", name: "A"))
+            loudSamples.append(.init(start: s, end: s.addingTimeInterval(1800), decibels: 83, device: "a", name: "A"))
+            let dev = ["d1", "d2", "d3"][offset % 3]
+            multiGearSamples.append(.init(start: s, end: s.addingTimeInterval(1800), decibels: 68, device: dev, name: dev))
+        }
+        let quietPersona = AcousticPersona(report: ListeningReport.make(quietSamples, range: .all, device: "all", today: midnight, calendar: calendar))
+        precondition(quietPersona.archetype == .velvetGuardian && quietPersona.axes.count == 6)
+        let loudPersona = AcousticPersona(report: ListeningReport.make(loudSamples, range: .all, device: "all", today: midnight, calendar: calendar))
+        precondition(loudPersona.archetype == .stageIgniter && loudPersona.axes.count == 6)
+        let gearPersona = AcousticPersona(report: ListeningReport.make(multiGearSamples, range: .all, device: "all", today: midnight, calendar: calendar))
+        precondition(gearPersona.archetype == .gearCurator && gearPersona.axes.count == 6)
+
+        // Ceiling-minute duration rounding boundaries (59m01s..60m00s -> 60 min / 1 hr; exact multiples unaffected by float epsilon)
+        precondition(L10n.ceilingMinutes(for: 60.0) == 1)
+        precondition(L10n.ceilingMinutes(for: 60.00005) == 1)
+        precondition(L10n.ceilingMinutes(for: 61.0) == 2)
+        precondition(L10n.ceilingMinutes(for: 3540.0) == 59)
+        precondition(L10n.ceilingMinutes(for: 3541.0) == 60)
+        precondition(L10n.ceilingMinutes(for: 3599.0) == 60)
+        precondition(L10n.ceilingMinutes(for: 3600.0) == 60)
+        precondition(L10n.ceilingMinutes(for: 3600.00005) == 60)
+        precondition(L10n.ceilingMinutes(for: 3601.0) == 61)
+
+        print("PASS: overlap, fragmentation-invariant max-dB, sessions & counted average, energy, bands, fractional seconds, DST 23/23.5/24.5/25h transitions, per-device union & sessions, per-day breakdown, WHO dose, session buckets, circadian bounds, period delta, 16-persona 6-axis engine, ceiling-minute duration formatting, widget snapshot & day rollover, 24h profiles, hourly dB, streaks, HeadphoneCatalog disambiguation, full history, inclusive dates and cached aggregates")
     }
 }

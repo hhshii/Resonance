@@ -100,7 +100,7 @@ struct MetricDurationText: View {
                     .animation(reduceMotion ? nil : Motion.snappy, value: seconds)
             }
         } else {
-            let totalMinutes = Int(seconds / 60)
+            let totalMinutes = L10n.ceilingMinutes(for: seconds)
             if totalMinutes >= 60 {
                 let h = totalMinutes / 60
                 let m = totalMinutes % 60
@@ -602,19 +602,66 @@ struct TodayFullScreenStage: View {
     let allHeadphones: [Headphones]
     let calendar: Calendar
     let duration: (Double) -> String
+    var isDetailsLoading: Bool = false
+    var isSyncingLive: Bool = false
 
     @State private var selectedDeviceID: String?
+    @State private var shimmerPhase: CGFloat = -0.8
 
     @Environment(\.colorScheme) private var scheme
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.locale) private var locale
     @Environment(\.appThemeColor) private var themeColor
 
     private var isDark: Bool { scheme == .dark }
 
+    private var hourlyPlotHeight: CGFloat {
+        if verticalSizeClass == .compact { return 124 }
+        if horizontalSizeClass == .regular && verticalSizeClass == .regular { return 188 }
+        return 148
+    }
+
     private var todayHours: [Double] {
         summary.hourlySeconds.count == 24 ? summary.hourlySeconds : Array(repeating: 0.0, count: 24)
+    }
+
+    private var hasHourlyData: Bool {
+        todayHours.contains(where: { $0 > 0 })
+    }
+
+    private var skeletonBaseColor: Color {
+        isDark ? Color.white.opacity(0.14) : Color(uiColor: .label).opacity(0.11)
+    }
+
+    private var skeletonSoftColor: Color {
+        isDark ? Color.white.opacity(0.09) : Color(uiColor: .label).opacity(0.075)
+    }
+
+    private var skeletonHighlightColor: Color {
+        isDark ? Color.white.opacity(0.20) : Color.white.opacity(0.78)
+    }
+
+    private func skeletonRect(width: CGFloat? = nil, height: CGFloat, cornerRadius: CGFloat = 6, soft: Bool = false) -> some View {
+        SkeletonShimmerBox(
+            base: soft ? skeletonSoftColor : skeletonBaseColor,
+            highlight: skeletonHighlightColor,
+            phase: shimmerPhase,
+            animated: isDetailsLoading && !reduceMotion,
+            cornerRadius: cornerRadius
+        )
+        .frame(width: width, height: height)
+        .accessibilityHidden(true)
+    }
+
+    private func skeletonCapsule(width: CGFloat, height: CGFloat, soft: Bool = false) -> some View {
+        skeletonRect(width: width, height: height, cornerRadius: height / 2, soft: soft)
+    }
+
+    private func skeletonCircle(size: CGFloat) -> some View {
+        skeletonRect(width: size, height: size, cornerRadius: size / 2)
     }
 
     private var peakHourIndex: Int? {
@@ -683,27 +730,56 @@ struct TodayFullScreenStage: View {
             todayHeroCard(fillsHeight: ctx.isWideUnfolded)
                 .dashboardColumn(ctx.isWideUnfolded ? .rowLeading : .leading)
 
-            OperableHourlyChart(
-                hours: todayHours,
-                duration: duration,
-                title: L10n.tr("chart.hourly_wave_title")
-            )
-            .dashboardColumn(ctx.isWideUnfolded ? .rowTrailing : .trailing)
+            if isDetailsLoading && !hasHourlyData {
+                todayHourlyLoadingCard(fillsHeight: ctx.isWideUnfolded)
+                    .dashboardColumn(ctx.isWideUnfolded ? .rowTrailing : .trailing)
+            } else {
+                OperableHourlyChart(
+                    hours: todayHours,
+                    duration: duration,
+                    title: L10n.tr("chart.hourly_wave_title"),
+                    fillsHeight: ctx.isWideUnfolded
+                )
+                .dashboardColumn(ctx.isWideUnfolded ? .rowTrailing : .trailing)
+            }
 
+            // Variable-height list cards (devices vs session timeline) stay naturally sized in
+            // independent top-aligned columns so a 1-device card never stretches into a hollow box.
             todayDevicesCard(
                 devices: devices,
                 dayInterval: dayInterval,
-                deviceSum: deviceSum
+                deviceSum: deviceSum,
+                fillsHeight: false
             )
-            .dashboardColumn(ctx.isWideUnfolded ? .leading : .leading)
+            .dashboardColumn(.leading)
 
             todayTimelineCard(
                 allSessions: allSessions,
                 displayedSessions: filteredSessions,
                 devices: devices,
-                dayInterval: dayInterval
+                dayInterval: dayInterval,
+                fillsHeight: false
             )
-            .dashboardColumn(ctx.isWideUnfolded ? .trailing : .trailing)
+            .dashboardColumn(.trailing)
+        }
+        .onAppear {
+            if isDetailsLoading && !reduceMotion {
+                shimmerPhase = -0.8
+                withAnimation(.linear(duration: 1.45).repeatForever(autoreverses: false)) {
+                    shimmerPhase = 1.8
+                }
+            }
+        }
+        .onChange(of: isDetailsLoading) { _, loading in
+            guard !reduceMotion else { return }
+            if loading {
+                shimmerPhase = -0.8
+                withAnimation(.linear(duration: 1.45).repeatForever(autoreverses: false)) {
+                    shimmerPhase = 1.8
+                }
+            } else {
+                shimmerPhase = -0.8
+            }
         }
         .onChange(of: summary.date) { _, _ in
             selectedDeviceID = nil
@@ -723,12 +799,13 @@ struct TodayFullScreenStage: View {
         let dayShare = min(1.0, summary.seconds / dayDuration)
         let peakRangeText = peak.map { String(format: "%02d:00–%02d:00", $0, $0 + 1) } ?? "—"
         let topDeviceText = summary.topDeviceName ?? "—"
+        let showHeroSkeleton = isDetailsLoading && !summary.hasRecord
 
         return VStack(alignment: .leading, spacing: 16) {
             HStack(alignment: .center, spacing: 6) {
                 Image(systemName: "sun.max.fill")
                     .font(.caption.weight(.bold))
-                    .foregroundStyle(summary.hasRecord ? Palette.amber : Palette.muted)
+                    .foregroundStyle(summary.hasRecord ? Palette.amber : (isDetailsLoading ? Palette.amber.opacity(0.65) : Palette.muted))
                     .accessibilityHidden(true)
                 Text(L10n.tr("widget.today.title"))
                     .font(.subheadline.weight(.semibold))
@@ -744,18 +821,54 @@ struct TodayFullScreenStage: View {
 
                 Spacer(minLength: 4)
 
-                if summary.hasRecord && summary.sessions > 0 {
-                    Text(L10n.sessions(summary.sessions))
+                if isDetailsLoading {
+                    Text(L10n.sessions(2))
                         .font(.caption2.weight(.semibold))
                         .monospacedDigit()
-                        .foregroundStyle(Palette.accent)
                         .padding(.horizontal, 9)
                         .padding(.vertical, 4)
-                        .background(Palette.accent.opacity(isDark ? 0.18 : 0.11), in: Capsule())
+                        .hidden()
+                        .overlay {
+                            skeletonCapsule(width: 44, height: 22)
+                        }
+                        .accessibilityIdentifier("today-loading-badge")
+                } else {
+                    HStack(spacing: 6) {
+                        if isSyncingLive {
+                            ProgressView()
+                                .controlSize(.mini)
+                                .tint(Palette.muted)
+                                .accessibilityLabel(L10n.tr("onboarding.loading"))
+                        }
+                        if summary.hasRecord && summary.sessions > 0 {
+                            Text(L10n.sessions(summary.sessions))
+                                .font(.caption2.weight(.semibold))
+                                .monospacedDigit()
+                                .foregroundStyle(Palette.accent)
+                                .padding(.horizontal, 9)
+                                .padding(.vertical, 4)
+                                .background(Palette.accent.opacity(isDark ? 0.18 : 0.11), in: Capsule())
+                        }
+                    }
                 }
             }
+            .frame(minHeight: 22)
 
-            if summary.hasRecord {
+            if showHeroSkeleton {
+                MetricDurationText(seconds: 5400, style: .hero)
+                    .hidden()
+                    .overlay(alignment: .leading) {
+                        HStack(alignment: .lastTextBaseline, spacing: 6) {
+                            skeletonRect(width: 44, height: 34, cornerRadius: 9)
+                            skeletonRect(width: 26, height: 15, cornerRadius: 5, soft: true)
+                            skeletonRect(width: 58, height: 34, cornerRadius: 9)
+                            skeletonRect(width: 22, height: 15, cornerRadius: 5, soft: true)
+                        }
+                    }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(L10n.tr("onboarding.loading"))
+                    .accessibilityIdentifier("today-loading-duration")
+            } else if summary.hasRecord {
                 MetricDurationText(seconds: summary.seconds, style: .hero)
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(duration(summary.seconds))
@@ -778,7 +891,9 @@ struct TodayFullScreenStage: View {
                         icon: "clock.fill",
                         tint: Palette.accent,
                         label: L10n.tr("calendar.share_of_24h"),
-                        value: summary.hasRecord ? L10n.sharePercent(dayShare) : "0%"
+                        value: summary.hasRecord ? L10n.sharePercent(dayShare) : "0%",
+                        isSkeleton: showHeroSkeleton,
+                        skeletonWidth: 66
                     )
                     .padding(.trailing, 12)
 
@@ -788,7 +903,9 @@ struct TodayFullScreenStage: View {
                         icon: "speaker.wave.2.fill",
                         tint: (summary.decibels ?? 0) >= 80 ? Palette.volume : Palette.teal,
                         label: L10n.tr("hero.avg_volume"),
-                        value: summary.decibels.map { "\($0.formatted(.number.precision(.fractionLength(1)))) dB" } ?? "—"
+                        value: summary.decibels.map { "\($0.formatted(.number.precision(.fractionLength(1)))) dB" } ?? "—",
+                        isSkeleton: showHeroSkeleton,
+                        skeletonWidth: 82
                     )
                     .padding(.leading, 14)
                 }
@@ -800,7 +917,9 @@ struct TodayFullScreenStage: View {
                         icon: "flame.fill",
                         tint: Palette.accent,
                         label: L10n.tr("today.peak_hour"),
-                        value: peakRangeText
+                        value: peakRangeText,
+                        isSkeleton: isDetailsLoading && peak == nil,
+                        skeletonWidth: 102
                     )
                     .padding(.trailing, 12)
 
@@ -810,7 +929,9 @@ struct TodayFullScreenStage: View {
                         icon: "headphones",
                         tint: Palette.accent,
                         label: L10n.tr("hero.top_headphone"),
-                        value: topDeviceText
+                        value: topDeviceText,
+                        isSkeleton: isDetailsLoading && summary.topDeviceName == nil,
+                        skeletonWidth: 118
                     )
                     .padding(.leading, 14)
                 }
@@ -829,27 +950,225 @@ struct TodayFullScreenStage: View {
         icon: String,
         tint: Color,
         label: String,
-        value: String
+        value: String,
+        isSkeleton: Bool = false,
+        skeletonWidth: CGFloat = 78
     ) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 5) {
                 Image(systemName: icon)
                     .font(.caption2.weight(.bold))
-                    .foregroundStyle(tint)
+                    .foregroundStyle(isSkeleton ? tint.opacity(0.45) : tint)
                 Text(label)
                     .font(.caption.weight(.medium))
                     .foregroundStyle(Palette.muted)
                     .lineLimit(1)
             }
-            Text(value)
-                .font(.system(size: 19, weight: .bold, design: .rounded))
-                .tracking(-0.3)
-                .monospacedDigit()
-                .foregroundStyle(value == "—" ? Palette.muted : .primary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.74)
+            if isSkeleton {
+                Text("12:00–13:00")
+                    .font(.system(size: 19, weight: .bold, design: .rounded))
+                    .tracking(-0.3)
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .hidden()
+                    .overlay(alignment: .leading) {
+                        skeletonRect(width: skeletonWidth, height: 19, cornerRadius: 6)
+                    }
+            } else {
+                Text(value)
+                    .font(.system(size: 19, weight: .bold, design: .rounded))
+                    .tracking(-0.3)
+                    .monospacedDigit()
+                    .foregroundStyle(value == "—" ? Palette.muted : .primary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.74)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func todayHourlyLoadingCard(fillsHeight: Bool) -> some View {
+        return SculptedBentoCard(padding: 20, cornerRadius: 28, spacing: 14, fillsHeight: fillsHeight) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(L10n.tr("chart.hourly_wave_title"))
+                    .font(.headline.weight(.semibold))
+                    .tracking(-0.2)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 4)
+            }
+
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(L10n.duration(3600))
+                        .font(.title2.weight(.bold))
+                        .fontDesign(.rounded)
+                        .tracking(-0.5)
+                        .lineLimit(1)
+                        .hidden()
+                        .overlay(alignment: .leading) {
+                            skeletonRect(width: 82, height: 22, cornerRadius: 7)
+                        }
+                    Text("00:00–24:00")
+                        .font(.caption.weight(.medium))
+                        .lineLimit(1)
+                        .hidden()
+                        .overlay(alignment: .leading) {
+                            skeletonRect(width: 144, height: 12, cornerRadius: 5, soft: true)
+                        }
+                }
+                Spacer()
+                Text(L10n.fmt("chart.day_share_fmt", L10n.sharePercent(0.5)))
+                    .font(.caption.weight(.semibold))
+                    .monospacedDigit()
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .hidden()
+                    .overlay {
+                        skeletonCapsule(width: 82, height: 22)
+                    }
+            }
+
+            if !typeSize.isAccessibilitySize {
+                VStack(spacing: 6) {
+                    TodayHourlyWaveSkeletonShape()
+                        .fill(
+                            LinearGradient(
+                                colors: [skeletonBaseColor, skeletonSoftColor.opacity(0.2)],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
+                        .overlay {
+                            TodayHourlyWaveSkeletonLine()
+                                .stroke(skeletonBaseColor.opacity(1.35), style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+                        }
+                        .overlay {
+                            if isDetailsLoading && !reduceMotion {
+                                SkeletonShimmerOverlay(highlight: skeletonHighlightColor, phase: shimmerPhase)
+                                    .mask(TodayHourlyWaveSkeletonShape())
+                            }
+                        }
+                        .frame(maxHeight: .infinity)
+
+                    HStack {
+                        Text(L10n.hourAxis(0))
+                        Spacer()
+                        Text(L10n.hourAxis(6))
+                        Spacer()
+                        Text(L10n.hourAxis(12))
+                        Spacer()
+                        Text(L10n.hourAxis(18))
+                    }
+                    .font(.caption2)
+                    .monospacedDigit()
+                    .foregroundStyle(Palette.subtleInk)
+                }
+                .frame(minHeight: hourlyPlotHeight, maxHeight: fillsHeight ? .infinity : hourlyPlotHeight)
+                .accessibilityHidden(true)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(L10n.tr("chart.hourly_wave_title")), \(L10n.tr("onboarding.loading"))")
+    }
+
+    private func todaySkeletonDeviceRows() -> some View {
+        VStack(spacing: 0) {
+            ForEach(0..<2, id: \.self) { idx in
+                HStack(spacing: 11) {
+                    skeletonCircle(size: 42)
+                    VStack(alignment: .leading, spacing: 5) {
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            Text("AirPods Max")
+                                .font(.subheadline.weight(.semibold))
+                                .lineLimit(1)
+                                .hidden()
+                                .overlay(alignment: .leading) {
+                                    skeletonRect(width: idx == 0 ? 136 : 104, height: 14, cornerRadius: 5)
+                                }
+                            Spacer(minLength: 4)
+                            Text("1h 54m")
+                                .font(.subheadline.weight(.bold))
+                                .lineLimit(1)
+                                .hidden()
+                                .overlay(alignment: .trailing) {
+                                    skeletonRect(width: idx == 0 ? 64 : 52, height: 14, cornerRadius: 5)
+                                }
+                        }
+                        skeletonRect(height: 4.5, cornerRadius: 2.25, soft: true)
+                        HStack(spacing: 6) {
+                            Text("11:14–13:08 · 1")
+                                .font(.caption2)
+                                .lineLimit(1)
+                                .hidden()
+                                .overlay(alignment: .leading) {
+                                    skeletonRect(width: idx == 0 ? 116 : 92, height: 10, cornerRadius: 4, soft: true)
+                                }
+                            Spacer(minLength: 4)
+                            Text("86.4%")
+                                .font(.caption2.weight(.semibold))
+                                .lineLimit(1)
+                                .hidden()
+                                .overlay(alignment: .trailing) {
+                                    skeletonRect(width: 38, height: 10, cornerRadius: 4, soft: true)
+                                }
+                        }
+                    }
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 9)
+                .padding(.vertical, 3)
+
+                if idx == 0 {
+                    EditorialRule()
+                        .padding(.horizontal, 10)
+                }
+            }
+        }
+        .padding(.horizontal, -10)
+        .padding(.vertical, -2)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(L10n.tr("onboarding.loading"))
+    }
+
+    private func todaySkeletonSessionRows() -> some View {
+        VStack(spacing: 0) {
+            ForEach(0..<2, id: \.self) { idx in
+                HStack(spacing: 11) {
+                    skeletonCapsule(width: 4, height: 28)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("11:14–13:08")
+                            .font(.subheadline.weight(.semibold))
+                            .lineLimit(1)
+                            .hidden()
+                            .overlay(alignment: .leading) {
+                                skeletonRect(width: idx == 0 ? 102 : 88, height: 14, cornerRadius: 5)
+                            }
+                        Text("AirPods Max · 58 dB")
+                            .font(.caption)
+                            .lineLimit(1)
+                            .hidden()
+                            .overlay(alignment: .leading) {
+                                skeletonRect(width: idx == 0 ? 136 : 102, height: 11, cornerRadius: 4, soft: true)
+                            }
+                    }
+                    Spacer(minLength: 6)
+                    Text("1h 54m")
+                        .font(.subheadline.weight(.bold))
+                        .lineLimit(1)
+                        .hidden()
+                        .overlay(alignment: .trailing) {
+                            skeletonRect(width: idx == 0 ? 58 : 48, height: 14, cornerRadius: 5)
+                        }
+                }
+                .padding(.vertical, 9)
+
+                if idx == 0 {
+                    EditorialRule()
+                }
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(L10n.tr("onboarding.loading"))
     }
 
     private func todayEmptyRow(icon: String, text: String) -> some View {
@@ -874,16 +1193,26 @@ struct TodayFullScreenStage: View {
     private func todayDevicesCard(
         devices: [ListeningDayDeviceUsage],
         dayInterval: DateInterval,
-        deviceSum: Double
+        deviceSum: Double,
+        fillsHeight: Bool = false
     ) -> some View {
         let canFilter = devices.count >= 2
-        return SculptedBentoCard(padding: 18, cornerRadius: 24, spacing: 12) {
+        return SculptedBentoCard(padding: 18, cornerRadius: 24, spacing: 12, fillsHeight: fillsHeight) {
             HStack(alignment: .center, spacing: 8) {
                 Text(L10n.tr("calendar.day_devices_title"))
                     .font(.headline.weight(.semibold))
                     .tracking(-0.2)
                 Spacer(minLength: 4)
-                if canFilter {
+                if isDetailsLoading && devices.isEmpty {
+                    Text(L10n.fmt("calendar.day_devices_count_fmt", 2))
+                        .font(.caption2.weight(.semibold))
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 4)
+                        .hidden()
+                        .overlay {
+                            skeletonCapsule(width: 38, height: 20)
+                        }
+                } else if canFilter {
                     let isFiltering = selectedDeviceID != nil
                     Button {
                         guard isFiltering else { return }
@@ -906,9 +1235,14 @@ struct TodayFullScreenStage: View {
                     .allowsHitTesting(isFiltering)
                 }
             }
+            .frame(minHeight: 22)
 
             if devices.isEmpty {
-                todayEmptyRow(icon: "headphones", text: L10n.tr("common.no_record"))
+                if isDetailsLoading {
+                    todaySkeletonDeviceRows()
+                } else {
+                    todayEmptyRow(icon: "headphones", text: L10n.tr("common.no_record"))
+                }
             } else {
                 VStack(spacing: 0) {
                     ForEach(Array(devices.enumerated()), id: \.element.id) { idx, usage in
@@ -1021,6 +1355,10 @@ struct TodayFullScreenStage: View {
                 .padding(.vertical, -2)
                 .animation(reduceMotion ? nil : Motion.fluid, value: selectedDeviceID)
             }
+
+            if fillsHeight {
+                Spacer(minLength: 0)
+            }
         }
     }
 
@@ -1030,16 +1368,26 @@ struct TodayFullScreenStage: View {
         allSessions: [ListeningDaySession],
         displayedSessions: [ListeningDaySession],
         devices: [ListeningDayDeviceUsage],
-        dayInterval: DateInterval
+        dayInterval: DateInterval,
+        fillsHeight: Bool = false
     ) -> some View {
-        SculptedBentoCard(padding: 18, cornerRadius: 24, spacing: 14) {
+        SculptedBentoCard(padding: 18, cornerRadius: 24, spacing: 14, fillsHeight: fillsHeight) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(L10n.tr("calendar.day_timeline_title"))
                     .font(.headline.weight(.semibold))
                     .tracking(-0.2)
                     .accessibilityIdentifier("today-detail-timeline-title")
                 Spacer(minLength: 4)
-                if !displayedSessions.isEmpty {
+                if isDetailsLoading && displayedSessions.isEmpty {
+                    Text(L10n.fmt("calendar.day_sessions_count_fmt", 2))
+                        .font(.caption2.weight(.semibold))
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 4)
+                        .hidden()
+                        .overlay {
+                            skeletonCapsule(width: 42, height: 20)
+                        }
+                } else if !displayedSessions.isEmpty {
                     Text(L10n.fmt("calendar.day_sessions_count_fmt", displayedSessions.count))
                         .font(.caption2.weight(.semibold))
                         .monospacedDigit()
@@ -1049,13 +1397,22 @@ struct TodayFullScreenStage: View {
                         .background(Palette.accent.opacity(isDark ? 0.18 : 0.11), in: Capsule())
                 }
             }
+            .frame(minHeight: 22)
 
-            todayTimelineStrip(sessions: allSessions, devices: devices, dayInterval: dayInterval)
+            if isDetailsLoading && allSessions.isEmpty {
+                todayTimelineSkeletonStrip()
+            } else {
+                todayTimelineStrip(sessions: allSessions, devices: devices, dayInterval: dayInterval)
+            }
 
             EditorialRule()
 
             if displayedSessions.isEmpty {
-                todayEmptyRow(icon: "clock", text: L10n.tr("common.no_record"))
+                if isDetailsLoading {
+                    todaySkeletonSessionRows()
+                } else {
+                    todayEmptyRow(icon: "clock", text: L10n.tr("common.no_record"))
+                }
             } else {
                 VStack(spacing: 0) {
                     ForEach(Array(displayedSessions.enumerated()), id: \.element.id) { idx, session in
@@ -1065,6 +1422,10 @@ struct TodayFullScreenStage: View {
                         }
                     }
                 }
+            }
+
+            if fillsHeight {
+                Spacer(minLength: 0)
             }
         }
     }
@@ -1117,6 +1478,40 @@ struct TodayFullScreenStage: View {
         .padding(.vertical, 9)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("today-detail-session-\(index)")
+    }
+
+    private func todayTimelineSkeletonStrip() -> some View {
+        VStack(spacing: 6) {
+            GeometryReader { geo in
+                let w = max(1, geo.size.width)
+                ZStack(alignment: .leading) {
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(Palette.innerWell)
+                    skeletonRect(width: w * 0.18, height: 18, cornerRadius: 4)
+                        .offset(x: w * 0.34)
+                    skeletonRect(width: w * 0.11, height: 18, cornerRadius: 4)
+                        .offset(x: w * 0.62)
+                }
+            }
+            .frame(height: 26)
+            .accessibilityHidden(true)
+
+            HStack {
+                Text("00:00")
+                Spacer()
+                Text("06:00")
+                Spacer()
+                Text("12:00")
+                Spacer()
+                Text("18:00")
+                Spacer()
+                Text("24:00")
+            }
+            .font(.caption2)
+            .monospacedDigit()
+            .foregroundStyle(Palette.subtleInk)
+            .accessibilityHidden(true)
+        }
     }
 
     private func todayTimelineStrip(
@@ -1177,5 +1572,117 @@ struct TodayFullScreenStage: View {
             .foregroundStyle(Palette.subtleInk)
             .accessibilityHidden(true)
         }
+    }
+}
+
+struct TodayLoadingStage: View {
+    let date: Date
+    let calendar: Calendar
+
+    var body: some View {
+        TodayFullScreenStage(
+            summary: .empty(for: date),
+            allHeadphones: [],
+            calendar: calendar,
+            duration: L10n.duration,
+            isDetailsLoading: true,
+            isSyncingLive: true
+        )
+    }
+}
+
+// MARK: - Diagonal Shimmer Skeleton Primitives
+
+private struct SkeletonShimmerOverlay: View {
+    let highlight: Color
+    let phase: CGFloat
+
+    var body: some View {
+        GeometryReader { geo in
+            let w = max(1, geo.size.width)
+            let bandW = max(72, w * 0.55)
+            LinearGradient(
+                stops: [
+                    .init(color: .clear, location: 0.0),
+                    .init(color: highlight.opacity(0.65), location: 0.42),
+                    .init(color: highlight, location: 0.50),
+                    .init(color: highlight.opacity(0.65), location: 0.58),
+                    .init(color: .clear, location: 1.0)
+                ],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+            .frame(width: bandW, height: geo.size.height * 2.2)
+            .offset(x: (w + bandW) * phase - bandW, y: -geo.size.height * 0.6)
+        }
+        .allowsHitTesting(false)
+    }
+}
+
+private struct SkeletonShimmerBox: View {
+    let base: Color
+    let highlight: Color
+    let phase: CGFloat
+    let animated: Bool
+    let cornerRadius: CGFloat
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        shape
+            .fill(base)
+            .overlay {
+                if animated {
+                    SkeletonShimmerOverlay(highlight: highlight, phase: phase)
+                        .clipShape(shape)
+                }
+            }
+    }
+}
+
+private enum TodayWaveSkeletonGeometry {
+    static let normalizedPoints: [(CGFloat, CGFloat)] = [
+        (0.00, 0.96),
+        (0.24, 0.95),
+        (0.36, 0.88),
+        (0.50, 0.18),
+        (0.64, 0.84),
+        (0.74, 0.54),
+        (0.84, 0.94),
+        (1.00, 0.96)
+    ]
+
+    static func curvePath(in rect: CGRect, closeToBottom: Bool) -> Path {
+        let pts = normalizedPoints.map { CGPoint(x: rect.minX + $0.0 * rect.width, y: rect.minY + $0.1 * rect.height) }
+        var path = Path()
+        guard let first = pts.first else { return path }
+        path.move(to: first)
+        for idx in 1..<pts.count {
+            let prev = pts[idx - 1]
+            let curr = pts[idx]
+            let midX = (prev.x + curr.x) * 0.5
+            path.addCurve(
+                to: curr,
+                control1: CGPoint(x: midX, y: prev.y),
+                control2: CGPoint(x: midX, y: curr.y)
+            )
+        }
+        if closeToBottom, let last = pts.last {
+            path.addLine(to: CGPoint(x: last.x, y: rect.maxY))
+            path.addLine(to: CGPoint(x: first.x, y: rect.maxY))
+            path.closeSubpath()
+        }
+        return path
+    }
+}
+
+private struct TodayHourlyWaveSkeletonShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        TodayWaveSkeletonGeometry.curvePath(in: rect, closeToBottom: true)
+    }
+}
+
+private struct TodayHourlyWaveSkeletonLine: Shape {
+    func path(in rect: CGRect) -> Path {
+        TodayWaveSkeletonGeometry.curvePath(in: rect, closeToBottom: false)
     }
 }

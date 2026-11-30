@@ -187,10 +187,15 @@ struct ResonanceWidgetBackground: View {
 // MARK: - Compact Widget Duration & Text Helpers
 
 enum WidgetFormat {
+    private static func ceilingMinutes(for seconds: Double) -> Int {
+        guard seconds.isFinite, seconds > 0 else { return 0 }
+        return max(1, Int(ceil(max(0, seconds - 1e-4) / 60.0)))
+    }
+
     static func compactHM(_ seconds: Double) -> String {
         if seconds <= 0 { return "0m" }
         if seconds < 60 { return "<1m" }
-        let minutes = Int(seconds / 60)
+        let minutes = ceilingMinutes(for: seconds)
         if minutes < 60 { return "\(minutes)m" }
         let h = minutes / 60
         let m = minutes % 60
@@ -199,11 +204,11 @@ enum WidgetFormat {
 
     static func compactDecimalHours(_ seconds: Double) -> String {
         if seconds <= 0 { return "0h" }
-        if seconds < 3600 {
-            let m = max(1, Int((seconds / 60).rounded()))
-            return "\(m)m"
+        let minutes = ceilingMinutes(for: seconds)
+        if minutes < 60 {
+            return "\(minutes)m"
         }
-        let hrs = seconds / 3600.0
+        let hrs = Double(minutes) / 60.0
         if hrs >= 100 {
             return "\(Int(hrs.rounded()))h"
         }
@@ -211,8 +216,9 @@ enum WidgetFormat {
     }
 
     static func splitHoursMinutes(_ seconds: Double) -> (hours: Int, minutes: Int)? {
-        guard seconds >= 3600 else { return nil }
-        let totalMinutes = Int(seconds / 60)
+        guard seconds >= 60 else { return nil }
+        let totalMinutes = ceilingMinutes(for: seconds)
+        guard totalMinutes >= 60 else { return nil }
         return (totalMinutes / 60, totalMinutes % 60)
     }
 }

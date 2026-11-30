@@ -4,7 +4,7 @@
 
 ## 在 Mac 上打开
 
-用 Xcode 打开 `Resonance.xcodeproj`。目标为 iPhone，最低 iOS 26。真机运行前在 Signing & Capabilities 选择自己的开发团队；如 bundle ID 冲突，可修改它。App 仅申请 Headphone Audio Levels 只读权限，所有统计与声纹海报均在 iPhone 本机完成。
+用 Xcode 打开 `Resonance.xcodeproj`。目标为 iPhone，最低 iOS 18（在 iOS 26 及以上自动启用原生 Liquid Glass）。真机运行前在 Signing & Capabilities 选择自己的开发团队；如 bundle ID 冲突，可修改它。App 仅申请 Headphone Audio Levels 只读权限，所有统计与声纹海报均在 iPhone 本机完成。
 
 ## 统计口径
 

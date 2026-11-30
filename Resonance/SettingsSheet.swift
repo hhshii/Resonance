@@ -126,6 +126,15 @@ enum AppIconOption: String, CaseIterable, Identifiable {
     }
 }
 
+private enum SettingsSplitDestination: Hashable {
+    case health
+    case notifications
+    case headphones
+    case themeColor
+    case appIcon
+    case methodology
+}
+
 struct SettingsSheet: View {
     let store: ListeningStore
     let hasActiveFilter: Bool
@@ -134,17 +143,67 @@ struct SettingsSheet: View {
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @AppStorage("appColorScheme") private var appearanceRaw: Int = AppAppearancePreference.system.rawValue
     @AppStorage("appThemeColor") private var themeColorRaw: String = AppThemeColor.sapphire.rawValue
     @AppStorage("defaultListeningRange") private var defaultRangeRaw: Int = ListeningRange.all.rawValue
     @State private var activeAppIcon: AppIconOption = .from(alternateIconName: UIApplication.shared.alternateIconName)
     @State private var briefingCenter = ListeningBriefingCenter.shared
+    @State private var splitSelection: SettingsSplitDestination? = .health
 
     private var activeThemeColor: AppThemeColor {
         AppThemeColor.resolved(rawValue: themeColorRaw)
     }
 
     private let selectableDefaultRanges: [ListeningRange] = [.all, .year, .quarter, .month, .week]
+    private static let appStoreURL = URL(string: "https://apps.apple.com/app/id6839256369")!
+    private static let appStoreReviewURL = URL(string: "https://apps.apple.com/app/id6839256369?action=write-review")!
+
+    @ViewBuilder
+    private var shareAndRateRows: some View {
+        ShareLink(
+            item: Self.appStoreURL,
+            subject: Text(L10n.tr("app.title")),
+            message: Text(L10n.tr("poster.brand.slogan"))
+        ) {
+            Label {
+                Text(L10n.tr("settings.share_app"))
+                    .foregroundStyle(.primary)
+            } icon: {
+                SettingsRowIconBadge(
+                    symbol: "square.and.arrow.up",
+                    colors: [
+                        Color(red: 0.22, green: 0.62, blue: 1.00),
+                        Color(red: 0.04, green: 0.42, blue: 0.96)
+                    ],
+                    symbolScale: 0.43,
+                    symbolOffsetY: -1.5
+                )
+            }
+        }
+        .tint(.primary)
+        .accessibilityIdentifier("settings-share-app-link")
+
+        Button {
+            TactileEngine.shared.faderDetent()
+            openURL(Self.appStoreReviewURL)
+        } label: {
+            Label {
+                Text(L10n.tr("settings.rate_app"))
+                    .foregroundStyle(.primary)
+            } icon: {
+                SettingsRowIconBadge(
+                    symbol: "star.fill",
+                    colors: [
+                        Color(red: 1.00, green: 0.72, blue: 0.16),
+                        Color(red: 0.96, green: 0.48, blue: 0.08)
+                    ]
+                )
+            }
+        }
+        .tint(.primary)
+        .accessibilityIdentifier("settings-rate-app-button")
+    }
 
     private var appVersion: String {
         let info = Bundle.main.infoDictionary
@@ -184,10 +243,277 @@ struct SettingsSheet: View {
         return L10n.tr("settings.health.not_connected")
     }
 
+    @ViewBuilder
+    private func splitDestinationView(_ dest: SettingsSplitDestination) -> some View {
+        switch dest {
+        case .health:
+            AppleHealthDetailView(store: store, activeIcon: activeAppIcon, onDone: { dismiss() })
+        case .notifications:
+            NotificationSettingsView(store: store, onDone: { dismiss() })
+        case .headphones:
+            ManageHeadphonesView(store: store, onDone: { dismiss() })
+        case .themeColor:
+            ThemeColorGalleryView(selectedRaw: $themeColorRaw, onDone: { dismiss() })
+        case .appIcon:
+            AppIconGalleryView(activeIcon: $activeAppIcon, onDone: { dismiss() })
+        case .methodology:
+            ScrollView {
+                MethodologyContent()
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 16)
+                    .frame(maxWidth: 640)
+                    .frame(maxWidth: .infinity)
+            }
+            .background(Palette.canvas)
+            .navigationTitle(L10n.tr("menu.methodology"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(L10n.tr("common.done")) { dismiss() }
+                        .accessibilityIdentifier("settings-done-button")
+                }
+            }
+        }
+    }
+
     var body: some View {
         let activeTheme = activeThemeColor
-        NavigationStack {
-            Form {
+        Group {
+            if horizontalSizeClass == .regular {
+                // Native iPadOS & iPhone Duo Two-Column Settings Split View
+                NavigationSplitView(columnVisibility: .constant(.all)) {
+                    List(selection: $splitSelection) {
+                        Section(L10n.tr("settings.section.health")) {
+                            NavigationLink(value: SettingsSplitDestination.health) {
+                                LabeledContent {
+                                    if store.isLoading && store.totalSampleCount == 0 {
+                                        ProgressView()
+                                    } else {
+                                        Text(healthRowSummary)
+                                            .monospacedDigit()
+                                            .lineLimit(1)
+                                    }
+                                } label: {
+                                    Label {
+                                        Text(L10n.tr("settings.health.nav_title"))
+                                    } icon: {
+                                        AppleHealthIconBadge(size: 29)
+                                    }
+                                }
+                            }
+                            .accessibilityIdentifier("settings-health-status")
+
+                            if hasActiveFilter {
+                                Button {
+                                    TactileEngine.shared.lockConfirm()
+                                    onResetFilters()
+                                    dismiss()
+                                } label: {
+                                    Label {
+                                        Text(L10n.tr("menu.reset_filters"))
+                                    } icon: {
+                                        SettingsRowIconBadge(
+                                            symbol: "arrow.uturn.backward",
+                                            colors: [
+                                                Color(red: 1.00, green: 0.64, blue: 0.14),
+                                                Color(red: 0.96, green: 0.42, blue: 0.08)
+                                            ]
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        Section(L10n.tr("settings.section.preferences")) {
+                            Picker(selection: $defaultRangeRaw) {
+                                ForEach(selectableDefaultRanges) { item in
+                                    Text(item.label).tag(item.rawValue)
+                                }
+                            } label: {
+                                Label {
+                                    Text(L10n.tr("settings.default_range"))
+                                } icon: {
+                                    SettingsRowIconBadge(
+                                        symbol: "calendar",
+                                        colors: [
+                                            Color(red: 1.00, green: 0.39, blue: 0.36),
+                                            Color(red: 0.90, green: 0.18, blue: 0.25)
+                                        ]
+                                    )
+                                }
+                            }
+                            .onChange(of: defaultRangeRaw) { _, newVal in
+                                TactileEngine.shared.faderDetent()
+                                if let parsed = ListeningRange(rawValue: newVal), parsed != .custom {
+                                    onApplyDefaultRange(parsed)
+                                }
+                            }
+
+                            NavigationLink(value: SettingsSplitDestination.notifications) {
+                                LabeledContent {
+                                    Text(briefingCenter.settingsRowSummary)
+                                        .monospacedDigit()
+                                        .lineLimit(1)
+                                } label: {
+                                    Label {
+                                        Text(L10n.tr("settings.notifications.title"))
+                                    } icon: {
+                                        SettingsRowIconBadge(
+                                            symbol: "bell.badge.fill",
+                                            colors: [
+                                                Color(red: 1.00, green: 0.36, blue: 0.32),
+                                                Color(red: 0.90, green: 0.16, blue: 0.24)
+                                            ]
+                                        )
+                                    }
+                                }
+                            }
+                            .accessibilityIdentifier("settings-notifications-link")
+
+                            NavigationLink(value: SettingsSplitDestination.headphones) {
+                                LabeledContent {
+                                    Text(manageHeadphonesSummary).monospacedDigit().lineLimit(1)
+                                } label: {
+                                    Label {
+                                        Text(L10n.tr("settings.manage_headphones.title"))
+                                    } icon: {
+                                        SettingsRowIconBadge(
+                                            symbol: "headphones",
+                                            colors: [
+                                                Color(red: 0.24, green: 0.62, blue: 1.00),
+                                                Color(red: 0.03, green: 0.40, blue: 0.96)
+                                            ]
+                                        )
+                                    }
+                                }
+                            }
+                            .accessibilityIdentifier("settings-manage-headphones-link")
+
+                            Picker(selection: $appearanceRaw) {
+                                ForEach(AppAppearancePreference.allCases) { mode in
+                                    Text(mode.title).tag(mode.rawValue)
+                                }
+                            } label: {
+                                Label {
+                                    Text(L10n.tr("settings.appearance"))
+                                } icon: {
+                                    SettingsRowIconBadge(
+                                        symbol: "circle.lefthalf.filled",
+                                        colors: [
+                                            Color(red: 0.49, green: 0.42, blue: 0.99),
+                                            Color(red: 0.32, green: 0.25, blue: 0.88)
+                                        ]
+                                    )
+                                }
+                            }
+                            .onChange(of: appearanceRaw) { _, newVal in
+                                let pref = AppAppearancePreference.resolved(rawValue: newVal)
+                                AppAppearancePreference.applyToWindows(pref)
+                                TactileEngine.shared.faderDetent()
+                            }
+                            .accessibilityIdentifier("settings-appearance-picker")
+
+                            NavigationLink(value: SettingsSplitDestination.themeColor) {
+                                LabeledContent {
+                                    HStack(spacing: 6) {
+                                        Circle()
+                                            .fill(
+                                                LinearGradient(
+                                                    colors: [activeTheme.accentBright, activeTheme.accent],
+                                                    startPoint: .topLeading,
+                                                    endPoint: .bottomTrailing
+                                                )
+                                            )
+                                            .frame(width: 14, height: 14)
+                                        Text(activeTheme.localizedTitle).lineLimit(1)
+                                    }
+                                } label: {
+                                    Label {
+                                        Text(L10n.tr("settings.theme_color"))
+                                    } icon: {
+                                        SettingsRowIconBadge(
+                                            symbol: "paintpalette.fill",
+                                            colors: [
+                                                Color(red: 1.00, green: 0.34, blue: 0.56),
+                                                Color(red: 1.00, green: 0.62, blue: 0.18),
+                                                Color(red: 0.18, green: 0.78, blue: 0.56),
+                                                Color(red: 0.18, green: 0.54, blue: 0.99)
+                                            ],
+                                            startPoint: .topLeading,
+                                            endPoint: .bottomTrailing
+                                        )
+                                    }
+                                }
+                            }
+                            .accessibilityIdentifier("settings-theme-color-link")
+
+                            NavigationLink(value: SettingsSplitDestination.appIcon) {
+                                LabeledContent {
+                                    Text(activeAppIcon.localizedTitle).lineLimit(1)
+                                } label: {
+                                    Label {
+                                        Text(L10n.tr("settings.app_icon"))
+                                    } icon: {
+                                        SettingsActiveAppIconBadge(assetName: activeAppIcon.previewAssetName)
+                                    }
+                                }
+                            }
+                            .accessibilityIdentifier("settings-app-icon-link")
+                        }
+
+                        Section(L10n.tr("settings.section.about")) {
+                            NavigationLink(value: SettingsSplitDestination.methodology) {
+                                Label {
+                                    Text(L10n.tr("menu.methodology"))
+                                } icon: {
+                                    SettingsRowIconBadge(
+                                        symbol: "info.circle.fill",
+                                        colors: [
+                                            Color(red: 0.22, green: 0.84, blue: 0.52),
+                                            Color(red: 0.06, green: 0.64, blue: 0.38)
+                                        ]
+                                    )
+                                }
+                            }
+                            .accessibilityIdentifier("settings-methodology-link")
+
+                            shareAndRateRows
+
+                            LabeledContent {
+                                Text(appVersion).monospacedDigit()
+                            } label: {
+                                Label {
+                                    Text(L10n.tr("settings.version"))
+                                } icon: {
+                                    SettingsRowIconBadge(
+                                        symbol: "app.badge.checkmark.fill",
+                                        colors: [
+                                            Color(red: 0.58, green: 0.62, blue: 0.70),
+                                            Color(red: 0.38, green: 0.42, blue: 0.50)
+                                        ]
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    .listStyle(.insetGrouped)
+                    .navigationTitle(L10n.tr("settings.title"))
+                    .navigationBarTitleDisplayMode(.inline)
+                    .navigationSplitViewColumnWidth(min: 290, ideal: 340)
+                    .toolbar(removing: .sidebarToggle)
+                } detail: {
+                    NavigationStack {
+                        splitDestinationView(splitSelection ?? .health)
+                    }
+                    .id(splitSelection ?? .health)
+                }
+                .navigationSplitViewStyle(.balanced)
+                .onAppear {
+                    if splitSelection == nil { splitSelection = .health }
+                }
+            } else {
+                NavigationStack {
+                    Form {
                 // Section 1: Apple Health Data & Detail Drill-down
                 Section(L10n.tr("settings.section.health")) {
                     NavigationLink {
@@ -268,6 +594,7 @@ struct SettingsSheet: View {
                     } label: {
                         LabeledContent {
                             Text(briefingCenter.settingsRowSummary)
+                                .monospacedDigit()
                                 .lineLimit(1)
                                 .padding(.trailing, -6)
                         } label: {
@@ -428,6 +755,8 @@ struct SettingsSheet: View {
                     }
                     .accessibilityIdentifier("settings-methodology-link")
 
+                    shareAndRateRows
+
                     LabeledContent {
                         Text(appVersion)
                             .monospacedDigit()
@@ -457,6 +786,9 @@ struct SettingsSheet: View {
                 }
             }
         }
+            }
+        }
+        .presentationSizing(.page)
         .tint(activeTheme.accent)
         .environment(\.appThemeColor, activeTheme)
         .presentationCornerRadius(32)
@@ -728,6 +1060,8 @@ private struct SettingsRowIconBadge: View {
     var startPoint: UnitPoint = .top
     var endPoint: UnitPoint = .bottom
     var size: CGFloat = 29
+    var symbolScale: CGFloat = 0.50
+    var symbolOffsetY: CGFloat = 0
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: size * 0.26, style: .continuous)
@@ -752,8 +1086,9 @@ private struct SettingsRowIconBadge: View {
                 }
 
             Image(systemName: symbol)
-                .font(.system(size: size * 0.50, weight: .semibold))
+                .font(.system(size: size * symbolScale, weight: .semibold))
                 .foregroundStyle(.white)
+                .offset(y: symbolOffsetY)
                 .shadow(color: .black.opacity(0.14), radius: 1, y: 0.5)
         }
         .frame(width: size, height: size)
@@ -1209,9 +1544,7 @@ struct AppIconGalleryView: View {
     @State private var errorNotice: String?
 
     private let columns = [
-        GridItem(.flexible(), spacing: 14),
-        GridItem(.flexible(), spacing: 14),
-        GridItem(.flexible(), spacing: 14)
+        GridItem(.adaptive(minimum: 100, maximum: 144), spacing: 14)
     ]
 
     var body: some View {

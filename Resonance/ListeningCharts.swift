@@ -1,5 +1,6 @@
 import SwiftUI
 import Charts
+import ImageIO
 import Observation
 import UIKit
 import os
@@ -54,14 +55,56 @@ struct DeviceListeningTotal: Identifiable, Sendable {
 // MARK: - Listening Awards & Data Fun Facts Engine (Shared by Stats & Share Poster)
 
 enum HighlightAccent: Sendable {
-    case accent, amber, teal, indigo
+    case accent, amber, teal, indigo, volume, green, purple, gold, cyan, rose, mint
 
     var color: Color {
         switch self {
         case .accent: Palette.accent
         case .amber: Palette.amber
         case .teal: Palette.teal
-        case .indigo: Palette.accentBright
+        case .indigo:
+            Color(uiColor: UIColor { tc in
+                tc.userInterfaceStyle == .dark
+                    ? UIColor(red: 0.44, green: 0.43, blue: 1.00, alpha: 1.0)
+                    : UIColor(red: 0.31, green: 0.30, blue: 0.85, alpha: 1.0)
+            })
+        case .volume: Palette.volume
+        case .green:
+            Color(uiColor: UIColor { tc in
+                tc.userInterfaceStyle == .dark
+                    ? UIColor(red: 0.24, green: 0.85, blue: 0.45, alpha: 1.0)
+                    : UIColor(red: 0.14, green: 0.62, blue: 0.29, alpha: 1.0)
+            })
+        case .purple:
+            Color(uiColor: UIColor { tc in
+                tc.userInterfaceStyle == .dark
+                    ? UIColor(red: 0.75, green: 0.46, blue: 1.00, alpha: 1.0)
+                    : UIColor(red: 0.56, green: 0.25, blue: 0.84, alpha: 1.0)
+            })
+        case .gold:
+            Color(uiColor: UIColor { tc in
+                tc.userInterfaceStyle == .dark
+                    ? UIColor(red: 1.00, green: 0.82, blue: 0.20, alpha: 1.0)
+                    : UIColor(red: 0.78, green: 0.54, blue: 0.00, alpha: 1.0)
+            })
+        case .cyan:
+            Color(uiColor: UIColor { tc in
+                tc.userInterfaceStyle == .dark
+                    ? UIColor(red: 0.28, green: 0.80, blue: 1.00, alpha: 1.0)
+                    : UIColor(red: 0.04, green: 0.54, blue: 0.82, alpha: 1.0)
+            })
+        case .rose:
+            Color(uiColor: UIColor { tc in
+                tc.userInterfaceStyle == .dark
+                    ? UIColor(red: 1.00, green: 0.40, blue: 0.56, alpha: 1.0)
+                    : UIColor(red: 0.86, green: 0.18, blue: 0.40, alpha: 1.0)
+            })
+        case .mint:
+            Color(uiColor: UIColor { tc in
+                tc.userInterfaceStyle == .dark
+                    ? UIColor(red: 0.40, green: 0.90, blue: 0.82, alpha: 1.0)
+                    : UIColor(red: 0.05, green: 0.62, blue: 0.60, alpha: 1.0)
+            })
         }
     }
 }
@@ -222,7 +265,7 @@ struct ListeningHighlights: Sendable {
                 builtFacts.append(ListeningFunFact(
                     id: "quietestWeekday",
                     icon: "leaf.fill",
-                    accent: .teal,
+                    accent: .green,
                     title: L10n.tr("highlights.fact.quietest_weekday"),
                     value: L10n.weekdayFull(minIdx, calendar: calendar),
                     detail: L10n.fmt("highlights.fact.quietest_weekday_detail_fmt", duration(minSec), minShare)
@@ -243,7 +286,7 @@ struct ListeningHighlights: Sendable {
                 builtFacts.append(ListeningFunFact(
                     id: "goldenHour",
                     icon: "clock.fill",
-                    accent: .accent,
+                    accent: .indigo,
                     title: L10n.tr("highlights.fact.golden_hour"),
                     value: rangeStr,
                     detail: L10n.fmt("highlights.fact.golden_hour_detail_fmt", duration(bestSec), shareStr)
@@ -256,7 +299,7 @@ struct ListeningHighlights: Sendable {
             builtFacts.append(ListeningFunFact(
                 id: "peakSingleDay",
                 icon: "flame.fill",
-                accent: .accent,
+                accent: .amber,
                 title: L10n.tr("highlights.fact.peak_day"),
                 value: duration(peakDay.seconds),
                 detail: L10n.dateYMAbbrD(peakDay.date)
@@ -271,7 +314,7 @@ struct ListeningHighlights: Sendable {
             builtFacts.append(ListeningFunFact(
                 id: "longestSessionRecord",
                 icon: "waveform.path",
-                accent: .indigo,
+                accent: .purple,
                 title: L10n.tr("highlights.fact.longest_session"),
                 value: duration(report.longest),
                 detail: sessionDetail
@@ -283,7 +326,7 @@ struct ListeningHighlights: Sendable {
             builtFacts.append(ListeningFunFact(
                 id: "longestStreakRecord",
                 icon: "bolt.fill",
-                accent: .teal,
+                accent: .gold,
                 title: L10n.tr("highlights.fact.longest_streak"),
                 value: L10n.days(report.insights.longestStreak),
                 detail: L10n.tr("highlights.fact.longest_streak_detail")
@@ -297,7 +340,7 @@ struct ListeningHighlights: Sendable {
             builtFacts.append(ListeningFunFact(
                 id: "peakWeek",
                 icon: "chart.bar.fill",
-                accent: .teal,
+                accent: .cyan,
                 title: L10n.tr("highlights.fact.peak_week"),
                 value: duration(bestWeek.seconds),
                 detail: L10n.fmt("highlights.fact.week_detail_fmt", weekLabel)
@@ -310,11 +353,45 @@ struct ListeningHighlights: Sendable {
             builtFacts.append(ListeningFunFact(
                 id: "peakMonth",
                 icon: "sparkles",
-                accent: .indigo,
+                accent: .rose,
                 title: L10n.tr("highlights.fact.peak_month"),
                 value: L10n.dateYM(bestMonth.date),
                 detail: duration(bestMonth.seconds)
             ))
+        }
+
+        // 9. Longest Ear-Care Streak (最长连续护耳)
+        if report.quietSafeStreak >= 3 {
+            builtFacts.append(ListeningFunFact(
+                id: "safeStreak",
+                icon: "ear.badge.checkmark",
+                accent: .teal,
+                title: L10n.tr("highlights.fact.safe_streak"),
+                value: L10n.days(report.quietSafeStreak),
+                detail: L10n.tr("highlights.fact.safe_streak_detail")
+            ))
+        }
+
+        // 10. Loudest & Softest Day (最响亮的一天 / 最轻柔的一天)
+        if let hiDay = report.loudestDay, let hiDb = hiDay.decibels {
+            builtFacts.append(ListeningFunFact(
+                id: "loudestDay",
+                icon: "speaker.wave.3.fill",
+                accent: hiDb >= 80 ? .volume : .accent,
+                title: L10n.tr("highlights.fact.loudest_day"),
+                value: "\(hiDb.formatted(.number.precision(.fractionLength(1)))) dB",
+                detail: L10n.dateYMAbbrD(hiDay.date)
+            ))
+            if let loDay = report.quietestDay, let loDb = loDay.decibels, (hiDb - loDb) >= 6.0 {
+                builtFacts.append(ListeningFunFact(
+                    id: "quietestDay",
+                    icon: "speaker.wave.1.fill",
+                    accent: .mint,
+                    title: L10n.tr("highlights.fact.quietest_day"),
+                    value: "\(loDb.formatted(.number.precision(.fractionLength(1)))) dB",
+                    detail: L10n.dateYMAbbrD(loDay.date)
+                ))
+            }
         }
 
         // Compute Weekday vs Weekend Style Tag (for DNA Share Poster) using active-day averages only
@@ -775,12 +852,12 @@ enum Palette {
             return scheme == .dark
                 ? [Color(red: 0.34, green: 0.42, blue: 0.56).opacity(0.42), Color(red: 0.20, green: 0.22, blue: 0.28).opacity(0.18), .clear]
                 : [Color(red: 0.74, green: 0.82, blue: 0.94).opacity(0.48), Color(red: 0.92, green: 0.94, blue: 0.98).opacity(0.24), .clear]
-        case .airPodsPro, .airPodsProCase:
+        case .airPodsPro, .airPodsProCase, .genericInEar:
             // Ceramic Pearl & Glacial Sapphire
             return scheme == .dark
                 ? [Color(red: 0.14, green: 0.44, blue: 0.92).opacity(0.46), Color(red: 0.08, green: 0.24, blue: 0.56).opacity(0.18), .clear]
                 : [Color(red: 0.58, green: 0.78, blue: 1.0).opacity(0.44), Color(red: 0.84, green: 0.91, blue: 1.0).opacity(0.22), .clear]
-        case .airPodsOpen, .airPodsClassic:
+        case .airPodsOpen, .airPodsClassic, .genericOpenEar:
             // Pure Daylight Mist & Crisp Cobalt
             return scheme == .dark
                 ? [Color(red: 0.16, green: 0.54, blue: 0.66).opacity(0.42), Color(red: 0.08, green: 0.28, blue: 0.38).opacity(0.16), .clear]
@@ -917,8 +994,8 @@ final class HardwareRenderCache: @unchecked Sendable {
     private let prewarmLock = OSAllocatedUnfairLock<Set<String>>(initialState: [])
 
     private init() {
-        cache.countLimit = 48
-        cache.totalCostLimit = 24 * 1024 * 1024
+        cache.countLimit = 320
+        cache.totalCostLimit = 64 * 1024 * 1024
     }
 
     private func metrics(for size: CGFloat) -> (quantized: Int, qSize: CGFloat, pad: CGFloat) {
@@ -944,16 +1021,33 @@ final class HardwareRenderCache: @unchecked Sendable {
         let m = metrics(for: size)
         let key = cacheKey(assetName: assetName, quantized: m.quantized, isDark: isDark)
         guard let hit = cache.object(forKey: key) else { return nil }
-        return (hit, m.pad)
+        return (hit, m.pad * (size / m.qSize))
+    }
+
+    private static func loadHardwareSourceImage(named assetName: String, maxPixelSize: Int) -> UIImage? {
+        if let url = Bundle.main.url(forResource: assetName, withExtension: "heic", subdirectory: "HardwareAssets"),
+           let src = CGImageSourceCreateWithURL(url as CFURL, nil) {
+            let options: [CFString: Any] = [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
+                kCGImageSourceShouldCacheImmediately: true
+            ]
+            if let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, options as CFDictionary) {
+                return UIImage(cgImage: cg)
+            }
+        }
+        return UIImage(named: assetName)
     }
 
     func rendered(assetName: String, size: CGFloat, isDark: Bool) -> (image: UIImage, pad: CGFloat)? {
         let m = metrics(for: size)
+        let scaledPad = m.pad * (size / m.qSize)
         let key = cacheKey(assetName: assetName, quantized: m.quantized, isDark: isDark)
         if let hit = cache.object(forKey: key) {
-            return (hit, m.pad)
+            return (hit, scaledPad)
         }
-        guard let source = UIImage(named: assetName) else { return nil }
+        guard let source = Self.loadHardwareSourceImage(named: assetName, maxPixelSize: Int(ceil(m.qSize * 3.0))) else { return nil }
 
         let totalSide = m.qSize + m.pad * 2
         let format = UIGraphicsImageRendererFormat()
@@ -985,7 +1079,7 @@ final class HardwareRenderCache: @unchecked Sendable {
 
         let cost = Int(rendered.size.width * rendered.scale * rendered.size.height * rendered.scale * 4)
         cache.setObject(rendered, forKey: key, cost: cost)
-        return (rendered, m.pad)
+        return (rendered, scaledPad)
     }
 
     func renderAsync(assetName: String, size: CGFloat, isDark: Bool) async -> (image: UIImage, pad: CGFloat)? {
@@ -999,11 +1093,12 @@ final class HardwareRenderCache: @unchecked Sendable {
 
     /// Warms standard Gear gallery & list sizes on a background thread so tab switches hit RAM directly.
     func prewarm(headphones: [Headphones]) {
-        let assets = Array(Set(headphones.prefix(8).map(\.productAssetName)))
-        guard !assets.isEmpty else { return }
+        let thumbAssets = Array(Set(headphones.prefix(16).map(\.productAssetName)))
+        let heroAssets = Set(headphones.prefix(6).map(\.productAssetName))
+        guard !thumbAssets.isEmpty else { return }
         let pending = prewarmLock.withLock { warmed -> [String] in
             var todo: [String] = []
-            for asset in assets where warmed.insert(asset).inserted {
+            for asset in thumbAssets where warmed.insert(asset).inserted {
                 todo.append(asset)
             }
             return todo
@@ -1011,19 +1106,66 @@ final class HardwareRenderCache: @unchecked Sendable {
         guard !pending.isEmpty else { return }
         Task.detached(priority: .utility) { [weak self] in
             guard let self else { return }
-            let sizes: [CGFloat] = [48, 160, 210]
+            let currentDark = await MainActor.run { () -> Bool in
+                let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+                let keyWindow = scenes.flatMap(\.windows).first(where: \.isKeyWindow) ?? scenes.flatMap(\.windows).first
+                let style = keyWindow?.traitCollection.userInterfaceStyle ?? UITraitCollection.current.userInterfaceStyle
+                return style == .dark
+            }
             for asset in pending {
-                for isDark in [false, true] {
-                    for sz in sizes {
-                        _ = self.rendered(assetName: asset, size: sz, isDark: isDark)
-                    }
+                _ = self.rendered(assetName: asset, size: 48, isDark: currentDark)
+                if heroAssets.contains(asset) {
+                    _ = self.rendered(assetName: asset, size: 160, isDark: currentDark)
+                    _ = self.rendered(assetName: asset, size: 210, isDark: currentDark)
                 }
             }
         }
     }
 }
 
-// MARK: - Photorealistic Studio Hardware Render (Zero Offscreen Shadow Passes, Off-Main Decode on Miss)
+// MARK: - Photorealistic Studio Hardware Render (Zero Offscreen Shadow Passes, Off-Main Decode + Blur-to-Sharp Reveal)
+
+private struct HardwareLoadingPlaceholder: View {
+    let fallbackSymbol: String
+    let size: CGFloat
+    let isDark: Bool
+    let reduceMotion: Bool
+
+    @State private var pulse = false
+
+    var body: some View {
+        ZStack {
+            Circle()
+                .fill(
+                    RadialGradient(
+                        colors: [
+                            (isDark ? Color.white : Palette.accent).opacity(isDark ? (pulse ? 0.13 : 0.06) : (pulse ? 0.14 : 0.06)),
+                            (isDark ? Palette.accent : Color.secondary).opacity(isDark ? 0.05 : 0.04),
+                            .clear
+                        ],
+                        center: .center,
+                        startRadius: size * 0.04,
+                        endRadius: size * 0.50
+                    )
+                )
+                .frame(width: size * 0.96, height: size * 0.96)
+
+            Image(systemName: fallbackSymbol)
+                .resizable()
+                .scaledToFit()
+                .padding(size * 0.23)
+                .foregroundStyle(.secondary.opacity(isDark ? (pulse ? 0.52 : 0.28) : (pulse ? 0.46 : 0.24)))
+                .blur(radius: size >= 90 ? 1.2 : 0.5)
+                .frame(width: size, height: size)
+        }
+        .onAppear {
+            guard !reduceMotion else { return }
+            withAnimation(.easeInOut(duration: 1.05).repeatForever(autoreverses: true)) {
+                pulse = true
+            }
+        }
+    }
+}
 
 struct HardwareProductView: View {
     let kind: HeadphoneVisualKind
@@ -1032,7 +1174,11 @@ struct HardwareProductView: View {
     var synchronous: Bool = false
 
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var asyncResult: (key: String, image: UIImage, pad: CGFloat)?
+    @State private var isSharpRevealed = false
+    @State private var revealedKey: String?
+    @State private var evictionRetry = 0
 
     private var resolvedAssetName: String {
         assetName ?? kind.assetName
@@ -1043,8 +1189,87 @@ struct HardwareProductView: View {
     }
 
     private var isWhiteShell: Bool {
-        if resolvedAssetName == "HardwareBeatsInEar" || resolvedAssetName == "HardwareHeadphonesStudio" {
+        switch resolvedAssetName {
+        case "HardwareBeatsInEar",
+             "HardwareHeadphonesStudio",
+             "HardwareGenericOverEar",
+             "HardwareGenericInEar",
+             "HardwareHuaweiFreeBudsPro4",
+             "HardwareHuaweiFreeBudsOpen",
+             "HardwareHuaweiFreeClip",
+             "HardwareHuaweiFreeArc",
+             "HardwareHuaweiFreeLace",
+             "HardwareHuaweiFreeBudsStudio",
+             "HardwareRedmiBuds",
+             "HardwareRedmiOverEar",
+             "HardwareOnePlusBuds",
+             "HardwareIQOOTWS",
+             "HardwareHonorEarbuds",
+             "HardwareRealmeBuds",
+             "HardwareSonyWH",
+             "HardwareBoseEarbuds",
+             "HardwareBoseOpen",
+             "HardwareSennheiserOverEar",
+             "HardwareSennheiserMTW",
+             "HardwareShokzOpenRun",
+             "HardwareMarshallOverEar",
+             "HardwareMarshallBuds",
+             "HardwareJBLOverEar",
+             "HardwareNothingEar",
+             "HardwareSoundcoreOverEar",
+             "HardwareSoundcoreBuds",
+             "HardwareEdifierOverEar",
+             "HardwareEdifierBuds",
+             "HardwareBWOverEar",
+             "HardwareBWBuds",
+             "HardwareBOBuds",
+             "HardwareQCYOverEar",
+             "HardwareBaseusBuds",
+             "HardwareBaseusOverEar",
+             "Hardware1MoreBuds",
+             "Hardware1MoreOverEar",
+             "HardwareFIILBuds",
+             "HardwareRoseTechnicsBuds",
+             "HardwareNankBone",
+             "HardwareFiiOBuds",
+             "HardwareFiiOOverEar",
+             "HardwareUGREENOverEar",
+             "HardwareSoundPEATSBuds",
+             "HardwareSanagClip",
+             "HardwareCleerOpen",
+             "HardwareOladanceOpen",
+             "HardwareHiFiMANOverEar":
             return false
+        case "HardwareGenericOpenEar",
+             "HardwareHuaweiFreeBudsPro",
+             "HardwareHuaweiFreeBuds4",
+             "HardwareHuaweiFreeBudsI",
+             "HardwareXiaomiBuds",
+             "HardwareXiaomiBudsPro",
+             "HardwareXiaomiOpenWear",
+             "HardwareRedmiBudsOpen",
+             "HardwareOppoEnco",
+             "HardwareOppoEncoOpen",
+             "HardwareOppoEncoClip",
+             "HardwareVivoTWS",
+             "HardwareVivoTWSAir",
+             "HardwareHonorOpen",
+             "HardwareHonorOpenFit",
+             "HardwareMeizuBuds",
+             "HardwareSonyWF",
+             "HardwareBoseQC",
+             "HardwareSamsungBuds",
+             "HardwareShokzOpenFit",
+             "HardwareJBLBuds",
+             "HardwareBOOverEar",
+             "HardwareQCYBuds",
+             "HardwareMoondropBuds",
+             "HardwareMoondropOverEar",
+             "HardwareNankOpen",
+             "HardwareUGREENBuds":
+            return true
+        default:
+            break
         }
         switch kind {
         case .airPodsPro, .airPodsProCase, .airPodsOpen, .airPodsClassic:
@@ -1056,18 +1281,23 @@ struct HardwareProductView: View {
 
     var body: some View {
         let isDark = scheme == .dark
-        let immediate: (image: UIImage, pad: CGFloat)? = {
-            if let hit = HardwareRenderCache.shared.cached(assetName: resolvedAssetName, size: size, isDark: isDark) {
-                return hit
-            }
+        let cacheHit = HardwareRenderCache.shared.cached(assetName: resolvedAssetName, size: size, isDark: isDark)
+        let stateHit: (image: UIImage, pad: CGFloat)? = {
             if let loaded = asyncResult, loaded.key == renderKey {
                 return (loaded.image, loaded.pad)
             }
+            return nil
+        }()
+        let immediate: (image: UIImage, pad: CGFloat)? = {
+            if let stateHit { return stateHit }
+            if let cacheHit { return cacheHit }
             if synchronous {
                 return HardwareRenderCache.shared.rendered(assetName: resolvedAssetName, size: size, isDark: isDark)
             }
             return nil
         }()
+        let isInstantReady = synchronous || (cacheHit != nil && stateHit == nil) || (revealedKey == renderKey && isSharpRevealed)
+        let isMissingImage = immediate == nil
 
         ZStack {
             // Feather-soft cool studio backdrop behind white ceramic AirPods in Light mode
@@ -1088,35 +1318,67 @@ struct HardwareProductView: View {
                     .frame(width: size * 1.06, height: size * 1.06)
             }
 
+            if isMissingImage || (!isInstantReady && !reduceMotion) {
+                HardwareLoadingPlaceholder(
+                    fallbackSymbol: kind.fallbackSymbol,
+                    size: size,
+                    isDark: isDark,
+                    reduceMotion: reduceMotion
+                )
+                .opacity(isMissingImage ? 1.0 : 0.0)
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.24), value: isMissingImage)
+            }
+
             if let ready = immediate {
                 Image(uiImage: ready.image)
                     .resizable()
                     .scaledToFit()
                     .frame(width: size + ready.pad * 2, height: size + ready.pad * 2)
-            } else {
-                Image(systemName: kind.fallbackSymbol)
-                    .resizable()
-                    .scaledToFit()
-                    .padding(size * 0.22)
-                    .foregroundStyle(.secondary.opacity(0.45))
-                    .frame(width: size, height: size)
+                    .opacity(isInstantReady ? 1.0 : 0.0)
+                    .scaleEffect(isInstantReady || reduceMotion ? 1.0 : 0.93)
+                    .blur(radius: isInstantReady || reduceMotion ? 0 : (size >= 90 ? 12 : 6))
             }
         }
         .frame(width: size, height: size)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
-        .task(id: renderKey) {
+        .onChange(of: isMissingImage) { _, missing in
+            if missing && !synchronous {
+                evictionRetry &+= 1
+            }
+        }
+        .task(id: "\(renderKey)#\(evictionRetry)") {
             guard !synchronous else { return }
-            if HardwareRenderCache.shared.cached(assetName: resolvedAssetName, size: size, isDark: isDark) != nil {
+            let key = renderKey
+            if let hit = HardwareRenderCache.shared.cached(assetName: resolvedAssetName, size: size, isDark: isDark) {
+                // Pin cache hit in @State so an NSCache eviction can never blank out an on-screen card.
+                if asyncResult?.key != key {
+                    asyncResult = (key, hit.image, hit.pad)
+                }
+                revealedKey = key
+                isSharpRevealed = true
                 return
             }
-            let key = renderKey
+            if revealedKey != key {
+                isSharpRevealed = false
+            }
             if let rendered = await HardwareRenderCache.shared.renderAsync(
                 assetName: resolvedAssetName,
                 size: size,
                 isDark: isDark
             ), !Task.isCancelled {
                 asyncResult = (key, rendered.image, rendered.pad)
+                if reduceMotion {
+                    revealedKey = key
+                    isSharpRevealed = true
+                } else {
+                    await Task.yield()
+                    guard !Task.isCancelled else { return }
+                    withAnimation(.easeOut(duration: 0.30)) {
+                        revealedKey = key
+                        isSharpRevealed = true
+                    }
+                }
             }
         }
     }
@@ -1492,6 +1754,7 @@ struct TactileSegmentedBar<Option: Hashable & Identifiable>: View {
     let options: [Option]
     @Binding var selection: Option
     var usesGlass: Bool = false
+    var compactHeight: Bool = false
     var accessibilityId: String? = nil
     let label: (Option) -> String
     var optionId: ((Option) -> String)? = nil
@@ -1514,9 +1777,11 @@ struct TactileSegmentedBar<Option: Hashable & Identifiable>: View {
                     }
                 } label: {
                     Text(label(option))
-                        .font(.subheadline.weight(active ? .semibold : .medium))
+                        .font((compactHeight ? Font.caption : Font.subheadline).weight(active ? .semibold : .medium))
                         .foregroundStyle(active ? Color.primary : Palette.muted)
-                        .frame(maxWidth: .infinity, minHeight: 38)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                        .frame(maxWidth: .infinity, minHeight: compactHeight ? 32 : 38)
                         .background {
                             if active {
                                 Capsule()
@@ -1531,15 +1796,16 @@ struct TactileSegmentedBar<Option: Hashable & Identifiable>: View {
                         .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
+                .hoverEffect(.highlight)
                 .accessibilityAddTraits(active ? .isSelected : [])
                 .modifier(OptionalAccessibilityIdentifier(id: optionId?(option)))
             }
         }
-        .padding(4)
+        .padding(compactHeight ? 3 : 4)
 
         if usesGlass {
             bar
-                .glassEffect(.regular, in: .capsule)
+                .adaptiveGlassSurface(in: .capsule)
                 .modifier(OptionalAccessibilityIdentifier(id: optionId == nil ? accessibilityId : nil))
         } else {
             bar
@@ -1888,25 +2154,47 @@ struct OperableTrendChart: View {
                                 )
                             } label: {
                                 Text(g.localizedLabel)
-                                    .font(.caption.weight(on ? .bold : .medium))
-                                    .foregroundStyle(on ? themeColor.onAccentInk(scheme: scheme) : Palette.muted)
-                                    .frame(minWidth: 32, minHeight: 28)
+                                    .font(.caption.weight(on ? .semibold : .medium))
+                                    .foregroundStyle(on ? Color.primary : Palette.muted)
+                                    .frame(minWidth: 36, minHeight: 26)
                                     .background {
                                         if on {
                                             Capsule()
-                                                .fill(Palette.accent)
+                                                .fill(scheme == .dark ? Color.white.opacity(0.16) : Palette.surface)
+                                                .overlay {
+                                                    Capsule()
+                                                        .strokeBorder(
+                                                            scheme == .dark ? Color.white.opacity(0.14) : Color.black.opacity(0.05),
+                                                            lineWidth: 0.5
+                                                        )
+                                                }
+                                                .shadow(
+                                                    color: Color.black.opacity(scheme == .dark ? 0.28 : 0.09),
+                                                    radius: 3.5, x: 0, y: 1.5
+                                                )
                                                 .matchedGeometryEffect(id: "trend-unit-pill", in: unitPillNS)
                                         }
                                     }
-                                    .frame(minHeight: 40)
-                                    .contentShape(Rectangle())
+                                    .contentShape(Capsule())
                             }
                             .buttonStyle(.plain)
+                            .hoverEffect(.highlight)
+                            .accessibilityAddTraits(on ? .isSelected : [])
                             .accessibilityIdentifier("\(accessibilityPrefix)-unit-\(g.rawValue)")
                         }
                     }
                     .padding(3)
-                    .background(Palette.innerWell, in: Capsule())
+                    .background {
+                        Capsule()
+                            .fill(Palette.innerWell)
+                            .overlay {
+                                Capsule()
+                                    .strokeBorder(
+                                        scheme == .dark ? Color.white.opacity(0.07) : Color.black.opacity(0.04),
+                                        lineWidth: 0.5
+                                    )
+                            }
+                    }
                 }
             }
 
@@ -2203,7 +2491,7 @@ struct OperableTrendChart: View {
                     }
                     .padding(.horizontal, 12)
                     .padding(.vertical, 6)
-                    .glassEffect(.regular, in: .capsule)
+                    .adaptiveGlassSurface(in: .capsule)
                     .position(x: clampedX, y: max(18, topPad + 10))
                     .transition(.opacity.combined(with: .scale(scale: 0.94)))
                     .allowsHitTesting(false)
@@ -2527,7 +2815,7 @@ struct OperableHourlyChart: View {
                                             .monospacedDigit()
                                     }
                                     .padding(.horizontal, 11).padding(.vertical, 6)
-                                    .glassEffect(.regular, in: .capsule)
+                                    .adaptiveGlassSurface(in: .capsule)
                                     .position(x: clampedX, y: max(16, plot.minY + 12))
                                     .transition(.opacity.combined(with: .scale(scale: 0.94)))
                                     .allowsHitTesting(false)
@@ -2562,7 +2850,7 @@ struct OperableHourlyChart: View {
                         }
                     }
                 }
-                .frame(height: plotHeight)
+                .frame(minHeight: plotHeight, maxHeight: fillsHeight ? .infinity : plotHeight)
             }
         }
     }
@@ -2973,33 +3261,40 @@ private final class TrendMorphCache {
 /// High-precision Metal-backed Canvas for Apple Health-style continuous trend chart:
 /// Only draws the ~16 visible bars inside the current viewport (zero O(N) mark overhead on multi-year histories),
 /// smoothly animates Y-axis rescaling, AND temporally morphs existing bars across range/granularity changes.
-@Animatable
-private struct ContinuousTrendPlotCanvas: View {
+private struct ContinuousTrendPlotCanvas: View, Animatable {
     var yMaxHours: Double
     var morphPhase: CGFloat
-    @AnimatableIgnored let morphStart: CGFloat
-    @AnimatableIgnored let morphTarget: CGFloat
-    @AnimatableIgnored let morphFromBars: [TrendBarSnapshot]
-    @AnimatableIgnored let resetToken: String
-    @AnimatableIgnored let reduceMotion: Bool
-    @AnimatableIgnored let morphCache: TrendMorphCache
-    @AnimatableIgnored let scrollOffset: CGFloat
-    @AnimatableIgnored let visibleCount: Int
-    @AnimatableIgnored let totalItems: Int
-    @AnimatableIgnored let yAxisWidth: CGFloat
-    @AnimatableIgnored let xAxisHeight: CGFloat
-    @AnimatableIgnored let topPad: CGFloat
-    @AnimatableIgnored let unit: TrendGranularity
-    @AnimatableIgnored let days: [ListeningDay]
-    @AnimatableIgnored let periods: [ListeningPeriod]
-    @AnimatableIgnored let rollingAverage: [Double]
-    @AnimatableIgnored let showRollingAvg: Bool
-    @AnimatableIgnored let activeIdx: Int?
-    @AnimatableIgnored let focusedIdx: Int?
-    @AnimatableIgnored let calendar: Calendar
-    @AnimatableIgnored let isDark: Bool
-    @AnimatableIgnored let themeColor: AppThemeColor
-    @AnimatableIgnored let tickLabel: (Date, Bool) -> String
+    let morphStart: CGFloat
+    let morphTarget: CGFloat
+    let morphFromBars: [TrendBarSnapshot]
+    let resetToken: String
+    let reduceMotion: Bool
+    let morphCache: TrendMorphCache
+    let scrollOffset: CGFloat
+    let visibleCount: Int
+    let totalItems: Int
+    let yAxisWidth: CGFloat
+    let xAxisHeight: CGFloat
+    let topPad: CGFloat
+    let unit: TrendGranularity
+    let days: [ListeningDay]
+    let periods: [ListeningPeriod]
+    let rollingAverage: [Double]
+    let showRollingAvg: Bool
+    let activeIdx: Int?
+    let focusedIdx: Int?
+    let calendar: Calendar
+    let isDark: Bool
+    let themeColor: AppThemeColor
+    let tickLabel: (Date, Bool) -> String
+
+    var animatableData: AnimatablePair<Double, CGFloat> {
+        get { AnimatablePair(yMaxHours, morphPhase) }
+        set {
+            yMaxHours = newValue.first
+            morphPhase = newValue.second
+        }
+    }
 
     private func secondsAt(_ i: Int) -> Double {
         unit == .day ? days[i].seconds : periods[i].seconds
@@ -3563,7 +3858,15 @@ struct InteractiveTimePager<ResetID: Equatable, PageContent: View>: View {
         .clipped()
         .padding(-clipInset)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { newWidth in
-            if newWidth > 0 { containerWidth = newWidth }
+            if newWidth > 0 {
+                if containerWidth > 0, abs(newWidth - containerWidth) > 2 {
+                    pageHeights = [:]
+                    if !isPanning {
+                        visualIndex = CGFloat(currentIndex)
+                    }
+                }
+                containerWidth = newWidth
+            }
         }
         .onAppear {
             visualIndex = CGFloat(currentIndex)
@@ -3607,6 +3910,7 @@ struct InteractiveTimePager<ResetID: Equatable, PageContent: View>: View {
                 }
             }
         }
+        .contentShape(Rectangle())
         .gesture(
             HorizontalSwipePanGesture(
                 isEnabled: pageCount > 1,
@@ -3832,25 +4136,99 @@ struct CustomDateSheet: View {
 
 struct DashboardLoadingPlaceholder: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var scheme
     @State private var pulse = false
 
+    private var boneColor: Color {
+        scheme == .dark ? Color.white.opacity(0.10) : Color.black.opacity(0.065)
+    }
+
+    private var softBoneColor: Color {
+        scheme == .dark ? Color.white.opacity(0.065) : Color.black.opacity(0.045)
+    }
+
     var body: some View {
-        VStack(spacing: 16) {
-            RoundedRectangle(cornerRadius: 30, style: .continuous)
-                .fill(Palette.surface)
-                .frame(height: 290)
-            HStack(spacing: 12) {
-                RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Palette.surface).frame(height: 120)
-                RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Palette.surface).frame(height: 120)
+        AdaptiveDashboardColumns(columnSpacing: 18, rowSpacing: 18, leadingWeight: 0.50) { ctx in
+            // Hero skeleton card
+            SculptedBentoCard(padding: 20, cornerRadius: 30, spacing: 14, fillsHeight: ctx.isWideUnfolded) {
+                RoundedRectangle(cornerRadius: 6, style: .continuous).fill(softBoneColor).frame(width: 96, height: 14)
+                RoundedRectangle(cornerRadius: 10, style: .continuous).fill(boneColor).frame(width: 210, height: 38)
+                RoundedRectangle(cornerRadius: 6, style: .continuous).fill(softBoneColor).frame(width: 140, height: 13)
+                EditorialRule()
+                HStack(spacing: 16) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        RoundedRectangle(cornerRadius: 5).fill(softBoneColor).frame(width: 68, height: 12)
+                        RoundedRectangle(cornerRadius: 7).fill(boneColor).frame(width: 92, height: 22)
+                    }
+                    Spacer()
+                    VStack(alignment: .leading, spacing: 6) {
+                        RoundedRectangle(cornerRadius: 5).fill(softBoneColor).frame(width: 68, height: 12)
+                        RoundedRectangle(cornerRadius: 7).fill(boneColor).frame(width: 82, height: 22)
+                    }
+                    Spacer()
+                }
+                if ctx.isWideUnfolded { Spacer(minLength: 0) }
             }
-            RoundedRectangle(cornerRadius: 28, style: .continuous)
-                .fill(Palette.surface)
-                .frame(height: 220)
+            .dashboardColumn(ctx.isWideUnfolded ? .rowLeading : .leading)
+
+            if ctx.isWideUnfolded {
+                // Wide Row 1 Trailing: 24h Distribution skeleton card
+                SculptedBentoCard(padding: 20, cornerRadius: 28, spacing: 14, fillsHeight: true) {
+                    RoundedRectangle(cornerRadius: 6).fill(boneColor).frame(width: 116, height: 16)
+                    RoundedRectangle(cornerRadius: 8).fill(boneColor).frame(width: 150, height: 28)
+                    RoundedRectangle(cornerRadius: 14).fill(softBoneColor).frame(minHeight: 148, maxHeight: .infinity)
+                }
+                .dashboardColumn(.rowTrailing)
+
+                // Wide Row 2 Full-Width: 3-column KPI strip skeleton
+                HStack(spacing: 14) {
+                    ForEach(0..<3, id: \.self) { _ in
+                        SculptedBentoCard(padding: 16, cornerRadius: 24, spacing: 10) {
+                            RoundedRectangle(cornerRadius: 5).fill(softBoneColor).frame(width: 64, height: 12)
+                            RoundedRectangle(cornerRadius: 8).fill(boneColor).frame(width: 96, height: 24)
+                            RoundedRectangle(cornerRadius: 8).fill(softBoneColor).frame(height: 36)
+                            RoundedRectangle(cornerRadius: 5).fill(softBoneColor).frame(width: 86, height: 11)
+                        }
+                    }
+                }
+                .dashboardColumn(.fullWidth)
+            } else {
+                // Compact Metric Bento skeleton pair
+                HStack(spacing: 12) {
+                    SculptedBentoCard(padding: 16, cornerRadius: 26, spacing: 12, fillsHeight: true) {
+                        RoundedRectangle(cornerRadius: 5).fill(softBoneColor).frame(width: 64, height: 12)
+                        RoundedRectangle(cornerRadius: 8).fill(boneColor).frame(width: 108, height: 26)
+                        RoundedRectangle(cornerRadius: 10).fill(softBoneColor).frame(height: 68)
+                        Spacer(minLength: 0)
+                        RoundedRectangle(cornerRadius: 5).fill(softBoneColor).frame(width: 86, height: 11)
+                    }
+                    VStack(spacing: 12) {
+                        SculptedBentoCard(padding: 15, cornerRadius: 24, spacing: 8) {
+                            RoundedRectangle(cornerRadius: 5).fill(softBoneColor).frame(width: 60, height: 12)
+                            RoundedRectangle(cornerRadius: 8).fill(boneColor).frame(width: 72, height: 24)
+                        }
+                        SculptedBentoCard(padding: 15, cornerRadius: 24, spacing: 8) {
+                            RoundedRectangle(cornerRadius: 5).fill(softBoneColor).frame(width: 60, height: 12)
+                            RoundedRectangle(cornerRadius: 8).fill(boneColor).frame(width: 88, height: 24)
+                        }
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .dashboardColumn(.trailing)
+
+                // Compact chart skeleton card
+                SculptedBentoCard(padding: 20, cornerRadius: 28, spacing: 14) {
+                    RoundedRectangle(cornerRadius: 6).fill(boneColor).frame(width: 116, height: 16)
+                    RoundedRectangle(cornerRadius: 8).fill(boneColor).frame(width: 150, height: 28)
+                    RoundedRectangle(cornerRadius: 14).fill(softBoneColor).frame(height: 148)
+                }
+                .dashboardColumn(.fullWidth)
+            }
         }
-        .opacity(pulse ? 0.45 : 0.90)
+        .opacity(pulse ? 0.56 : 0.96)
         .onAppear {
             guard !reduceMotion else { return }
-            withAnimation(.easeInOut(duration: 1.0).repeatForever(autoreverses: true)) { pulse = true }
+            withAnimation(.easeInOut(duration: 1.05).repeatForever(autoreverses: true)) { pulse = true }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(L10n.tr("loading.stats"))
@@ -3879,60 +4257,204 @@ struct MethodologySheet: View {
 struct MethodologyContent: View {
     @Environment(\.locale) private var locale
     @Environment(\.appThemeColor) private var themeColor
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var expandedFAQID: String? = nil
+
+    private struct FAQEntry: Identifiable {
+        let id: String
+        let icon: String
+        let question: String
+        let answer: String
+    }
+
+    private struct RuleEntry: Identifiable {
+        let id: String
+        let icon: String
+        let title: String
+        let detail: String
+    }
 
     var body: some View {
         let _ = locale
         let _ = themeColor
-        VStack(alignment: .leading, spacing: 16) {
-            methodCard(
+
+        let faqItems: [FAQEntry] = [
+            FAQEntry(
+                id: "source",
+                icon: "waveform.path.ecg",
+                question: L10n.tr("settings.faq.q1"),
+                answer: L10n.tr("settings.faq.a1")
+            ),
+            FAQEntry(
+                id: "scope",
+                icon: "laptopcomputer.and.iphone",
+                question: L10n.tr("settings.faq.q2"),
+                answer: L10n.tr("settings.faq.a2")
+            ),
+            FAQEntry(
+                id: "duration",
                 icon: "clock",
-                color: Palette.accent,
-                title: L10n.tr("method.card1.title"),
-                items: [
-                    L10n.tr("method.card1.b1"),
-                    L10n.tr("method.card1.b2"),
-                    L10n.tr("method.card1.b3")
-                ]
-            )
-            methodCard(
-                icon: "airpodspro",
-                color: Palette.accent,
-                title: L10n.tr("method.card2.title"),
-                items: [
-                    L10n.tr("method.card2.b1"),
-                    L10n.tr("method.card2.b2")
-                ]
-            )
-            methodCard(
+                question: L10n.tr("settings.faq.q3"),
+                answer: L10n.tr("settings.faq.a3")
+            ),
+            FAQEntry(
+                id: "privacy",
                 icon: "lock.shield",
-                color: Palette.teal,
-                title: L10n.tr("method.card3.title"),
-                items: [
-                    L10n.tr("method.card3.b1"),
-                    L10n.tr("method.card3.b2")
-                ]
-            )
+                question: L10n.tr("settings.faq.q4"),
+                answer: L10n.tr("settings.faq.a4")
+            ),
+        ]
+
+        let ruleItems: [RuleEntry] = [
+            RuleEntry(
+                id: "playback",
+                icon: "waveform",
+                title: L10n.tr("method.rule.playback.title"),
+                detail: L10n.tr("method.rule.playback.body")
+            ),
+            RuleEntry(
+                id: "session",
+                icon: "timer",
+                title: L10n.tr("method.rule.session.title"),
+                detail: L10n.tr("method.rule.session.body")
+            ),
+            RuleEntry(
+                id: "average",
+                icon: "chart.line.uptrend.xyaxis",
+                title: L10n.tr("method.rule.average.title"),
+                detail: L10n.tr("method.rule.average.body")
+            ),
+            RuleEntry(
+                id: "device",
+                icon: "headphones",
+                title: L10n.tr("method.rule.device.title"),
+                detail: L10n.tr("method.rule.device.body")
+            ),
+            RuleEntry(
+                id: "volume",
+                icon: "speaker.wave.2",
+                title: L10n.tr("method.rule.volume.title"),
+                detail: L10n.tr("method.rule.volume.body")
+            ),
+        ]
+
+        VStack(alignment: .leading, spacing: 22) {
+            // Section 1: Calculation Rules (Unified Theme-Tinted Spec Card)
+            VStack(alignment: .leading, spacing: 8) {
+                Text(L10n.tr("method.section.rules"))
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(Palette.muted)
+                    .padding(.horizontal, 6)
+                    .accessibilityAddTraits(.isHeader)
+
+                SculptedBentoCard(padding: 0, cornerRadius: 22, spacing: 0) {
+                    ForEach(Array(ruleItems.enumerated()), id: \.element.id) { idx, rule in
+                        HStack(alignment: .top, spacing: 12) {
+                            rowBadge(icon: rule.icon, active: true)
+                                .padding(.top, 1)
+
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(rule.title)
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(.primary)
+                                    .fixedSize(horizontal: false, vertical: true)
+
+                                Text(rule.detail)
+                                    .font(.footnote)
+                                    .foregroundStyle(Palette.muted)
+                                    .lineSpacing(3.5)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 13)
+                        .accessibilityElement(children: .combine)
+
+                        if idx < ruleItems.count - 1 {
+                            EditorialRule()
+                                .padding(.leading, 56)
+                        }
+                    }
+                }
+            }
+
+            // Section 2: FAQ (Quiet Neutral Accordion -> Illuminates in Theme Accent When Expanded)
+            VStack(alignment: .leading, spacing: 8) {
+                Text(L10n.tr("settings.faq.title"))
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(Palette.muted)
+                    .padding(.horizontal, 6)
+                    .accessibilityAddTraits(.isHeader)
+
+                SculptedBentoCard(padding: 0, cornerRadius: 22, spacing: 0) {
+                    ForEach(Array(faqItems.enumerated()), id: \.element.id) { idx, item in
+                        let isExpanded = expandedFAQID == item.id
+                        VStack(alignment: .leading, spacing: 0) {
+                            Button {
+                                TactileEngine.shared.faderDetent()
+                                withAnimation(reduceMotion ? nil : Motion.fluid) {
+                                    expandedFAQID = isExpanded ? nil : item.id
+                                }
+                            } label: {
+                                HStack(alignment: .center, spacing: 12) {
+                                    rowBadge(icon: item.icon, active: isExpanded)
+
+                                    Text(item.question)
+                                        .font(.subheadline.weight(isExpanded ? .semibold : .medium))
+                                        .foregroundStyle(.primary)
+                                        .multilineTextAlignment(.leading)
+                                        .fixedSize(horizontal: false, vertical: true)
+
+                                    Spacer(minLength: 8)
+
+                                    Image(systemName: "chevron.down")
+                                        .font(.caption2.weight(.semibold))
+                                        .foregroundStyle(isExpanded ? Palette.accent : Palette.subtleInk)
+                                        .rotationEffect(.degrees(isExpanded ? 180 : 0))
+                                        .accessibilityHidden(true)
+                                }
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 13)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityAddTraits(isExpanded ? .isSelected : [])
+                            .accessibilityIdentifier("faq-item-\(item.id)")
+
+                            if isExpanded {
+                                Text(item.answer)
+                                    .font(.footnote)
+                                    .foregroundStyle(Palette.muted)
+                                    .lineSpacing(4.5)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .padding(.leading, 56)
+                                    .padding(.trailing, 16)
+                                    .padding(.bottom, 14)
+                                    .transition(.opacity.combined(with: .move(edge: .top)))
+                            }
+                        }
+                        .clipped()
+
+                        if idx < faqItems.count - 1 {
+                            EditorialRule()
+                                .padding(.leading, 56)
+                        }
+                    }
+                }
+            }
         }
     }
 
-    private func methodCard(icon: String, color: Color, title: String, items: [String]) -> some View {
-        SculptedBentoCard(padding: 18, cornerRadius: 24, spacing: 10) {
-            HStack(spacing: 10) {
-                Image(systemName: icon)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(color)
-                    .frame(width: 32, height: 32)
-                    .background(color.opacity(0.12), in: Circle())
-                    .accessibilityHidden(true)
-                Text(title).font(.headline).accessibilityAddTraits(.isHeader)
-            }
-            ForEach(items, id: \.self) { text in
-                Text(text)
-                    .font(.subheadline)
-                    .foregroundStyle(Palette.muted)
-                    .lineSpacing(2)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
+    private func rowBadge(icon: String, active: Bool) -> some View {
+        Image(systemName: icon)
+            .font(.system(size: 13, weight: .semibold))
+            .foregroundStyle(active ? Palette.accent : Palette.muted)
+            .frame(width: 28, height: 28)
+            .background(
+                active ? Palette.accent.opacity(0.12) : Palette.innerWell,
+                in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+            )
+            .accessibilityHidden(true)
     }
 }

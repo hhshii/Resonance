@@ -25,13 +25,29 @@ extension View {
     }
 }
 
+/// Continuous fluid width tiers spanning compact iPhone / Slide Over, iPhone Duo / iPad mini,
+/// and expansive iPad Air / iPad Pro 11"–13" displays.
+enum AdaptiveWidthTier: Equatable, Sendable {
+    /// Narrow single-column canvas (iPhone portrait, iPhone Duo outer display, iPad Slide Over).
+    case compact
+    /// Balanced two-column canvas (iPhone Duo unfolded, iPad mini portrait, iPad 1/2 Split View).
+    case medium
+    /// Expansive studio canvas (iPad mini landscape, iPad Air / iPad Pro 11" & 13").
+    case expanded
+}
+
 /// Live layout context passed into `AdaptiveDashboardColumns` content so views can choose
-/// full-width charts, 4-column strips, equal-height paired rows, or fold-safe column placement.
+/// full-width charts, 3–4 column strips, equal-height paired rows, or fold-safe column placement.
 struct AdaptiveLayoutContext: Equatable, Sendable {
     let width: CGFloat
     let useTwoColumns: Bool
     let isFoldActive: Bool
     let isCompactHeight: Bool
+
+    var tier: AdaptiveWidthTier {
+        if !useTwoColumns { return .compact }
+        return width >= 940 ? .expanded : .medium
+    }
 
     /// Wide canvas without an active vertical fold seam (iPad, landscape large iPhone, flat Duo).
     var isWideUnfolded: Bool {
@@ -39,18 +55,87 @@ struct AdaptiveLayoutContext: Equatable, Sendable {
     }
 }
 
-/// Equatable, Sendable snapshot of container width and optional iPhone Duo vertical fold division.
+/// Pure, deterministic canvas geometry derived solely from unclamped outer viewport width,
+/// size classes, and fold state. Guarantees Portrait -> Landscape rotation produces
+/// bit-for-bit identical metrics to cold-launching in Landscape.
+struct AdaptiveCanvasSpec: Equatable, Sendable {
+    let outerWidth: CGFloat
+    let useTwoColumns: Bool
+    let isExpanded: Bool
+    let isCompactHeight: Bool
+    let horizontalPadding: CGFloat
+    let maxCanvasWidth: CGFloat
+    let effectiveInnerWidth: CGFloat
+    let localFoldMinX: CGFloat?
+    let localFoldMaxX: CGFloat?
+    let isFoldActive: Bool
+
+    static func resolve(
+        outerWidth: CGFloat,
+        horizontalSizeClass: UserInterfaceSizeClass?,
+        verticalSizeClass: UserInterfaceSizeClass? = nil,
+        isAccessibilitySize: Bool,
+        foldMinX: CGFloat? = nil,
+        foldMaxX: CGFloat? = nil,
+        isFoldActive: Bool = false
+    ) -> AdaptiveCanvasSpec {
+        let measuredOuter = outerWidth > 0 ? outerWidth : (horizontalSizeClass == .regular ? 900 : 393)
+        let isCompactHeight = verticalSizeClass == .compact
+
+        let hasUsableVerticalFold: Bool = {
+            guard isFoldActive, let fMin = foldMinX, let fMax = foldMaxX else { return false }
+            return fMin >= 236 && (measuredOuter - fMax) >= 236
+        }()
+
+        // Two-column threshold based strictly on UNCLAMPED outer viewport width:
+        // - iPad mini portrait (744pt) / iPhone Duo unfolded (~875–951pt) / iPhone landscape (~734–836pt safe) -> 2 columns
+        // - iPhone portrait (375–440pt) / Duo outer (466pt) / Duo portrait (~593–669pt) / iPad 1/3 Split -> 1 column
+        let useTwoColumns = !isAccessibilitySize && (hasUsableVerticalFold || measuredOuter >= 680)
+        let isExpanded = useTwoColumns && !isCompactHeight && measuredOuter >= 1000
+
+        // Apple HIG layout margins:
+        // - iPhone landscape (compact height) already receives ~59–62pt horizontal safe-area insets for Dynamic Island,
+        //   so use tighter 12pt inner padding to prevent double-margin squeezing.
+        // - iPad expanded uses generous 32pt studio margins; medium (iPad mini / Duo / Split View) uses 24pt.
+        // - Compact iPhone portrait uses 16pt on narrow widths (<390pt) and 18pt on standard/Pro Max widths.
+        let horizontalPadding: CGFloat = {
+            if isExpanded { return 32 }
+            if useTwoColumns { return isCompactHeight ? 12 : 24 }
+            return measuredOuter < 390 ? 16 : 18
+        }()
+
+        let maxCanvasWidth: CGFloat = isExpanded ? 1320 : (useTwoColumns ? 1180 : 660)
+        let clampedCanvasWidth = min(measuredOuter, maxCanvasWidth)
+        let effectiveInnerWidth = max(0, clampedCanvasWidth - horizontalPadding * 2)
+
+        // Translate fold coordinates from unclamped outer frame into inner TwoColumnDashboardLayout local space
+        let leadingOffset = max(0, (measuredOuter - clampedCanvasWidth) / 2.0) + horizontalPadding
+        let localFoldMinX = foldMinX.map { $0 - leadingOffset }
+        let localFoldMaxX = foldMaxX.map { $0 - leadingOffset }
+
+        return AdaptiveCanvasSpec(
+            outerWidth: measuredOuter,
+            useTwoColumns: useTwoColumns,
+            isExpanded: isExpanded,
+            isCompactHeight: isCompactHeight,
+            horizontalPadding: horizontalPadding,
+            maxCanvasWidth: maxCanvasWidth,
+            effectiveInnerWidth: effectiveInnerWidth,
+            localFoldMinX: localFoldMinX,
+            localFoldMaxX: localFoldMaxX,
+            isFoldActive: isFoldActive
+        )
+    }
+}
+
+/// Equatable, Sendable snapshot of UNCLAMPED outer container width and optional iPhone Duo vertical fold division.
 struct AdaptiveContainerMetrics: Equatable, Sendable {
+    /// Unclamped viewport width offered by the parent ScrollView/container (never feedback-clamped by maxWidth).
     var width: CGFloat = 0
-    /// Vertical fold division bounds in the layout's local coordinate space (only set when height > width).
+    /// Vertical fold division bounds in the outer container's coordinate space (only set when height > width).
     var foldMinX: CGFloat? = nil
     var foldMaxX: CGFloat? = nil
     var isFoldActive: Bool = false
-
-    /// Switch to two columns when enough horizontal room exists (iPhone Duo inner display, iPad mini/Air/Pro).
-    var supportsTwoColumns: Bool {
-        width >= 660
-    }
 }
 
 /// Custom masonry two-column SwiftUI `Layout` that places `.leading` and `.trailing` cards
@@ -58,6 +143,16 @@ struct AdaptiveContainerMetrics: Equatable, Sendable {
 /// gutter directly over an active vertical fold on iPhone Duo (iOS 27.1+).
 struct TwoColumnDashboardLayout: Layout {
     struct Cache {
+        struct LayoutKey: Equatable {
+            let widthBucket: Int
+            let columnSpacing: CGFloat
+            let rowSpacing: CGFloat
+            let leadingWeight: CGFloat
+            let foldMinX: CGFloat?
+            let foldMaxX: CGFloat?
+            let isFoldActive: Bool
+            let subviewCount: Int
+        }
         struct Placement {
             let index: Int
             let x: CGFloat
@@ -65,7 +160,7 @@ struct TwoColumnDashboardLayout: Layout {
             let width: CGFloat
             let height: CGFloat
         }
-        var measuredWidth: CGFloat = -1
+        var key: LayoutKey? = nil
         var totalHeight: CGFloat = 0
         var placements: [Placement] = []
     }
@@ -82,7 +177,7 @@ struct TwoColumnDashboardLayout: Layout {
     }
 
     func updateCache(_ cache: inout Cache, subviews: Subviews) {
-        cache.measuredWidth = -1
+        cache.key = nil
         cache.placements.removeAll(keepingCapacity: true)
     }
 
@@ -108,10 +203,20 @@ struct TwoColumnDashboardLayout: Layout {
     }
 
     private func computeLayout(totalWidth: CGFloat, subviews: Subviews, cache: inout Cache) {
-        if abs(cache.measuredWidth - totalWidth) < 0.5, cache.placements.count == subviews.count {
+        let nextKey = Cache.LayoutKey(
+            widthBucket: Int((totalWidth * 2).rounded()),
+            columnSpacing: columnSpacing,
+            rowSpacing: rowSpacing,
+            leadingWeight: leadingWeight,
+            foldMinX: foldMinX,
+            foldMaxX: foldMaxX,
+            isFoldActive: isFoldActive,
+            subviewCount: subviews.count
+        )
+        if cache.key == nextKey, cache.placements.count == subviews.count {
             return
         }
-        cache.measuredWidth = totalWidth
+        cache.key = nextKey
         cache.placements.removeAll(keepingCapacity: true)
         cache.placements.reserveCapacity(subviews.count)
 
@@ -233,44 +338,44 @@ struct AdaptiveDashboardColumns<Content: View>: View {
         self.content = { _ in content() }
     }
 
-    private var useTwoColumns: Bool {
-        !typeSize.isAccessibilitySize && (metrics.supportsTwoColumns || (metrics.width == 0 && horizontalSizeClass == .regular))
-    }
-
-    private var horizontalPadding: CGFloat {
-        useTwoColumns ? 24 : 18
-    }
-
-    private var effectiveWidth: CGFloat {
-        if metrics.width > 0 {
-            return max(0, metrics.width - horizontalPadding * 2)
-        }
-        return horizontalSizeClass == .regular ? 860 : 360
-    }
-
     var body: some View {
-        let context = AdaptiveLayoutContext(
-            width: effectiveWidth,
-            useTwoColumns: useTwoColumns,
-            isFoldActive: metrics.isFoldActive,
-            isCompactHeight: verticalSizeClass == .compact
+        let spec = AdaptiveCanvasSpec.resolve(
+            outerWidth: metrics.width,
+            horizontalSizeClass: horizontalSizeClass,
+            verticalSizeClass: verticalSizeClass,
+            isAccessibilitySize: typeSize.isAccessibilitySize,
+            foldMinX: metrics.foldMinX,
+            foldMaxX: metrics.foldMaxX,
+            isFoldActive: metrics.isFoldActive
         )
-        let layout: AnyLayout = useTwoColumns
+        let context = AdaptiveLayoutContext(
+            width: spec.effectiveInnerWidth,
+            useTwoColumns: spec.useTwoColumns,
+            isFoldActive: spec.isFoldActive,
+            isCompactHeight: spec.isCompactHeight
+        )
+        let resolvedColumnSpacing: CGFloat = spec.isExpanded
+            ? max(columnSpacing, 22)
+            : (spec.isCompactHeight ? min(columnSpacing, 14) : columnSpacing)
+        let resolvedRowSpacing: CGFloat = spec.isExpanded
+            ? max(rowSpacing, 20)
+            : (spec.isCompactHeight ? min(rowSpacing, 14) : rowSpacing)
+        let layout: AnyLayout = spec.useTwoColumns
             ? AnyLayout(TwoColumnDashboardLayout(
-                columnSpacing: columnSpacing,
-                rowSpacing: rowSpacing,
+                columnSpacing: resolvedColumnSpacing,
+                rowSpacing: resolvedRowSpacing,
                 leadingWeight: leadingWeight,
-                foldMinX: metrics.foldMinX,
-                foldMaxX: metrics.foldMaxX,
-                isFoldActive: metrics.isFoldActive
+                foldMinX: spec.localFoldMinX,
+                foldMaxX: spec.localFoldMaxX,
+                isFoldActive: spec.isFoldActive
             ))
-            : AnyLayout(VStackLayout(alignment: .leading, spacing: rowSpacing))
+            : AnyLayout(VStackLayout(alignment: .leading, spacing: resolvedRowSpacing))
 
         layout {
             content(context)
         }
-        .padding(.horizontal, horizontalPadding)
-        .frame(maxWidth: useTwoColumns ? 1180 : 640)
+        .padding(.horizontal, spec.horizontalPadding)
+        .frame(maxWidth: spec.maxCanvasWidth)
         .frame(maxWidth: .infinity)
         .modifier(FoldGeometryObserver(metrics: $metrics))
     }
@@ -316,6 +421,153 @@ private struct FoldGeometryObserver: ViewModifier {
         } action: { newWidth in
             if abs(newWidth - metrics.width) > 2 {
                 metrics = AdaptiveContainerMetrics(width: newWidth)
+            }
+        }
+    }
+}
+
+// MARK: - iOS 18+ / iOS 26+ Liquid Glass & Surface Compatibility Layer
+
+private enum AdaptiveSurfaceMode {
+    #if targetEnvironment(simulator)
+    static let forceLegacyFallback = ProcessInfo.processInfo.arguments.contains("-ResonanceForceLegacyGlass")
+    #else
+    static let forceLegacyFallback = false
+    #endif
+
+    static var usesLiquidGlass: Bool {
+        if forceLegacyFallback { return false }
+        if #available(iOS 26.0, *) { return true }
+        return false
+    }
+}
+
+enum AdaptiveGlassShape {
+    case capsule
+    case circle
+}
+
+struct AdaptiveGlassContainer<Content: View>: View {
+    let spacing: CGFloat
+    @ViewBuilder let content: () -> Content
+
+    init(spacing: CGFloat = 8, @ViewBuilder content: @escaping () -> Content) {
+        self.spacing = spacing
+        self.content = content
+    }
+
+    var body: some View {
+        if #available(iOS 26.0, *), AdaptiveSurfaceMode.usesLiquidGlass {
+            GlassEffectContainer(spacing: spacing) {
+                content()
+            }
+        } else {
+            content()
+        }
+    }
+}
+
+private struct LegacyFrostedGlassModifier: ViewModifier {
+    let shape: AdaptiveGlassShape
+    let interactive: Bool
+    @Environment(\.colorScheme) private var scheme
+
+    func body(content: Content) -> some View {
+        let strokeColor = scheme == .dark
+            ? Color.white.opacity(interactive ? 0.16 : 0.12)
+            : Color.black.opacity(interactive ? 0.08 : 0.06)
+        let shadowColor = Color.black.opacity(scheme == .dark ? 0.26 : 0.08)
+
+        switch shape {
+        case .capsule:
+            content
+                .background(.ultraThinMaterial, in: Capsule())
+                .overlay {
+                    Capsule().strokeBorder(strokeColor, lineWidth: 0.75)
+                }
+                .shadow(color: shadowColor, radius: interactive ? 8 : 6, y: interactive ? 3 : 2)
+        case .circle:
+            content
+                .background(.ultraThinMaterial, in: Circle())
+                .overlay {
+                    Circle().strokeBorder(strokeColor, lineWidth: 0.75)
+                }
+                .shadow(color: shadowColor, radius: interactive ? 8 : 6, y: interactive ? 3 : 2)
+        }
+    }
+}
+
+extension View {
+    @ViewBuilder
+    func adaptiveGlassSurface(in shape: AdaptiveGlassShape, interactive: Bool = false) -> some View {
+        if #available(iOS 26.0, *), AdaptiveSurfaceMode.usesLiquidGlass {
+            switch shape {
+            case .capsule:
+                self.glassEffect(interactive ? .regular.interactive() : .regular, in: .capsule)
+            case .circle:
+                self.glassEffect(interactive ? .regular.interactive() : .regular, in: .circle)
+            }
+        } else {
+            self.modifier(LegacyFrostedGlassModifier(shape: shape, interactive: interactive))
+        }
+    }
+
+    @ViewBuilder
+    func adaptiveGlassButtonStyle(prominent: Bool = false) -> some View {
+        if #available(iOS 26.0, *), AdaptiveSurfaceMode.usesLiquidGlass {
+            if prominent {
+                self.buttonStyle(.glassProminent)
+            } else {
+                self.buttonStyle(.glass)
+            }
+        } else {
+            if prominent {
+                self.buttonStyle(.borderedProminent)
+            } else {
+                self.buttonStyle(.bordered)
+            }
+        }
+    }
+
+    @ViewBuilder
+    func adaptiveSoftScrollEdgeEffect(for edges: Edge.Set = .all) -> some View {
+        if #available(iOS 26.0, *), AdaptiveSurfaceMode.usesLiquidGlass {
+            self.scrollEdgeEffectStyle(.soft, for: edges)
+        } else {
+            self
+        }
+    }
+
+    @ViewBuilder
+    func adaptiveTabBarMinimizeOnScrollDown() -> some View {
+        if #available(iOS 26.0, *), AdaptiveSurfaceMode.usesLiquidGlass {
+            self.tabBarMinimizeBehavior(.onScrollDown)
+        } else {
+            self
+        }
+    }
+
+    @ViewBuilder
+    func adaptiveBottomSafeAreaBar<BarContent: View>(
+        isVisible: Bool = true,
+        @ViewBuilder content: () -> BarContent
+    ) -> some View {
+        if #available(iOS 26.0, *), AdaptiveSurfaceMode.usesLiquidGlass {
+            self.safeAreaBar(edge: .bottom) {
+                if isVisible {
+                    content()
+                }
+            }
+        } else {
+            self.safeAreaInset(edge: .bottom, spacing: 0) {
+                if isVisible {
+                    content()
+                        .frame(maxWidth: .infinity)
+                        .background(.bar)
+                        .overlay(alignment: .top) {
+                            Divider().opacity(0.45)
+                        }
+                }
             }
         }
     }

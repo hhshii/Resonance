@@ -1,3 +1,4 @@
+import ImageIO
 import SwiftUI
 import UIKit
 import WidgetKit
@@ -396,10 +397,19 @@ private struct HardwareSpotlightWidgetView: View {
 
     // MARK: - Artwork & Subviews
 
+    private static func loadWidgetHardwareImage(named assetName: String) -> UIImage? {
+        if let url = Bundle.main.url(forResource: assetName, withExtension: "heic", subdirectory: "WidgetHardwareAssets"),
+           let src = CGImageSourceCreateWithURL(url as CFURL, nil),
+           let cg = CGImageSourceCreateImageAtIndex(src, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary) {
+            return UIImage(cgImage: cg)
+        }
+        return UIImage(named: assetName)
+    }
+
     @ViewBuilder
     private func hardwareArtwork(assetName: String, fallbackSymbol: String, size: CGFloat) -> some View {
-        if UIImage(named: assetName) != nil {
-            Image(assetName)
+        if let uiImage = Self.loadWidgetHardwareImage(named: assetName) {
+            Image(uiImage: uiImage)
                 .resizable()
                 .widgetAccentedRenderingMode(.accentedDesaturated)
                 .scaledToFit()

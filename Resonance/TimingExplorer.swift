@@ -81,10 +81,18 @@ private struct TimingDistribution {
     }
 }
 
+enum TimingExplorerLayoutMode {
+    case combined
+    case matrixOnly
+    case comparisonOnly
+}
+
 struct TimingExplorer: View {
     private let report: ListeningReport
     private let distribution: TimingDistribution
     private let duration: (Double) -> String
+    private let layoutMode: TimingExplorerLayoutMode
+    private let fillsHeight: Bool
 
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -101,10 +109,17 @@ struct TimingExplorer: View {
     @State private var expandedDay = 0
     @State private var entranceProgress: Double = 0
 
-    init(report: ListeningReport, duration: @escaping (Double) -> String) {
+    init(
+        report: ListeningReport,
+        duration: @escaping (Double) -> String,
+        layoutMode: TimingExplorerLayoutMode = .combined,
+        fillsHeight: Bool = false
+    ) {
         self.report = report
         self.distribution = TimingDistribution(report: report)
         self.duration = duration
+        self.layoutMode = layoutMode
+        self.fillsHeight = fillsHeight
     }
 
     private var activeDay: Int {
@@ -151,107 +166,121 @@ struct TimingExplorer: View {
         let dayName = L10n.weekdayShort(shownDay, calendar: calendar)
         let clockRange = String(format: "%02d:00–%02d:00", shownHour, shownHour + 1)
 
-        VStack(alignment: .leading, spacing: 16) {
-            SculptedBentoCard(padding: 20, cornerRadius: 28, spacing: 14) {
-                // Header + Contextual 24h Day Detail Button (hidden in default overview; appears when a day is selected)
-                let showDayDetail = selectedDay != nil
-                let detailDay = selectedDay ?? lastSelectedDay ?? shownDay
-                let detailDayName = L10n.weekdayShort(detailDay, calendar: calendar)
+        let matrixCard = SculptedBentoCard(padding: 20, cornerRadius: 28, spacing: 14, fillsHeight: fillsHeight) {
+            // Header + Contextual 24h Day Detail Button (hidden in default overview; appears when a day is selected)
+            let showDayDetail = selectedDay != nil
+            let detailDay = selectedDay ?? lastSelectedDay ?? shownDay
+            let detailDayName = L10n.weekdayShort(detailDay, calendar: calendar)
 
-                HStack(alignment: .center, spacing: 8) {
-                    Text(L10n.tr("matrix.title"))
-                        .font(.headline.weight(.semibold))
-                        .tracking(-0.2)
-                        .lineLimit(1)
-                        .accessibilityAddTraits(.isHeader)
+            HStack(alignment: .center, spacing: 8) {
+                Text(L10n.tr("matrix.title"))
+                    .font(.headline.weight(.semibold))
+                    .tracking(-0.2)
+                    .lineLimit(1)
+                    .accessibilityAddTraits(.isHeader)
 
-                    Spacer(minLength: 4)
+                Spacer(minLength: 4)
 
-                    Button {
-                        guard let targetDay = selectedDay else { return }
-                        TactileEngine.shared.faderDetent()
-                        openDay = TimingDaySelection(day: targetDay)
-                    } label: {
-                        HStack(spacing: 3) {
-                            Text("\(detailDayName) · \(L10n.tr("gear.open_profile"))")
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.85)
-                            Image(systemName: "chevron.right")
-                                .font(.caption2.weight(.bold))
-                        }
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(Palette.accent)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(Palette.accent.opacity(0.11), in: Capsule())
-                    }
-                    .buttonStyle(TactileCardPressStyle(reduceMotion: reduceMotion, scale: 0.95))
-                    .opacity(showDayDetail ? 1 : 0)
-                    .scaleEffect(showDayDetail ? 1 : 0.94, anchor: .trailing)
-                    .allowsHitTesting(showDayDetail)
-                    .accessibilityHidden(!showDayDetail)
-                    .accessibilityLabel("\(detailDayName) \(L10n.tr("gear.open_profile"))")
-                    .accessibilityIdentifier("timing-open-day-detail")
-                    .animation(reduceMotion ? nil : .spring(duration: 0.22, bounce: 0.0), value: showDayDetail)
-                }
-                .contentShape(Rectangle())
-                .onTapGesture {
-                    if isInspecting { resetSelection() }
-                }
-
-                // Live Apple-Health-Style Hero Readout (tap readout area while inspecting to reset calmly)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(shownSec > 0 ? duration(shownSec) : L10n.tr("common.no_record"))
-                        .font(.system(size: 26, weight: .bold, design: .rounded))
-                        .tracking(-0.5)
-                        .monospacedDigit()
-                        .foregroundStyle(shownSec > 0 ? Color.primary : Palette.muted)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.76)
-                        .contentTransition(.numericText(value: shownSec))
-                        .animation(reduceMotion ? nil : Motion.snappy, value: shownSec)
-
-                    HStack(spacing: 5) {
-                        Text("\(dayName) \(clockRange)")
-                            .font(.caption.weight(.semibold))
-                            .monospacedDigit()
-                            .foregroundStyle(isInspecting ? palette.peak : Palette.accent)
+                Button {
+                    guard let targetDay = selectedDay else { return }
+                    TactileEngine.shared.faderDetent()
+                    openDay = TimingDaySelection(day: targetDay)
+                } label: {
+                    HStack(spacing: 3) {
+                        Text("\(detailDayName) · \(L10n.tr("gear.open_profile"))")
                             .lineLimit(1)
-                            .contentTransition(.numericText(value: Double(shownDay * 24 + shownHour)))
-                            .animation(reduceMotion ? nil : Motion.snappy, value: shownDay * 24 + shownHour)
-
-                        Text("·")
-                            .font(.caption)
-                            .foregroundStyle(Palette.subtleInk)
-
-                        Text(
-                            isInspecting
-                                ? (shownSec > 0
-                                   ? L10n.fmt("chart.day_share_fmt", L10n.sharePercent(hourShareOfDay))
-                                   : L10n.fmt("matrix.day_total_fmt", dayName, duration(shownDayTotal)))
-                                : "\(L10n.tr("common.peak")) · \(L10n.fmt("matrix.day_total_fmt", dayName, duration(shownDayTotal)))"
-                        )
-                        .font(.caption)
-                        .monospacedDigit()
-                        .foregroundStyle(Palette.muted)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.82)
+                            .minimumScaleFactor(0.85)
+                        Image(systemName: "chevron.right")
+                            .font(.caption2.weight(.bold))
                     }
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Palette.accent)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(Palette.accent.opacity(0.11), in: Capsule())
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
-                .onTapGesture {
-                    if isInspecting { resetSelection() }
-                }
-
-                if typeSize.isAccessibilitySize {
-                    accessibleGrid
-                } else {
-                    verticalScheduleChart(palette: palette)
-                }
+                .buttonStyle(TactileCardPressStyle(reduceMotion: reduceMotion, scale: 0.95))
+                .opacity(showDayDetail ? 1 : 0)
+                .scaleEffect(showDayDetail ? 1 : 0.94, anchor: .trailing)
+                .allowsHitTesting(showDayDetail)
+                .accessibilityHidden(!showDayDetail)
+                .accessibilityLabel("\(detailDayName) \(L10n.tr("gear.open_profile"))")
+                .accessibilityIdentifier("timing-open-day-detail")
+                .animation(reduceMotion ? nil : .spring(duration: 0.22, bounce: 0.0), value: showDayDetail)
+            }
+            .contentShape(Rectangle())
+            .onTapGesture {
+                if isInspecting { resetSelection() }
             }
 
-            comparison
+            // Live Apple-Health-Style Hero Readout (tap readout area while inspecting to reset calmly)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(shownSec > 0 ? duration(shownSec) : L10n.tr("common.no_record"))
+                    .font(.system(size: 26, weight: .bold, design: .rounded))
+                    .tracking(-0.5)
+                    .monospacedDigit()
+                    .foregroundStyle(shownSec > 0 ? Color.primary : Palette.muted)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.76)
+                    .contentTransition(.numericText(value: shownSec))
+                    .animation(reduceMotion ? nil : Motion.snappy, value: shownSec)
+
+                HStack(spacing: 5) {
+                    Text("\(dayName) \(clockRange)")
+                        .font(.caption.weight(.semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(isInspecting ? palette.peak : Palette.accent)
+                        .lineLimit(1)
+                        .contentTransition(.numericText(value: Double(shownDay * 24 + shownHour)))
+                        .animation(reduceMotion ? nil : Motion.snappy, value: shownDay * 24 + shownHour)
+
+                    Text("·")
+                        .font(.caption)
+                        .foregroundStyle(Palette.subtleInk)
+
+                    Text(
+                        isInspecting
+                            ? (shownSec > 0
+                               ? L10n.fmt("chart.day_share_fmt", L10n.sharePercent(hourShareOfDay))
+                               : L10n.fmt("matrix.day_total_fmt", dayName, duration(shownDayTotal)))
+                            : "\(L10n.tr("common.peak")) · \(L10n.fmt("matrix.day_total_fmt", dayName, duration(shownDayTotal)))"
+                    )
+                    .font(.caption)
+                    .monospacedDigit()
+                    .foregroundStyle(Palette.muted)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.82)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+            .onTapGesture {
+                if isInspecting { resetSelection() }
+            }
+
+            if typeSize.isAccessibilitySize {
+                accessibleGrid
+            } else {
+                verticalScheduleChart(palette: palette)
+            }
+
+            if fillsHeight {
+                Spacer(minLength: 0)
+            }
+        }
+
+        Group {
+            switch layoutMode {
+            case .combined:
+                VStack(alignment: .leading, spacing: 16) {
+                    matrixCard
+                    comparison
+                }
+            case .matrixOnly:
+                matrixCard
+            case .comparisonOnly:
+                comparison
+            }
         }
         .sheet(item: $openDay) { item in
             TimingDayDetailSheet(
@@ -459,7 +488,7 @@ struct TimingExplorer: View {
             return L10n.fmt("matrix.diff_peak_fmt", L10n.daypart(wdPeak), L10n.daypart(wePeak))
         }()
 
-        return SculptedBentoCard(padding: 20, cornerRadius: 28, spacing: 14) {
+        return SculptedBentoCard(padding: 20, cornerRadius: 28, spacing: 14, fillsHeight: fillsHeight) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(L10n.tr("matrix.weekday_vs_weekend"))
                     .font(.headline.weight(.semibold))
@@ -511,6 +540,10 @@ struct TimingExplorer: View {
                     }
                 }
             }
+
+            if fillsHeight {
+                Spacer(minLength: 0)
+            }
         }
     }
 
@@ -547,24 +580,31 @@ struct TimingExplorer: View {
 
 // MARK: - @Animatable Apple Health Vertical 24-Hour Weekday Schedule Canvas
 
-@Animatable
-private struct WeekdayScheduleCanvas: View {
-    @AnimatableIgnored let hours: [Double]
-    @AnimatableIgnored let maxHour: Double
-    @AnimatableIgnored let capsuleThreshold: Double
-    @AnimatableIgnored let peakDay: Int
-    @AnimatableIgnored let peakHour: Int
-    @AnimatableIgnored let dayLabels: [String]
-    @AnimatableIgnored let selectedDay: Int?
-    @AnimatableIgnored let selectedHour: Int?
-    @AnimatableIgnored let isDark: Bool
-    @AnimatableIgnored let lightColor: Color
-    @AnimatableIgnored let normalColor: Color
-    @AnimatableIgnored let highColor: Color
-    @AnimatableIgnored let peakColor: Color
+private struct WeekdayScheduleCanvas: View, Animatable {
+    let hours: [Double]
+    let maxHour: Double
+    let capsuleThreshold: Double
+    let peakDay: Int
+    let peakHour: Int
+    let dayLabels: [String]
+    let selectedDay: Int?
+    let selectedHour: Int?
+    let isDark: Bool
+    let lightColor: Color
+    let normalColor: Color
+    let highColor: Color
+    let peakColor: Color
 
     var entranceProgress: Double
     var focusProgress: Double
+
+    var animatableData: AnimatablePair<Double, Double> {
+        get { AnimatablePair(entranceProgress, focusProgress) }
+        set {
+            entranceProgress = newValue.first
+            focusProgress = newValue.second
+        }
+    }
 
     /// Smooth continuous perceptual color across the single theme ramp (no harsh 4-step banding).
     private func continuousThemeColor(for ratio: Double) -> Color {

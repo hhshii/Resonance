@@ -28,6 +28,7 @@ struct ChartsStudioStage: View {
     let onOpenMonthJump: (Date) -> Void
     let onRefresh: () async -> Void
 
+    @State private var clockFocusedHour: Int?
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var scheme
@@ -53,18 +54,19 @@ struct ChartsStudioStage: View {
         let _ = themeColor
         ScrollView(showsIndicators: false) {
             AdaptiveDashboardColumns(columnSpacing: 18, rowSpacing: 16, leadingWeight: sectionLeadingWeight) { ctx in
-                TactileSegmentedBar(
-                    title: L10n.tr("tab.rhythm"),
-                    options: ChartStudioSection.allCases,
-                    selection: $section,
-                    usesGlass: false,
-                    accessibilityId: "charts-section-picker",
-                    label: \.localizedTitle,
-                    optionId: { "charts-section-\($0.rawValue)" }
-                )
-                .frame(maxWidth: horizontalSizeClass == .regular ? 440 : .infinity)
-                .frame(maxWidth: .infinity)
-                .dashboardColumn(.fullWidth)
+                if !ctx.useTwoColumns {
+                    TactileSegmentedBar(
+                        title: L10n.tr("tab.rhythm"),
+                        options: ChartStudioSection.allCases,
+                        selection: $section,
+                        usesGlass: false,
+                        accessibilityId: "charts-section-picker",
+                        label: \.localizedTitle,
+                        optionId: { "charts-section-\($0.rawValue)" }
+                    )
+                    .frame(maxWidth: .infinity)
+                    .dashboardColumn(.fullWidth)
+                }
 
                 switch section {
                 case .trend:
@@ -73,23 +75,61 @@ struct ChartsStudioStage: View {
                         duration: duration,
                         title: L10n.tr("chart.multiscale_title"),
                         compact: false,
-                        fillsHeight: ctx.isWideUnfolded && !highlights.facts.isEmpty,
+                        fillsHeight: false,
                         accessibilityPrefix: "charts-trend"
                     )
-                    .dashboardColumn(ctx.isWideUnfolded && !highlights.facts.isEmpty ? .rowLeading : .leading)
+                    .dashboardColumn(ctx.isWideUnfolded ? .fullWidth : .leading)
 
-                    listeningFactsSection(fillsHeight: ctx.isWideUnfolded)
-                        .dashboardColumn(ctx.isWideUnfolded ? .rowTrailing : .trailing)
+                    let factsCols = typeSize.isAccessibilitySize ? 1 : (ctx.tier == .expanded ? 3 : (ctx.isWideUnfolded ? 2 : 1))
+                    listeningFactsSection(columnCount: factsCols)
+                        .dashboardColumn(ctx.isWideUnfolded ? .fullWidth : .trailing)
 
                 case .clock:
-                    CircadianChronometerSection(
-                        signature: signature,
-                        duration: duration
-                    )
-                    .dashboardColumn(.leading)
+                    if ctx.isWideUnfolded {
+                        CircadianChronometerSection(
+                            signature: signature,
+                            duration: duration,
+                            layoutMode: .dialOnly,
+                            fillsHeight: true,
+                            focusedHour: $clockFocusedHour
+                        )
+                        .dashboardColumn(.rowLeading)
 
-                    TimingExplorer(report: report, duration: duration)
-                        .dashboardColumn(.trailing)
+                        TimingExplorer(
+                            report: report,
+                            duration: duration,
+                            layoutMode: .matrixOnly,
+                            fillsHeight: true
+                        )
+                        .dashboardColumn(.rowTrailing)
+
+                        CircadianChronometerSection(
+                            signature: signature,
+                            duration: duration,
+                            layoutMode: .daypartsOnly,
+                            fillsHeight: true,
+                            focusedHour: $clockFocusedHour
+                        )
+                        .dashboardColumn(.rowLeading)
+
+                        TimingExplorer(
+                            report: report,
+                            duration: duration,
+                            layoutMode: .comparisonOnly,
+                            fillsHeight: true
+                        )
+                        .dashboardColumn(.rowTrailing)
+                    } else {
+                        CircadianChronometerSection(
+                            signature: signature,
+                            duration: duration,
+                            focusedHour: $clockFocusedHour
+                        )
+                        .dashboardColumn(.leading)
+
+                        TimingExplorer(report: report, duration: duration)
+                            .dashboardColumn(.trailing)
+                    }
 
                 case .calendar:
                     let monthCtx = activeMonthContext
@@ -107,12 +147,12 @@ struct ChartsStudioStage: View {
                         .dashboardColumn(ctx.isWideUnfolded ? .fullWidth : .leading)
                     }
                     if ctx.isWideUnfolded {
-                        monthlyCalendarCard(ctx: monthCtx, fillsHeight: true)
+                        monthlyCalendarCard(ctx: monthCtx, fillsHeight: true, hideSelectedBanner: true)
                             .dashboardColumn(.rowLeading)
                         selectedDaySpotlightCard(ctx: monthCtx, fillsHeight: true)
                             .dashboardColumn(.rowTrailing)
                     } else {
-                        monthlyCalendarCard(ctx: monthCtx, fillsHeight: false)
+                        monthlyCalendarCard(ctx: monthCtx, fillsHeight: false, hideSelectedBanner: false)
                             .dashboardColumn(typeSize.isAccessibilitySize || report.days.count < 7 ? .fullWidth : .trailing)
                     }
                 }
@@ -120,7 +160,7 @@ struct ChartsStudioStage: View {
             .padding(.top, 2)
             .padding(.bottom, 34)
         }
-        .scrollEdgeEffectStyle(.soft, for: .bottom)
+        .adaptiveSoftScrollEdgeEffect(for: .bottom)
         .trackStudioScrollHeader()
         .refreshable { await onRefresh() }
     }
@@ -128,38 +168,48 @@ struct ChartsStudioStage: View {
     // MARK: - Listening Superlatives & Records ("聆听趣闻")
 
     @ViewBuilder
-    private func listeningFactsSection(fillsHeight: Bool) -> some View {
+    private func listeningFactsSection(columnCount: Int) -> some View {
+        let isGrid = columnCount >= 2
         if !highlights.facts.isEmpty {
-            SculptedBentoCard(padding: 18, cornerRadius: 26, spacing: 0, fillsHeight: fillsHeight) {
+            SculptedBentoCard(padding: 18, cornerRadius: 26, spacing: isGrid ? 12 : 0, fillsHeight: false) {
                 Text(L10n.tr("highlights.facts_title"))
                     .font(.headline.weight(.semibold))
                     .tracking(-0.2)
-                    .padding(.bottom, 10)
+                    .padding(.bottom, isGrid ? 0 : 10)
                     .accessibilityAddTraits(.isHeader)
                     .accessibilityIdentifier("highlights-facts-title")
 
-                ForEach(Array(highlights.facts.enumerated()), id: \.element.id) { idx, fact in
-                    factRow(fact)
-
-                    if idx + 1 < highlights.facts.count {
-                        EditorialRule()
+                if isGrid {
+                    let cols = Array(repeating: GridItem(.flexible(), spacing: 12), count: columnCount)
+                    LazyVGrid(columns: cols, spacing: 10) {
+                        ForEach(highlights.facts) { fact in
+                            factRow(fact, compactWell: true)
+                        }
                     }
-                }
+                } else {
+                    ForEach(Array(highlights.facts.enumerated()), id: \.element.id) { idx, fact in
+                        factRow(fact, compactWell: false)
 
-                if fillsHeight {
-                    Spacer(minLength: 0)
+                        if idx + 1 < highlights.facts.count {
+                            EditorialRule()
+                        }
+                    }
                 }
             }
         }
     }
 
-    private func factRow(_ fact: ListeningFunFact) -> some View {
-        HStack(alignment: .center, spacing: 12) {
+    private func factRow(_ fact: ListeningFunFact, compactWell: Bool) -> some View {
+        let iconTint = fact.accent.color
+        return HStack(alignment: .center, spacing: 12) {
             Image(systemName: fact.icon)
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(fact.accent.color)
+                .foregroundStyle(iconTint)
                 .frame(width: 34, height: 34)
-                .background(fact.accent.color.opacity(0.13), in: Circle())
+                .background(iconTint.opacity(scheme == .dark ? 0.16 : 0.13), in: Circle())
+                .overlay(
+                    Circle().strokeBorder(iconTint.opacity(scheme == .dark ? 0.22 : 0.14), lineWidth: 0.5)
+                )
                 .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 2.5) {
@@ -184,7 +234,14 @@ struct ChartsStudioStage: View {
                 .lineLimit(1)
                 .fixedSize(horizontal: true, vertical: false)
         }
-        .padding(.vertical, 10)
+        .padding(.vertical, compactWell ? 11 : 10)
+        .padding(.horizontal, compactWell ? 13 : 0)
+        .background {
+            if compactWell {
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .fill(Palette.innerWell)
+            }
+        }
         .accessibilityElement(children: .combine)
     }
 
@@ -225,7 +282,7 @@ struct ChartsStudioStage: View {
         )
     }
 
-    private func monthlyCalendarCard(ctx: ActiveMonthContext, fillsHeight: Bool) -> some View {
+    private func monthlyCalendarCard(ctx: ActiveMonthContext, fillsHeight: Bool, hideSelectedBanner: Bool = false) -> some View {
         let months = ctx.months
         let monthIndex = ctx.monthIndex
         let month = ctx.month
@@ -282,7 +339,7 @@ struct ChartsStudioStage: View {
                 }
             }
 
-            if let selected {
+            if !hideSelectedBanner, let selected {
                 Button {
                     guard selected.seconds > 0 else { return }
                     TactileEngine.shared.faderDetent(accent: true)
@@ -415,12 +472,35 @@ struct ChartsStudioStage: View {
                     .tracking(-0.2)
                 Spacer(minLength: 4)
                 if let selected {
-                    Text(L10n.dateYMDWeekday(selected.date))
-                        .font(.caption.weight(.semibold))
-                        .monospacedDigit()
-                        .foregroundStyle(Palette.accent)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
+                    if selected.seconds > 0 {
+                        Button {
+                            TactileEngine.shared.faderDetent(accent: true)
+                            onInspectDay(selected)
+                        } label: {
+                            HStack(spacing: 4) {
+                                Text(L10n.dateYMDWeekday(selected.date))
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.8)
+                                Image(systemName: "chevron.right")
+                                    .font(.caption2.weight(.bold))
+                            }
+                            .font(.caption.weight(.semibold))
+                            .monospacedDigit()
+                            .foregroundStyle(Palette.accent)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(Palette.accent.opacity(scheme == .dark ? 0.18 : 0.10), in: Capsule())
+                        }
+                        .buttonStyle(TactileCardPressStyle(reduceMotion: reduceMotion, scale: 0.96))
+                        .hoverEffect(.highlight)
+                    } else {
+                        Text(L10n.dateYMDWeekday(selected.date))
+                            .font(.caption.weight(.semibold))
+                            .monospacedDigit()
+                            .foregroundStyle(Palette.muted)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                    }
                 }
             }
 
@@ -435,6 +515,7 @@ struct ChartsStudioStage: View {
                         .animation(reduceMotion ? nil : Motion.snappy, value: selected.id)
                         .lineLimit(1)
                         .minimumScaleFactor(0.75)
+                        .accessibilityIdentifier("calendar-day-reading")
 
                     let hasRatio = selected.seconds > 0 && avgDay > 0
                     let ratio = avgDay > 0 ? selected.seconds / avgDay : 0
@@ -790,12 +871,12 @@ private struct GitHubListeningHeatmap: View {
     }
 
     private func resolvedGridMetrics(weekCount: Int) -> (cellSize: CGFloat, cellGap: CGFloat) {
-        guard availableWidth >= 680, weekCount > 0 else { return (11.5, 3.2) }
-        let plotWidth = max(240, availableWidth - 74)
+        guard availableWidth >= 640, weekCount > 0 else { return (11.5, 3.2) }
+        let plotWidth = max(240, availableWidth - 62)
         let step = plotWidth / CGFloat(weekCount)
-        if step >= 14.2 {
-            let gap: CGFloat = step >= 18.0 ? 4.0 : 3.4
-            let cell = min(15.5, max(11.5, floor((step - gap) * 2) / 2))
+        if step >= 11.5 {
+            let gap: CGFloat = step >= 17.5 ? 3.8 : (step >= 14.0 ? 3.2 : 2.6)
+            let cell = min(15.5, max(9.0, floor((step - gap) * 2) / 2))
             return (cell, gap)
         }
         return (11.5, 3.2)
@@ -892,72 +973,82 @@ private struct GitHubListeningHeatmap: View {
                 .fixedSize(horizontal: true, vertical: false)
                 .accessibilityHidden(true)
 
-                ScrollView(.horizontal, showsIndicators: false) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        // Top GitHub Month Header Row
-                        ZStack(alignment: .leading) {
-                            Color.clear.frame(width: CGFloat(weekCount) * colStep, height: 14)
-                            ForEach(monthHeaders, id: \.week) { header in
-                                Text(header.label)
-                                    .font(.system(size: 10, weight: .medium))
-                                    .foregroundStyle(Palette.subtleInk)
-                                    .fixedSize()
-                                    .offset(x: CGFloat(header.week) * colStep)
-                            }
-                        }
-
-                        // Single-Pass Metal Canvas with batched level paths (5 fills + 1 stroke instead of 730 draw calls!)
-                        let gridWidth = CGFloat(weekCount) * colStep - cellGap
-                        let gridHeight = 7.0 * colStep - cellGap
-                        Canvas { ctx, _ in
-                            let strokeColor = scheme == .dark ? Color.white.opacity(0.05) : Color.black.opacity(0.04)
-                            let pickedID = selectedDate
-                            var bucketPaths = Array(repeating: Path(), count: 5)
-                            var allBorders = Path()
-                            var pickedPath: Path?
-
-                            for week in 0..<weekCount {
-                                let x = CGFloat(week) * colStep
-                                for row in 0..<7 {
-                                    let idx = week * 7 + row
-                                    guard padded.indices.contains(idx), let day = padded[idx] else { continue }
-                                    let lvl = Int(levels[idx])
-                                    let rect = CGRect(x: x, y: CGFloat(row) * colStep, width: cellSize, height: cellSize)
-                                    bucketPaths[lvl].addRoundedRect(in: rect, cornerSize: CGSize(width: 3.2, height: 3.2))
-                                    if day.id == pickedID {
-                                        pickedPath = Path(roundedRect: rect.insetBy(dx: 0.75, dy: 0.75), cornerRadius: 2.6)
-                                    } else {
-                                        allBorders.addRoundedRect(in: rect, cornerSize: CGSize(width: 3.2, height: 3.2))
-                                    }
-                                }
-                            }
-                            for lvl in 0..<5 where !bucketPaths[lvl].isEmpty {
-                                ctx.fill(bucketPaths[lvl], with: .color(paletteColors[lvl]))
-                            }
-                            ctx.stroke(allBorders, with: .color(strokeColor), lineWidth: 0.5)
-                            if let pickedPath {
-                                ctx.stroke(pickedPath, with: .color(Color.primary), lineWidth: 1.5)
-                            }
-                        }
-                        .frame(width: max(cellSize, gridWidth), height: gridHeight)
-                        .contentShape(Rectangle())
-                        .onTapGesture { location in
-                            let week = Int(floor(location.x / colStep))
-                            let row = Int(floor(location.y / colStep))
-                            guard (0..<weekCount).contains(week), (0..<7).contains(row) else { return }
-                            let idx = week * 7 + row
-                            guard padded.indices.contains(idx), let day = padded[idx] else { return }
-                            let lvl = levels[idx]
-                            TactileEngine.shared.dialTick(intensityNormalized: lvl > 0 ? 0.5 : 0.2)
-                            withAnimation(reduceMotion ? nil : Motion.snappy) {
-                                selectedDate = day.id
-                            }
+                let heatmapContent = VStack(alignment: .leading, spacing: 4) {
+                    // Top GitHub Month Header Row
+                    ZStack(alignment: .leading) {
+                        Color.clear.frame(width: CGFloat(weekCount) * colStep, height: 14)
+                        ForEach(monthHeaders, id: \.week) { header in
+                            Text(header.label)
+                                .font(.system(size: 10, weight: .medium))
+                                .foregroundStyle(Palette.subtleInk)
+                                .fixedSize()
+                                .offset(x: CGFloat(header.week) * colStep)
                         }
                     }
-                    .padding(.vertical, 2)
+
+                    // Single-Pass Metal Canvas with batched level paths (5 fills + 1 stroke instead of 730 draw calls!)
+                    let gridWidth = CGFloat(weekCount) * colStep - cellGap
+                    let gridHeight = 7.0 * colStep - cellGap
+                    Canvas { ctx, _ in
+                        let strokeColor = scheme == .dark ? Color.white.opacity(0.05) : Color.black.opacity(0.04)
+                        let pickedID = selectedDate
+                        var bucketPaths = Array(repeating: Path(), count: 5)
+                        var allBorders = Path()
+                        var pickedPath: Path?
+
+                        for week in 0..<weekCount {
+                            let x = CGFloat(week) * colStep
+                            for row in 0..<7 {
+                                let idx = week * 7 + row
+                                guard padded.indices.contains(idx), let day = padded[idx] else { continue }
+                                let lvl = Int(levels[idx])
+                                let rect = CGRect(x: x, y: CGFloat(row) * colStep, width: cellSize, height: cellSize)
+                                bucketPaths[lvl].addRoundedRect(in: rect, cornerSize: CGSize(width: 3.2, height: 3.2))
+                                if day.id == pickedID {
+                                    pickedPath = Path(roundedRect: rect.insetBy(dx: 0.75, dy: 0.75), cornerRadius: 2.6)
+                                } else {
+                                    allBorders.addRoundedRect(in: rect, cornerSize: CGSize(width: 3.2, height: 3.2))
+                                }
+                            }
+                        }
+                        for lvl in 0..<5 where !bucketPaths[lvl].isEmpty {
+                            ctx.fill(bucketPaths[lvl], with: .color(paletteColors[lvl]))
+                        }
+                        ctx.stroke(allBorders, with: .color(strokeColor), lineWidth: 0.5)
+                        if let pickedPath {
+                            ctx.stroke(pickedPath, with: .color(Color.primary), lineWidth: 1.5)
+                        }
+                    }
+                    .frame(width: max(cellSize, gridWidth), height: gridHeight)
+                    .contentShape(Rectangle())
+                    .onTapGesture { location in
+                        let week = Int(floor(location.x / colStep))
+                        let row = Int(floor(location.y / colStep))
+                        guard (0..<weekCount).contains(week), (0..<7).contains(row) else { return }
+                        let idx = week * 7 + row
+                        guard padded.indices.contains(idx), let day = padded[idx] else { return }
+                        let lvl = levels[idx]
+                        TactileEngine.shared.dialTick(intensityNormalized: lvl > 0 ? 0.5 : 0.2)
+                        withAnimation(reduceMotion ? nil : Motion.snappy) {
+                            selectedDate = day.id
+                        }
+                    }
                 }
-                .frame(maxWidth: .infinity)
-                .defaultScrollAnchor(.trailing)
+                .padding(.vertical, 2)
+
+                let fitsDirectly = availableWidth >= 640 && (CGFloat(weekCount) * colStep - cellGap) <= max(240, availableWidth - 54)
+                Group {
+                    if fitsDirectly {
+                        heatmapContent
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    } else {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            heatmapContent
+                        }
+                        .frame(maxWidth: .infinity)
+                        .defaultScrollAnchor(.trailing)
+                    }
+                }
                 .modifier(LeftToRightGradientReveal(progress: reduceMotion ? 1.0 : revealProgress))
                 .task {
                     guard revealProgress < 0.999 else { return }
@@ -1103,6 +1194,7 @@ struct TimelineDaySheet: View {
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var breakdown: ListeningDayBreakdown?
     @State private var selectedDeviceID: String?
@@ -1172,7 +1264,7 @@ struct TimelineDaySheet: View {
 
         NavigationStack {
             ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 16) {
+                AdaptiveDashboardColumns(columnSpacing: 18, rowSpacing: 16, leadingWeight: 0.46) { ctx in
                     // 1. Compact Day Hero Card
                     SculptedBentoCard(padding: 20, cornerRadius: 26, spacing: 12) {
                         VStack(alignment: .leading, spacing: 6) {
@@ -1219,10 +1311,12 @@ struct TimelineDaySheet: View {
                             }
                         }
                     }
+                    .dashboardColumn(ctx.useTwoColumns ? .leading : .fullWidth)
 
                     // 2. Headphones Used Today
                     if !devices.isEmpty, let detail = breakdown {
                         dayDevicesCard(devices: devices, dayInterval: detail.dayInterval, deviceSum: detail.deviceSumSeconds)
+                            .dashboardColumn(ctx.useTwoColumns ? .leading : .fullWidth)
                     } else if (breakdown == nil || samples.isEmpty) && day.seconds > 0 {
                         SculptedBentoCard(padding: 18, cornerRadius: 24, spacing: 0) {
                             HStack(spacing: 10) {
@@ -1232,6 +1326,7 @@ struct TimelineDaySheet: View {
                                     .foregroundStyle(Palette.muted)
                             }
                         }
+                        .dashboardColumn(ctx.useTwoColumns ? .leading : .fullWidth)
                     }
 
                     // 3. 24-Hour Timeline Strip & Chronological Listening Sessions
@@ -1242,12 +1337,12 @@ struct TimelineDaySheet: View {
                             devices: devices,
                             dayInterval: detail.dayInterval
                         )
+                        .dashboardColumn(ctx.useTwoColumns ? .trailing : .fullWidth)
                     }
                 }
-                .padding(.horizontal, 18)
                 .padding(.vertical, 16)
             }
-            .scrollEdgeEffectStyle(.soft, for: .all)
+            .adaptiveSoftScrollEdgeEffect(for: .all)
             .background(Palette.canvas)
             .navigationTitle(L10n.tr("calendar.day_sheet_title"))
             .navigationBarTitleDisplayMode(.inline)
@@ -1258,6 +1353,7 @@ struct TimelineDaySheet: View {
             }
         }
         .presentationDetents([.large])
+        .presentationSizing(.page)
         .presentationDragIndicator(.hidden)
         .presentationCornerRadius(34)
         .task(id: breakdownKey) {
@@ -1606,6 +1702,7 @@ struct MonthJumpSheet: View {
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.appThemeColor) private var themeColor
     @State private var activeYear: Int
@@ -1738,7 +1835,8 @@ struct MonthJumpSheet: View {
 
     private func monthGrid(for year: Int) -> some View {
         let onAccent = themeColor.onAccentInk(scheme: scheme)
-        return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 10) {
+        let colCount = horizontalSizeClass == .regular ? 4 : 3
+        return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: colCount), spacing: 10) {
             ForEach(1...12, id: \.self) { m in
                 let entry = periodFor(year: year, month: m)
                 let isSelected = entry.map { calendar.isDate($0.date, equalTo: selectedMonth, toGranularity: .month) } ?? false

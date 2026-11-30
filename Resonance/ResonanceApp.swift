@@ -79,6 +79,7 @@ private struct ReportSnapshot: Sendable {
     let signature: ListeningSignature
     let persona: AcousticPersona
     let highlights: ListeningHighlights
+    var isFromLaunchCache: Bool = false
 }
 
 private enum AppModal: String, Identifiable {
@@ -95,15 +96,62 @@ struct ListeningView: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.openURL) private var openURL
     @Environment(\.calendar) private var calendar
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
 
     @State private var todayStart = Calendar.current.startOfDay(for: .now)
-    @State private var space: ResonanceSpace = .today
-    @State private var chartSection: ChartStudioSection = .trend
+    @State private var space: ResonanceSpace = {
+        #if targetEnvironment(simulator)
+        let args = ProcessInfo.processInfo.arguments
+        if let idx = args.firstIndex(of: "-ResonanceStartTab"), idx + 1 < args.count {
+            switch args[idx + 1] {
+            case "overview": return .overview
+            case "trend", "clock", "calendar": return .charts
+            case "gear", "headphones", "compare": return .headphones
+            default: return .today
+            }
+        }
+        #endif
+        return .today
+    }()
+    @State private var chartSection: ChartStudioSection = {
+        #if targetEnvironment(simulator)
+        let args = ProcessInfo.processInfo.arguments
+        if let idx = args.firstIndex(of: "-ResonanceStartTab"), idx + 1 < args.count {
+            switch args[idx + 1] {
+            case "clock": return .clock
+            case "calendar": return .calendar
+            default: return .trend
+            }
+        }
+        #endif
+        return .trend
+    }()
+    @State private var hardwareMode: HardwareStageMode = {
+        #if targetEnvironment(simulator)
+        let args = ProcessInfo.processInfo.arguments
+        if let idx = args.firstIndex(of: "-ResonanceStartTab"), idx + 1 < args.count, args[idx + 1] == "compare" {
+            return .compare
+        }
+        #endif
+        return .gallery
+    }()
     @State private var chosenCalendarDate: Date?
     @State private var monthJumpAnchor: Date?
     @State private var inspectedDay: ListeningDay?
-    @State private var modal: AppModal?
+    @State private var modal: AppModal? = {
+        #if targetEnvironment(simulator)
+        let args = ProcessInfo.processInfo.arguments
+        if let idx = args.firstIndex(of: "-ResonanceStartModal"), idx + 1 < args.count {
+            switch args[idx + 1] {
+            case "poster": return .poster
+            case "settings": return .settings
+            default: return nil
+            }
+        }
+        #endif
+        return nil
+    }()
     @State private var customStart = Calendar.current.date(byAdding: .day, value: -29, to: .now) ?? .now
     @State private var customEnd = Date.now
     @State private var snapshotCache: [ReportKey: ReportSnapshot] = [:]
@@ -168,6 +216,16 @@ struct ListeningView: View {
         return found.disambiguatedName(among: store.headphones)
     }
 
+    private var isTodaySyncingLive: Bool {
+        let syncingStore = store.isLoading || store.isAwaitingInitialLiveRead || store.isRestoringLaunchCache || store.isFilteringSamples
+        let computingLive = currentAll == nil && !store.samples.isEmpty
+        return syncingStore || computingLive
+    }
+
+    private func isTodayDetailsLoading(for snapshot: ReportSnapshot) -> Bool {
+        return isTodaySyncingLive && snapshot.isFromLaunchCache && snapshot.today.breakdown == nil
+    }
+
     private var hasActiveFilter: Bool {
         store.range != .all
     }
@@ -182,17 +240,22 @@ struct ListeningView: View {
                 TabView(selection: $space) {
                     Tab(L10n.tr("hero.switch.tab.today"), systemImage: "sun.max.fill", value: ResonanceSpace.today) {
                         tabCanvas(for: .today, expectedKey: allKey, snapshot: displayedAllSnapshot, spotlight: nil, allowEmptyDeviceReport: true) { snapshot in
+                            let detailsLoading = isTodayDetailsLoading(for: snapshot)
                             ScrollView(showsIndicators: false) {
                                 TodayFullScreenStage(
-                                    summary: snapshot.today,
+                                    summary: detailsLoading && !snapshot.today.hasRecord
+                                        ? .empty(for: snapshot.today.date, referenceAverageSeconds: snapshot.today.referenceAverageSeconds)
+                                        : snapshot.today,
                                     allHeadphones: store.headphones,
                                     calendar: calendar,
-                                    duration: L10n.duration
+                                    duration: L10n.duration,
+                                    isDetailsLoading: detailsLoading,
+                                    isSyncingLive: isTodaySyncingLive
                                 )
                                 .padding(.top, 4)
                                 .padding(.bottom, 34)
                             }
-                            .scrollEdgeEffectStyle(.soft, for: .bottom)
+                            .adaptiveSoftScrollEdgeEffect(for: .bottom)
                             .trackStudioScrollHeader()
                             .refreshable { await store.pullToRefresh() }
                         }
@@ -235,6 +298,7 @@ struct ListeningView: View {
                     Tab(L10n.tr("tab.headphones"), systemImage: "airpodspro", value: ResonanceSpace.headphones) {
                         tabCanvas(for: .headphones, expectedKey: allKey, snapshot: displayedAllSnapshot, spotlight: nil, allowEmptyDeviceReport: true) { snapshot in
                             HeadphonesStudioStage(
+                                mode: $hardwareMode,
                                 devices: snapshot.devices,
                                 awards: snapshot.highlights.awards,
                                 allHeadphones: store.headphones,
@@ -246,7 +310,20 @@ struct ListeningView: View {
                     }
                 }
                 .tabViewStyle(.tabBarOnly)
-                .tabBarMinimizeBehavior(.onScrollDown)
+                .adaptiveTabBarMinimizeOnScrollDown()
+                .background {
+                    // Native iPadOS / hardware keyboard shortcuts (⌘1–⌘4 tabs, ⌘, settings, ⌘R refresh)
+                    Group {
+                        Button("") { space = .today }.keyboardShortcut("1", modifiers: .command)
+                        Button("") { space = .overview }.keyboardShortcut("2", modifiers: .command)
+                        Button("") { space = .charts }.keyboardShortcut("3", modifiers: .command)
+                        Button("") { space = .headphones }.keyboardShortcut("4", modifiers: .command)
+                        Button("") { modal = .settings }.keyboardShortcut(",", modifiers: .command)
+                        Button("") { Task { await store.pullToRefresh() } }.keyboardShortcut("r", modifiers: .command)
+                    }
+                    .hidden()
+                    .accessibilityHidden(true)
+                }
             }
         }
         .tint(activeTheme.accent)
@@ -319,6 +396,10 @@ struct ListeningView: View {
                 customEnd: customEnd,
                 periodLabel: inspectedDeviceReport.map { period($0) } ?? store.range.label,
                 duration: L10n.duration,
+                currentOverride: store.override(for: liveDevice.id),
+                onSaveOverride: { override in
+                    store.setHeadphoneOverride(override, for: liveDevice.id)
+                },
                 onDismiss: {
                     inspectedDevice = nil
                 }
@@ -440,27 +521,48 @@ struct ListeningView: View {
         allowEmptyDeviceReport: Bool = false,
         @ViewBuilder content: @escaping (ReportSnapshot) -> Content
     ) -> some View {
-        StudioTabChrome(spotlight: spotlight) {
+        StudioTabChrome(spotlight: spotlight) { isWideHeader in
             VStack(spacing: 6) {
-                studioTopBar(for: targetSpace, snapshot: snapshot)
+                studioTopBar(for: targetSpace, snapshot: snapshot, isWideHeader: isWideHeader)
                 StudioErrorBanner(store: store)
             }
         } content: {
+            #if targetEnvironment(simulator)
+            let previewTodayLoading = targetSpace == .today && ProcessInfo.processInfo.arguments.contains("-ResonancePreviewTodayLoading")
+            #else
+            let previewTodayLoading = false
+            #endif
             if store.allHeadphonesExcluded {
                 allExcludedStage
+            } else if previewTodayLoading {
+                ScrollView(showsIndicators: false) {
+                    TodayLoadingStage(date: todayStart, calendar: calendar)
+                        .padding(.top, 4)
+                        .padding(.bottom, 34)
+                }
+                .adaptiveSoftScrollEdgeEffect(for: .bottom)
+                .trackStudioScrollHeader()
             } else if let snapshot {
                 if snapshot.key == expectedKey && snapshot.report.seconds == 0 && (!allowEmptyDeviceReport || snapshot.devices.isEmpty) {
                     emptyFilterStage(for: targetSpace)
                 } else {
                     content(snapshot)
                 }
-            } else {
-                VStack(spacing: 0) {
-                    DashboardLoadingPlaceholder()
-                        .padding(.horizontal, 18)
-                        .padding(.top, 20)
-                    Spacer()
+            } else if targetSpace == .today {
+                ScrollView(showsIndicators: false) {
+                    TodayLoadingStage(date: todayStart, calendar: calendar)
+                        .padding(.top, 4)
+                        .padding(.bottom, 34)
                 }
+                .adaptiveSoftScrollEdgeEffect(for: .bottom)
+                .trackStudioScrollHeader()
+            } else {
+                ScrollView(showsIndicators: false) {
+                    DashboardLoadingPlaceholder()
+                        .padding(.top, 8)
+                        .padding(.bottom, 34)
+                }
+                .adaptiveSoftScrollEdgeEffect(for: .bottom)
             }
         }
     }
@@ -476,7 +578,7 @@ struct ListeningView: View {
         }
     }
 
-    private func studioTopBar(for targetSpace: ResonanceSpace, snapshot: ReportSnapshot?) -> some View {
+    private func studioTopBar(for targetSpace: ResonanceSpace, snapshot: ReportSnapshot?, isWideHeader: Bool) -> some View {
         let quickRanges: [ListeningRange] = [.week, .month, .quarter, .year, .all, .custom]
         let hasData = (snapshot?.report.seconds ?? 0) > 0
         let isCompactHeight = verticalSizeClass == .compact
@@ -489,94 +591,126 @@ struct ListeningView: View {
             }
         }()
 
-        return HStack(alignment: .center, spacing: 8) {
-            Text(pageTitle)
-                .font(isCompactHeight ? .title3.weight(.bold) : .title2.weight(.bold))
-                .fontDesign(.rounded)
-                .tracking(isCompactHeight ? -0.4 : -0.5)
-                .foregroundStyle(.primary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.82)
-                .accessibilityAddTraits(.isHeader)
-                .layoutPriority(0)
+        return ZStack {
+            HStack(alignment: .center, spacing: 8) {
+                Text(pageTitle)
+                    .font(isCompactHeight ? .title3.weight(.bold) : .title2.weight(.bold))
+                    .fontDesign(.rounded)
+                    .tracking(isCompactHeight ? -0.4 : -0.5)
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.82)
+                    .accessibilityAddTraits(.isHeader)
+                    .layoutPriority(0)
 
-            Spacer(minLength: 4)
+                Spacer(minLength: 4)
 
-            GlassEffectContainer(spacing: 6) {
-                HStack(spacing: 6) {
-                    if targetSpace != .today {
-                        // Compact integrated Liquid Glass time-range menu
-                        Menu {
-                            ForEach(quickRanges) { item in
-                                Button {
-                                    selectRange(item)
-                                } label: {
-                                    if store.range == item {
-                                        Label(item.label, systemImage: "checkmark")
-                                    } else {
-                                        Text(item.label)
+                AdaptiveGlassContainer(spacing: 6) {
+                    HStack(spacing: 6) {
+                        if targetSpace != .today {
+                            // Compact integrated Liquid Glass time-range menu
+                            Menu {
+                                ForEach(quickRanges) { item in
+                                    Button {
+                                        selectRange(item)
+                                    } label: {
+                                        if store.range == item {
+                                            Label(item.label, systemImage: "checkmark")
+                                        } else {
+                                            Text(item.label)
+                                        }
                                     }
+                                    .accessibilityIdentifier("inline-range-\(item.rawValue)")
                                 }
-                                .accessibilityIdentifier("inline-range-\(item.rawValue)")
+                            } label: {
+                                HStack(spacing: 4) {
+                                    Text(shortRangeLabel(store.range))
+                                        .font(.caption.weight(.semibold))
+                                        .lineLimit(1)
+                                    Image(systemName: "chevron.down")
+                                        .font(.caption2.weight(.bold))
+                                        .foregroundStyle(Palette.muted)
+                                }
+                                .foregroundStyle(.primary)
+                                .padding(.horizontal, isCompactHeight ? 11 : 12)
+                                .frame(height: pillSize)
+                                .adaptiveGlassSurface(in: .capsule, interactive: true)
+                                .frame(minHeight: 44)
+                                .contentShape(Rectangle())
                             }
-                        } label: {
-                            HStack(spacing: 4) {
-                                Text(shortRangeLabel(store.range))
-                                    .font(.caption.weight(.semibold))
-                                    .lineLimit(1)
-                                Image(systemName: "chevron.down")
-                                    .font(.caption2.weight(.bold))
-                                    .foregroundStyle(Palette.muted)
-                            }
-                            .foregroundStyle(.primary)
-                            .padding(.horizontal, isCompactHeight ? 11 : 12)
-                            .frame(height: pillSize)
-                            .glassEffect(.regular.interactive(), in: .capsule)
-                            .frame(minHeight: 44)
-                            .contentShape(Rectangle())
+                            .tint(.primary)
+                            .accessibilityLabel(L10n.tr("menu.range_title"))
+                            .accessibilityValue(store.range.label)
+                            .accessibilityIdentifier("top-range-menu")
                         }
-                        .tint(.primary)
-                        .accessibilityLabel(L10n.tr("menu.range_title"))
-                        .accessibilityValue(store.range.label)
-                        .accessibilityIdentifier("top-range-menu")
-                    }
 
-                    Button {
-                        guard hasData else { return }
-                        TactileEngine.shared.faderDetent()
-                        modal = .poster
-                    } label: {
-                        Image(systemName: "square.and.arrow.up")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(hasData ? Color.primary : Palette.muted)
-                            .frame(width: pillSize, height: pillSize)
-                            .glassEffect(.regular.interactive(), in: .circle)
-                            .frame(minWidth: 44, minHeight: 44)
-                            .contentShape(Circle())
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(!hasData)
-                    .accessibilityLabel(L10n.tr("menu.poster"))
-                    .accessibilityIdentifier("open-poster-studio")
+                        Button {
+                            guard hasData else { return }
+                            TactileEngine.shared.faderDetent()
+                            modal = .poster
+                        } label: {
+                            Image(systemName: "square.and.arrow.up")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(hasData ? Color.primary : Palette.muted)
+                                .frame(width: pillSize, height: pillSize)
+                                .adaptiveGlassSurface(in: .circle, interactive: true)
+                                .frame(minWidth: 44, minHeight: 44)
+                                .contentShape(Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .hoverEffect(.highlight)
+                        .disabled(!hasData)
+                        .accessibilityLabel(L10n.tr("menu.poster"))
+                        .accessibilityIdentifier("open-poster-studio")
 
-                    Button {
-                        TactileEngine.shared.faderDetent()
-                        modal = .settings
-                    } label: {
-                        Image(systemName: "gearshape")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.primary)
-                            .frame(width: pillSize, height: pillSize)
-                            .glassEffect(.regular.interactive(), in: .circle)
-                            .frame(minWidth: 44, minHeight: 44)
-                            .contentShape(Circle())
+                        Button {
+                            TactileEngine.shared.faderDetent()
+                            modal = .settings
+                        } label: {
+                            Image(systemName: "gearshape")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.primary)
+                                .frame(width: pillSize, height: pillSize)
+                                .adaptiveGlassSurface(in: .circle, interactive: true)
+                                .frame(minWidth: 44, minHeight: 44)
+                                .contentShape(Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .hoverEffect(.highlight)
+                        .accessibilityLabel(L10n.tr("settings.title"))
+                        .accessibilityIdentifier("open-settings-button")
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(L10n.tr("settings.title"))
-                    .accessibilityIdentifier("open-settings-button")
+                }
+                .fixedSize(horizontal: true, vertical: false)
+            }
+
+            if isWideHeader {
+                if targetSpace == .charts {
+                    TactileSegmentedBar(
+                        title: L10n.tr("tab.rhythm"),
+                        options: ChartStudioSection.allCases,
+                        selection: $chartSection,
+                        usesGlass: true,
+                        compactHeight: true,
+                        accessibilityId: "charts-section-picker",
+                        label: \.localizedTitle,
+                        optionId: { "charts-section-\($0.rawValue)" }
+                    )
+                    .frame(maxWidth: 300)
+                } else if targetSpace == .headphones, (snapshot?.devices.count ?? 0) >= 2 {
+                    TactileSegmentedBar(
+                        title: L10n.tr("tab.headphones"),
+                        options: HardwareStageMode.allCases,
+                        selection: $hardwareMode,
+                        usesGlass: true,
+                        compactHeight: true,
+                        accessibilityId: "hardware-mode-picker",
+                        label: \.localizedTitle,
+                        optionId: { "hardware-mode-\($0.rawValue)" }
+                    )
+                    .frame(maxWidth: 230)
                 }
             }
-            .fixedSize(horizontal: true, vertical: false)
         }
     }
 
@@ -588,182 +722,205 @@ struct ListeningView: View {
 
     private var appleStudioOnboarding: some View {
         GeometryReader { proxy in
+            let isWideWelcome = proxy.size.width >= 720
+            let heroArtworkAndCopy = VStack(spacing: isWideWelcome ? 24 : 26) {
+                LivingAcousticCore(
+                    hours: [0.1, 0.05, 0, 0, 0, 0.1, 0.3, 0.65, 0.9, 0.7, 0.85, 1.0,
+                            0.75, 0.6, 0.55, 0.68, 0.72, 0.8, 0.6, 0.45, 0.55, 0.82, 0.45, 0.2],
+                    badgeText: L10n.tr("app.title"),
+                    size: store.didRequest ? 196 : (isWideWelcome ? 260 : 236),
+                    animated: true
+                )
+                .scaleEffect(onboardingRevealed || reduceMotion ? 1.0 : 0.95)
+                .opacity(onboardingRevealed || reduceMotion ? 1.0 : 0.0)
+                .animation(reduceMotion ? nil : .spring(duration: 0.46, bounce: 0.14), value: onboardingRevealed)
+
+                VStack(spacing: 10) {
+                    Text((store.isLoading && !store.didRequest)
+                         ? L10n.tr("onboarding.loading")
+                         : (store.didRequest ? L10n.tr("onboarding.empty_title") : L10n.tr("onboarding.hero_title")))
+                        .font((isWideWelcome ? Font.largeTitle : Font.title).weight(.bold))
+                        .fontDesign(.rounded)
+                        .tracking(-0.6)
+                        .multilineTextAlignment(.center)
+                        .accessibilityAddTraits(.isHeader)
+
+                    Text(store.didRequest ? L10n.tr("onboarding.empty_desc") : L10n.tr("onboarding.hero_desc"))
+                        .font(.subheadline)
+                        .foregroundStyle(Palette.muted)
+                        .multilineTextAlignment(.center)
+                        .lineSpacing(3)
+                        .padding(.horizontal, 8)
+                }
+                .offset(y: onboardingRevealed || reduceMotion ? 0 : 12)
+                .opacity(onboardingRevealed || reduceMotion ? 1.0 : 0.0)
+                .animation(reduceMotion ? nil : .spring(duration: 0.42, bounce: 0.10).delay(0.05), value: onboardingRevealed)
+            }
+
+            let actionsColumn = VStack(spacing: 22) {
+                if !store.didRequest {
+                    SculptedBentoCard(padding: 18, cornerRadius: 26, spacing: 14) {
+                        onboardingFeature("airpodspro", Palette.accent, L10n.tr("onboarding.feat1.title"), L10n.tr("onboarding.feat1.desc"))
+                        EditorialRule()
+                        onboardingFeature("clock", Palette.amber, L10n.tr("onboarding.feat2.title"), L10n.tr("onboarding.feat2.desc"))
+                        EditorialRule()
+                        onboardingFeature("lock.shield", Palette.teal, L10n.tr("onboarding.feat3.title"), L10n.tr("onboarding.feat3.desc"))
+                    }
+                    .offset(y: onboardingRevealed || reduceMotion ? 0 : 14)
+                    .opacity(onboardingRevealed || reduceMotion ? 1.0 : 0.0)
+                    .animation(reduceMotion ? nil : .spring(duration: 0.42, bounce: 0.10).delay(0.10), value: onboardingRevealed)
+                } else {
+                    SculptedBentoCard(padding: 0, cornerRadius: 24, spacing: 0) {
+                        Button {
+                            TactileEngine.shared.faderDetent()
+                            modal = .healthGuide
+                        } label: {
+                            onboardingActionRow(
+                                icon: "book.pages",
+                                color: Palette.accent,
+                                title: L10n.tr("settings.health.view_guide"),
+                                detail: L10n.tr("onboarding.empty.guide_sub"),
+                                trailingIcon: "chevron.right"
+                            )
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("onboarding-health-guide-button")
+
+                        EditorialRule()
+                            .padding(.horizontal, 16)
+
+                        Button {
+                            TactileEngine.shared.faderDetent()
+                            if let url = URL(string: "x-apple-health://") { openURL(url) }
+                        } label: {
+                            onboardingActionRow(
+                                icon: "heart.fill",
+                                color: Color(red: 1.0, green: 0.22, blue: 0.37),
+                                title: L10n.tr("onboarding.open_health"),
+                                detail: L10n.tr("onboarding.empty.open_health_sub"),
+                                trailingIcon: "arrow.up.right"
+                            )
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("onboarding-open-health-button")
+                    }
+                    .offset(y: onboardingRevealed || reduceMotion ? 0 : 14)
+                    .opacity(onboardingRevealed || reduceMotion ? 1.0 : 0.0)
+                    .animation(reduceMotion ? nil : .spring(duration: 0.42, bounce: 0.10).delay(0.10), value: onboardingRevealed)
+                }
+
+                AdaptiveGlassContainer(spacing: 12) {
+                    VStack(spacing: 8) {
+                        let isChecking = store.isLoading || isRetryingHealth
+                        Button {
+                            guard !isChecking else { return }
+                            TactileEngine.shared.lockConfirm()
+                            retryHintTask?.cancel()
+                            retryEmptyHintVisible = false
+                            isRetryingHealth = true
+                            Task {
+                                let startTime = ContinuousClock.now
+                                if store.needsHealthAuthPrompt {
+                                    await store.request()
+                                } else {
+                                    await store.refresh()
+                                }
+                                if !store.hasDisplayableData {
+                                    let elapsed = startTime.duration(to: .now)
+                                    let minDisplay = Duration.milliseconds(550)
+                                    if elapsed < minDisplay {
+                                        try? await Task.sleep(for: minDisplay - elapsed)
+                                    }
+                                    isRetryingHealth = false
+                                    if !store.hasDisplayableData {
+                                        TactileEngine.shared.warningFeedback()
+                                        withAnimation(reduceMotion ? nil : Motion.snappy) {
+                                            retryEmptyHintVisible = true
+                                        }
+                                        retryHintTask = Task {
+                                            try? await Task.sleep(for: .seconds(3.0))
+                                            guard !Task.isCancelled else { return }
+                                            withAnimation(reduceMotion ? nil : Motion.fluid) {
+                                                retryEmptyHintVisible = false
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    isRetryingHealth = false
+                                }
+                            }
+                        } label: {
+                            HStack(spacing: 8) {
+                                if isChecking {
+                                    ProgressView()
+                                        .controlSize(.small)
+                                        .tint(.white)
+                                    Text(L10n.tr("onboarding.loading"))
+                                } else {
+                                    Image(systemName: store.didRequest ? "arrow.clockwise" : "heart.text.square")
+                                    Text(store.didRequest ? L10n.tr("onboarding.retry_read") : L10n.tr("menu.connect"))
+                                }
+                            }
+                            .font(.headline)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                        }
+                        .adaptiveGlassButtonStyle(prominent: true)
+                        .tint(Palette.accent)
+                        .buttonBorderShape(.capsule)
+                        .disabled(isChecking)
+                        .accessibilityIdentifier("connect-health-button")
+
+                        if store.didRequest {
+                            Text(L10n.tr("onboarding.retry_still_empty"))
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(Palette.muted)
+                                .multilineTextAlignment(.center)
+                                .padding(.top, 2)
+                                .opacity(retryEmptyHintVisible ? 1 : 0)
+                                .accessibilityHidden(!retryEmptyHintVisible)
+                                .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: retryEmptyHintVisible)
+                        }
+
+                        Button(L10n.tr("onboarding.methodology_link")) {
+                            modal = .methodology
+                        }
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(Palette.muted)
+                        .frame(minHeight: 44)
+                        .accessibilityIdentifier("onboarding-methodology")
+                    }
+                }
+                .offset(y: onboardingRevealed || reduceMotion ? 0 : 12)
+                .opacity(onboardingRevealed || reduceMotion ? 1.0 : 0.0)
+                .animation(reduceMotion ? nil : .spring(duration: 0.42, bounce: 0.10).delay(0.14), value: onboardingRevealed)
+            }
+
             ZStack(alignment: .topTrailing) {
                 ScrollView(showsIndicators: false) {
-                    VStack(spacing: 26) {
-                        Spacer(minLength: 18)
-
-                    LivingAcousticCore(
-                        hours: [0.1, 0.05, 0, 0, 0, 0.1, 0.3, 0.65, 0.9, 0.7, 0.85, 1.0,
-                                0.75, 0.6, 0.55, 0.68, 0.72, 0.8, 0.6, 0.45, 0.55, 0.82, 0.45, 0.2],
-                        badgeText: L10n.tr("app.title"),
-                        size: store.didRequest ? 196 : 236,
-                        animated: true
-                    )
-                    .scaleEffect(onboardingRevealed || reduceMotion ? 1.0 : 0.95)
-                    .opacity(onboardingRevealed || reduceMotion ? 1.0 : 0.0)
-                    .animation(reduceMotion ? nil : .spring(duration: 0.46, bounce: 0.14), value: onboardingRevealed)
-
-                    VStack(spacing: 10) {
-                        Text((store.isLoading && !store.didRequest)
-                             ? L10n.tr("onboarding.loading")
-                             : (store.didRequest ? L10n.tr("onboarding.empty_title") : L10n.tr("onboarding.hero_title")))
-                            .font(.title.weight(.bold))
-                            .fontDesign(.rounded)
-                            .tracking(-0.6)
-                            .multilineTextAlignment(.center)
-                            .accessibilityAddTraits(.isHeader)
-
-                        Text(store.didRequest ? L10n.tr("onboarding.empty_desc") : L10n.tr("onboarding.hero_desc"))
-                            .font(.subheadline)
-                            .foregroundStyle(Palette.muted)
-                            .multilineTextAlignment(.center)
-                            .lineSpacing(3)
-                            .padding(.horizontal, 8)
-                    }
-                    .offset(y: onboardingRevealed || reduceMotion ? 0 : 12)
-                    .opacity(onboardingRevealed || reduceMotion ? 1.0 : 0.0)
-                    .animation(reduceMotion ? nil : .spring(duration: 0.42, bounce: 0.10).delay(0.05), value: onboardingRevealed)
-
-                    if !store.didRequest {
-                        SculptedBentoCard(padding: 18, cornerRadius: 26, spacing: 14) {
-                            onboardingFeature("airpodspro", Palette.accent, L10n.tr("onboarding.feat1.title"), L10n.tr("onboarding.feat1.desc"))
-                            EditorialRule()
-                            onboardingFeature("clock", Palette.amber, L10n.tr("onboarding.feat2.title"), L10n.tr("onboarding.feat2.desc"))
-                            EditorialRule()
-                            onboardingFeature("lock.shield", Palette.teal, L10n.tr("onboarding.feat3.title"), L10n.tr("onboarding.feat3.desc"))
-                        }
-                        .offset(y: onboardingRevealed || reduceMotion ? 0 : 14)
-                        .opacity(onboardingRevealed || reduceMotion ? 1.0 : 0.0)
-                        .animation(reduceMotion ? nil : .spring(duration: 0.42, bounce: 0.10).delay(0.10), value: onboardingRevealed)
-                    } else {
-                        SculptedBentoCard(padding: 0, cornerRadius: 24, spacing: 0) {
-                            Button {
-                                TactileEngine.shared.faderDetent()
-                                modal = .healthGuide
-                            } label: {
-                                onboardingActionRow(
-                                    icon: "book.pages",
-                                    color: Palette.accent,
-                                    title: L10n.tr("settings.health.view_guide"),
-                                    detail: L10n.tr("onboarding.empty.guide_sub"),
-                                    trailingIcon: "chevron.right"
-                                )
+                    Group {
+                        if isWideWelcome {
+                            HStack(alignment: .center, spacing: 44) {
+                                heroArtworkAndCopy
+                                    .frame(maxWidth: 420)
+                                actionsColumn
+                                    .frame(maxWidth: 420)
                             }
-                            .buttonStyle(.plain)
-                            .accessibilityIdentifier("onboarding-health-guide-button")
-
-                            EditorialRule()
-                                .padding(.horizontal, 16)
-
-                            Button {
-                                TactileEngine.shared.faderDetent()
-                                if let url = URL(string: "x-apple-health://") { openURL(url) }
-                            } label: {
-                                onboardingActionRow(
-                                    icon: "heart.fill",
-                                    color: Color(red: 1.0, green: 0.22, blue: 0.37),
-                                    title: L10n.tr("onboarding.open_health"),
-                                    detail: L10n.tr("onboarding.empty.open_health_sub"),
-                                    trailingIcon: "arrow.up.right"
-                                )
+                            .frame(maxWidth: 920)
+                            .frame(maxWidth: .infinity)
+                            .padding(.horizontal, 36)
+                            .padding(.vertical, 28)
+                        } else {
+                            VStack(spacing: 26) {
+                                Spacer(minLength: 18)
+                                heroArtworkAndCopy
+                                actionsColumn
+                                Spacer(minLength: 20)
                             }
-                            .buttonStyle(.plain)
-                            .accessibilityIdentifier("onboarding-open-health-button")
-                        }
-                        .offset(y: onboardingRevealed || reduceMotion ? 0 : 14)
-                        .opacity(onboardingRevealed || reduceMotion ? 1.0 : 0.0)
-                        .animation(reduceMotion ? nil : .spring(duration: 0.42, bounce: 0.10).delay(0.10), value: onboardingRevealed)
-                    }
-
-                    GlassEffectContainer(spacing: 12) {
-                        VStack(spacing: 8) {
-                            let isChecking = store.isLoading || isRetryingHealth
-                            Button {
-                                guard !isChecking else { return }
-                                TactileEngine.shared.lockConfirm()
-                                retryHintTask?.cancel()
-                                retryEmptyHintVisible = false
-                                isRetryingHealth = true
-                                Task {
-                                    let startTime = ContinuousClock.now
-                                    if store.needsHealthAuthPrompt {
-                                        await store.request()
-                                    } else {
-                                        await store.refresh()
-                                    }
-                                    if !store.hasDisplayableData {
-                                        let elapsed = startTime.duration(to: .now)
-                                        let minDisplay = Duration.milliseconds(550)
-                                        if elapsed < minDisplay {
-                                            try? await Task.sleep(for: minDisplay - elapsed)
-                                        }
-                                        isRetryingHealth = false
-                                        if !store.hasDisplayableData {
-                                            TactileEngine.shared.warningFeedback()
-                                            withAnimation(reduceMotion ? nil : Motion.snappy) {
-                                                retryEmptyHintVisible = true
-                                            }
-                                            retryHintTask = Task {
-                                                try? await Task.sleep(for: .seconds(3.0))
-                                                guard !Task.isCancelled else { return }
-                                                withAnimation(reduceMotion ? nil : Motion.fluid) {
-                                                    retryEmptyHintVisible = false
-                                                }
-                                            }
-                                        }
-                                    } else {
-                                        isRetryingHealth = false
-                                    }
-                                }
-                            } label: {
-                                HStack(spacing: 8) {
-                                    if isChecking {
-                                        ProgressView()
-                                            .controlSize(.small)
-                                            .tint(.white)
-                                        Text(L10n.tr("onboarding.loading"))
-                                    } else {
-                                        Image(systemName: store.didRequest ? "arrow.clockwise" : "heart.text.square")
-                                        Text(store.didRequest ? L10n.tr("onboarding.retry_read") : L10n.tr("menu.connect"))
-                                    }
-                                }
-                                .font(.headline)
-                                .frame(maxWidth: .infinity, minHeight: 44)
-                            }
-                            .buttonStyle(.glassProminent)
-                            .tint(Palette.accent)
-                            .buttonBorderShape(.capsule)
-                            .disabled(isChecking)
-                            .accessibilityIdentifier("connect-health-button")
-
-                            if store.didRequest {
-                                Text(L10n.tr("onboarding.retry_still_empty"))
-                                    .font(.caption.weight(.medium))
-                                    .foregroundStyle(Palette.muted)
-                                    .multilineTextAlignment(.center)
-                                    .padding(.top, 2)
-                                    .opacity(retryEmptyHintVisible ? 1 : 0)
-                                    .accessibilityHidden(!retryEmptyHintVisible)
-                                    .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: retryEmptyHintVisible)
-                            }
-
-                            Button(L10n.tr("onboarding.methodology_link")) {
-                                modal = .methodology
-                            }
-                            .font(.footnote.weight(.medium))
-                            .foregroundStyle(Palette.muted)
-                            .frame(minHeight: 44)
-                            .accessibilityIdentifier("onboarding-methodology")
+                            .frame(maxWidth: 460)
+                            .frame(maxWidth: .infinity)
+                            .padding(.horizontal, 22)
                         }
                     }
-                    .offset(y: onboardingRevealed || reduceMotion ? 0 : 12)
-                    .opacity(onboardingRevealed || reduceMotion ? 1.0 : 0.0)
-                    .animation(reduceMotion ? nil : .spring(duration: 0.42, bounce: 0.10).delay(0.14), value: onboardingRevealed)
-
-                        Spacer(minLength: 20)
-                    }
-                    .padding(.horizontal, 22)
                     .frame(minHeight: proxy.size.height)
                     .onAppear {
                         onboardingRevealed = true
@@ -778,7 +935,7 @@ struct ListeningView: View {
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.primary)
                         .frame(width: 40, height: 40)
-                        .glassEffect(.regular.interactive(), in: .circle)
+                        .adaptiveGlassSurface(in: .circle, interactive: true)
                         .frame(minWidth: 44, minHeight: 44)
                         .contentShape(Circle())
                 }
@@ -850,7 +1007,7 @@ struct ListeningView: View {
                 } description: {
                     Text(L10n.tr("empty.all_excluded_desc"))
                 } actions: {
-                    GlassEffectContainer(spacing: 10) {
+                    AdaptiveGlassContainer(spacing: 10) {
                         HStack(spacing: 10) {
                             Button(L10n.tr("settings.excluded.restore_all")) {
                                 TactileEngine.shared.lockConfirm()
@@ -858,7 +1015,7 @@ struct ListeningView: View {
                                     store.restoreAllExcludedHeadphones()
                                 }
                             }
-                            .buttonStyle(.glassProminent)
+                            .adaptiveGlassButtonStyle(prominent: true)
                             .tint(Palette.accent)
                             .buttonBorderShape(.capsule)
                             .accessibilityIdentifier("all-excluded-restore-button")
@@ -867,7 +1024,7 @@ struct ListeningView: View {
                                 TactileEngine.shared.faderDetent()
                                 modal = .settings
                             }
-                            .buttonStyle(.glass)
+                            .adaptiveGlassButtonStyle()
                             .buttonBorderShape(.capsule)
                             .accessibilityIdentifier("all-excluded-open-settings")
                         }
@@ -888,7 +1045,7 @@ struct ListeningView: View {
                 } description: {
                     Text(L10n.tr("empty.desc"))
                 } actions: {
-                    GlassEffectContainer(spacing: 10) {
+                    AdaptiveGlassContainer(spacing: 10) {
                         HStack(spacing: 10) {
                             if targetSpace == .overview && store.selectedDevice != "all" {
                                 Button(L10n.tr("empty.show_all_devices")) {
@@ -897,7 +1054,7 @@ struct ListeningView: View {
                                         store.selectedDevice = "all"
                                     }
                                 }
-                                .buttonStyle(.glassProminent)
+                                .adaptiveGlassButtonStyle(prominent: true)
                                 .tint(Palette.accent)
                                 .buttonBorderShape(.capsule)
                             }
@@ -908,7 +1065,7 @@ struct ListeningView: View {
                                     store.selectedDevice = "all"
                                 }
                             }
-                            .buttonStyle(.glass)
+                            .adaptiveGlassButtonStyle()
                             .buttonBorderShape(.capsule)
                         }
                     }
@@ -968,6 +1125,7 @@ struct ListeningView: View {
                 return $0.seconds > $1.seconds
             }
             let cachedTodaySummary: TodayOverviewSummary = {
+                let cachedDetail = cached.todayDetail
                 if let lastDay = cached.report.days.last, cal.isDate(lastDay.date, inSameDayAs: key.day), lastDay.seconds > 0 {
                     return TodayOverviewSummary(
                         date: key.day,
@@ -975,13 +1133,25 @@ struct ListeningView: View {
                         seconds: lastDay.seconds,
                         decibels: lastDay.decibels,
                         loudShare: lastDay.loudShare,
-                        sessions: 0,
-                        hourlySeconds: Array(repeating: 0.0, count: 24),
-                        topDeviceName: nil,
-                        referenceAverageSeconds: cached.report.insights.activeDayAverage
+                        sessions: cachedDetail?.sessions ?? 0,
+                        hourlySeconds: cachedDetail?.hourlySeconds ?? Array(repeating: 0.0, count: 24),
+                        topDeviceName: cachedDetail?.topDeviceName,
+                        referenceAverageSeconds: cached.report.insights.activeDayAverage,
+                        breakdown: cachedDetail?.breakdown
                     )
                 }
-                return .empty(for: key.day, referenceAverageSeconds: cached.report.insights.activeDayAverage)
+                return TodayOverviewSummary(
+                    date: key.day,
+                    day: ListeningDay(date: key.day, seconds: 0, decibels: nil, loudShare: 0, byVolume: VolumeBand.zeroDurations),
+                    seconds: 0,
+                    decibels: nil,
+                    loudShare: 0,
+                    sessions: cachedDetail?.sessions ?? 0,
+                    hourlySeconds: cachedDetail?.hourlySeconds ?? Array(repeating: 0.0, count: 24),
+                    topDeviceName: cachedDetail?.topDeviceName,
+                    referenceAverageSeconds: cached.report.insights.activeDayAverage,
+                    breakdown: cachedDetail?.breakdown
+                )
             }()
             return ReportSnapshot(
                 key: key,
@@ -996,7 +1166,8 @@ struct ListeningView: View {
                     allHeadphones: cached.headphones,
                     calendar: cal,
                     duration: L10n.duration
-                )
+                ),
+                isFromLaunchCache: true
             )
         }.value
         guard !Task.isCancelled else { return }
@@ -1019,7 +1190,7 @@ struct ListeningView: View {
             snapshotOrder.removeAll()
             if isAll { lastAllSnapshot = nil }
             lastOverviewSnapshot = nil
-            let confirmedEmptyLive = !store.isLoading && !store.isRestoringLaunchCache && !store.isAwaitingInitialLiveRead && store.lastRead != nil
+            let confirmedEmptyLive = !store.isLoading && !store.isRestoringLaunchCache && !store.isAwaitingInitialLiveRead && !store.isFilteringSamples && !store.hasRawSamples && store.lastRead != nil
             if store.allHeadphonesExcluded || confirmedEmptyLive {
                 lastWidgetPublishKey = ""
                 Task.detached(priority: .utility) {
@@ -1111,10 +1282,17 @@ struct ListeningView: View {
         if isAll { lastAllSnapshot = result }
         if overviewKey == expected { lastOverviewSnapshot = result }
         if expected.device == "all" && expected.range != .custom {
+            let todayDetail = CachedTodayDetail(
+                sessions: result.today.sessions,
+                hourlySeconds: result.today.hourlySeconds,
+                topDeviceName: result.today.topDeviceName,
+                breakdown: result.today.breakdown
+            )
             store.persistLaunchCache(
                 report: result.report,
                 deviceTotals: rawDevices,
                 headphones: headphones,
+                todayDetail: todayDetail,
                 range: expected.range,
                 day: expected.day,
                 calendar: expected.calendar
@@ -1152,7 +1330,7 @@ struct ListeningView: View {
                 return
             }
             guard let consumed = launchRouter.consumeQuickAction() else { return }
-            let hadBlockingSheet = inspectedDevice != nil || inspectedDay != nil
+            let hadBlockingSheet = inspectedDevice != nil || inspectedDay != nil || (modal != nil && modal != .poster)
             modal = nil
             inspectedDevice = nil
             inspectedDay = nil
@@ -1352,16 +1530,23 @@ private final class StudioHeaderScrollState {
 
 private struct StudioTabChrome<Header: View, Content: View>: View {
     let spotlight: HeadphoneVisualKind?
-    @ViewBuilder let header: () -> Header
+    @ViewBuilder let header: (Bool) -> Header
     @ViewBuilder let content: () -> Content
 
     @State private var scrollState = StudioHeaderScrollState()
+    @State private var containerWidth: CGFloat = 0
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        let isRegular = horizontalSizeClass == .regular
-        let isCompactHeight = verticalSizeClass == .compact
+        let spec = AdaptiveCanvasSpec.resolve(
+            outerWidth: containerWidth,
+            horizontalSizeClass: horizontalSizeClass,
+            verticalSizeClass: verticalSizeClass,
+            isAccessibilitySize: typeSize.isAccessibilitySize
+        )
+        let isCompactHeight = spec.isCompactHeight
         ZStack {
             StudioAtmosphereBackdrop(spotlightKind: spotlight)
 
@@ -1372,9 +1557,9 @@ private struct StudioTabChrome<Header: View, Content: View>: View {
                     }
                 }
                 .safeAreaInset(edge: .top, spacing: 0) {
-                    header()
-                        .padding(.horizontal, isRegular ? 24 : 18)
-                        .frame(maxWidth: isRegular ? 1180 : 640)
+                    header(spec.useTwoColumns)
+                        .padding(.horizontal, spec.horizontalPadding)
+                        .frame(maxWidth: spec.maxCanvasWidth)
                         .frame(maxWidth: .infinity)
                         .padding(.top, isCompactHeight ? 2 : 4)
                         .padding(.bottom, isCompactHeight ? 4 : 8)
@@ -1382,6 +1567,13 @@ private struct StudioTabChrome<Header: View, Content: View>: View {
                             StudioScrolledHeaderFill(state: scrollState)
                         }
                 }
+        }
+        .onGeometryChange(for: CGFloat.self) { proxy in
+            proxy.size.width
+        } action: { newWidth in
+            if abs(newWidth - containerWidth) > 2 {
+                containerWidth = newWidth
+            }
         }
     }
 }

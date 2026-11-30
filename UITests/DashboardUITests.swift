@@ -278,6 +278,10 @@ import XCTest
         RunLoop.current.run(until: Date().addingTimeInterval(0.9))
         screenshot("Landscape-05-Gear")
 
+        tapNativeTab("今日", in: app)
+        XCTAssertTrue(element("today-total-duration", in: app).waitForExistence(timeout: 6))
+        screenshot("Landscape-00-Today")
+
         tapNativeTab("总览", in: app)
         XCTAssertTrue(element("overview-total-duration", in: app).waitForExistence(timeout: 6))
         screenshot("Landscape-01-Overview")
@@ -706,7 +710,10 @@ import XCTest
 
     private func screenshot(_ name: String) {
         RunLoop.current.run(until: Date().addingTimeInterval(0.65))
-        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        let shot = XCUIApplication().windows.firstMatch.exists
+            ? XCUIApplication().screenshot()
+            : XCUIScreen.main.screenshot()
+        let attachment = XCTAttachment(screenshot: shot)
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)

@@ -18,15 +18,6 @@ enum AppQuickAction: String, CaseIterable, Sendable {
         }
     }
 
-    var localizedSubtitle: String {
-        switch self {
-        case .poster: L10n.tr("quick_action.poster.subtitle")
-        case .clock: L10n.tr("quick_action.clock.subtitle")
-        case .trend: L10n.tr("quick_action.trend.subtitle")
-        case .headphones: L10n.tr("quick_action.headphones.subtitle")
-        }
-    }
-
     var systemImageName: String {
         switch self {
         case .poster: "square.and.arrow.up"
@@ -40,7 +31,7 @@ enum AppQuickAction: String, CaseIterable, Sendable {
         UIApplicationShortcutItem(
             type: rawValue,
             localizedTitle: localizedTitle,
-            localizedSubtitle: localizedSubtitle,
+            localizedSubtitle: nil,
             icon: UIApplicationShortcutIcon(systemImageName: systemImageName)
         )
     }
@@ -104,11 +95,6 @@ final class ResonanceAppDelegate: NSObject, UIApplicationDelegate, UNUserNotific
         configurationForConnecting connectingSceneSession: UISceneSession,
         options: UIScene.ConnectionOptions
     ) -> UISceneConfiguration {
-        if let shortcutItem = options.shortcutItem {
-            Task { @MainActor in
-                _ = AppLaunchRouter.shared.handleShortcutItem(shortcutItem)
-            }
-        }
         let configuration = UISceneConfiguration(name: nil, sessionRole: connectingSceneSession.role)
         configuration.delegateClass = ResonanceSceneDelegate.self
         return configuration

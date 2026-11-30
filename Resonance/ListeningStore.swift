@@ -3,8 +3,15 @@ import HealthKit
 import Observation
 import UIKit
 
+struct CachedTodayDetail: Codable, Sendable {
+    let sessions: Int
+    let hourlySeconds: [Double]
+    let topDeviceName: String?
+    let breakdown: ListeningDayBreakdown?
+}
+
 struct CachedLaunchSnapshot: Codable, Sendable {
-    static let currentSchemaVersion = 4
+    static let currentSchemaVersion = 10
 
     let schemaVersion: Int
     let rangeRawValue: Int
@@ -15,6 +22,7 @@ struct CachedLaunchSnapshot: Codable, Sendable {
     let report: ListeningReport
     let headphones: [Headphones]
     let deviceTotals: [String: Double]
+    let todayDetail: CachedTodayDetail?
     let savedAt: Date
 
     func isCompatible(range: ListeningRange, day: Date, calendar: Calendar, excludedDeviceIDs: [String]) -> Bool {
@@ -28,24 +36,24 @@ struct CachedLaunchSnapshot: Codable, Sendable {
 }
 
 private enum LocalLaunchCache {
-    private static var legacyV1URL: URL? {
-        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
-            .appendingPathComponent("resonance_launch_snapshot_v1.json")
-    }
-
-    private static var legacyV2URL: URL? {
-        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
-            .appendingPathComponent("resonance_launch_snapshot_v2.json")
-    }
-
-    private static var legacyV3URL: URL? {
-        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
-            .appendingPathComponent("resonance_launch_snapshot_v3.json")
+    private static var legacyURLs: [URL] {
+        guard let dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first else { return [] }
+        return [
+            "resonance_launch_snapshot_v1.json",
+            "resonance_launch_snapshot_v2.json",
+            "resonance_launch_snapshot_v3.json",
+            "resonance_launch_snapshot_v4.json",
+            "resonance_launch_snapshot_v5.json",
+            "resonance_launch_snapshot_v6.json",
+            "resonance_launch_snapshot_v7.json",
+            "resonance_launch_snapshot_v8.json",
+            "resonance_launch_snapshot_v9.json"
+        ].map { dir.appendingPathComponent($0) }
     }
 
     private static var fileURL: URL? {
         FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
-            .appendingPathComponent("resonance_launch_snapshot_v4.json")
+            .appendingPathComponent("resonance_launch_snapshot_v10.json")
     }
 
     static func load() -> CachedLaunchSnapshot? {
@@ -58,9 +66,7 @@ private enum LocalLaunchCache {
     }
 
     static func save(_ snapshot: CachedLaunchSnapshot) {
-        if let legacy = legacyV1URL { try? FileManager.default.removeItem(at: legacy) }
-        if let legacy2 = legacyV2URL { try? FileManager.default.removeItem(at: legacy2) }
-        if let legacy3 = legacyV3URL { try? FileManager.default.removeItem(at: legacy3) }
+        for legacy in legacyURLs { try? FileManager.default.removeItem(at: legacy) }
         guard let url = fileURL, let data = try? JSONEncoder().encode(snapshot) else { return }
         try? data.write(to: url, options: [.atomic, .completeFileProtectionUnlessOpen])
         var resourceValues = URLResourceValues()
@@ -70,9 +76,7 @@ private enum LocalLaunchCache {
     }
 
     static func clear() {
-        if let legacy = legacyV1URL { try? FileManager.default.removeItem(at: legacy) }
-        if let legacy2 = legacyV2URL { try? FileManager.default.removeItem(at: legacy2) }
-        if let legacy3 = legacyV3URL { try? FileManager.default.removeItem(at: legacy3) }
+        for legacy in legacyURLs { try? FileManager.default.removeItem(at: legacy) }
         guard let url = fileURL else { return }
         try? FileManager.default.removeItem(at: url)
     }
@@ -82,6 +86,7 @@ private enum LocalLaunchCache {
 @MainActor final class ListeningStore {
     private static let excludedIDsDefaultsKey = "excludedHeadphoneIDs"
     private static let excludedCatalogDefaultsKey = "excludedHeadphoneCatalog"
+    private static let identityOverridesDefaultsKey = "headphoneIdentityOverrides"
 
     @ObservationIgnored private let store = HKHealthStore()
     @ObservationIgnored private let type = HKQuantityType(.headphoneAudioExposure)
@@ -113,9 +118,11 @@ private enum LocalLaunchCache {
     private(set) var managedDeviceSeconds: [String: Double] = [:]
     private(set) var excludedDeviceIDs: Set<String> = []
     private(set) var excludedHeadphones: [Headphones] = []
+    private(set) var deviceOverrides: [String: HeadphoneCatalog.IdentityOverride] = [:]
     private(set) var cachedLaunch: CachedLaunchSnapshot?
     private(set) var isRestoringLaunchCache = false
     private(set) var isAwaitingInitialLiveRead = false
+    private(set) var isFilteringSamples = false
     private(set) var hasRawSamples = false
     private(set) var isLoading = false
     private(set) var error: String?
@@ -134,7 +141,14 @@ private enum LocalLaunchCache {
     }
 
     var allHeadphonesExcluded: Bool {
-        hasRawSamples && samples.isEmpty && !excludedDeviceIDs.isEmpty
+        !isLoading
+            && !isRestoringLaunchCache
+            && !isAwaitingInitialLiveRead
+            && !isFilteringSamples
+            && hasRawSamples
+            && samples.isEmpty
+            && headphones.isEmpty
+            && !excludedDeviceIDs.isEmpty
     }
 
     var hasDisplayableData: Bool {
@@ -171,6 +185,10 @@ private enum LocalLaunchCache {
                let decoded = try? JSONDecoder().decode([String: Headphones].self, from: data) {
                 excludedCatalog = decoded
             }
+            if let data = defaults.data(forKey: Self.identityOverridesDefaultsKey),
+               let decoded = try? JSONDecoder().decode([String: HeadphoneCatalog.IdentityOverride].self, from: data) {
+                deviceOverrides = decoded
+            }
             excludedHeadphones = resolvedExcludedHeadphones()
         }
         managedHeadphones = excludedHeadphones
@@ -185,6 +203,7 @@ private enum LocalLaunchCache {
         report: ListeningReport,
         deviceTotals: [String: Double],
         headphones: [Headphones],
+        todayDetail: CachedTodayDetail?,
         range: ListeningRange,
         day: Date,
         calendar: Calendar
@@ -203,6 +222,7 @@ private enum LocalLaunchCache {
             report: report,
             headphones: headphones,
             deviceTotals: deviceTotals,
+            todayDetail: todayDetail,
             savedAt: .now
         )
         Task.detached(priority: .utility) {
@@ -212,6 +232,35 @@ private enum LocalLaunchCache {
 
     func isHeadphoneExcluded(_ id: String) -> Bool {
         excludedDeviceIDs.contains(id)
+    }
+
+    func override(for deviceID: String) -> HeadphoneCatalog.IdentityOverride? {
+        deviceOverrides[deviceID]
+    }
+
+    func setHeadphoneOverride(_ override: HeadphoneCatalog.IdentityOverride?, for deviceID: String) {
+        if let override, !override.isEmpty {
+            deviceOverrides[deviceID] = override
+        } else {
+            deviceOverrides.removeValue(forKey: deviceID)
+        }
+        persistIdentityOverrides()
+        rebuildFilteredLibrary(clearCache: true)
+    }
+
+    func clearHeadphoneOverride(for deviceID: String) {
+        guard deviceOverrides.removeValue(forKey: deviceID) != nil else { return }
+        persistIdentityOverrides()
+        rebuildFilteredLibrary(clearCache: true)
+    }
+
+    private func persistIdentityOverrides() {
+        guard !usesUITestSeed else { return }
+        if deviceOverrides.isEmpty {
+            defaults.removeObject(forKey: Self.identityOverridesDefaultsKey)
+        } else if let encoded = try? JSONEncoder().encode(deviceOverrides) {
+            defaults.set(encoded, forKey: Self.identityOverridesDefaultsKey)
+        }
     }
 
     func setHeadphoneIncluded(_ headphone: Headphones, included: Bool) {
@@ -324,9 +373,18 @@ private enum LocalLaunchCache {
 
     private func rebuildFilteredLibrary(clearCache: Bool) {
         let excluded = excludedDeviceIDs
+        let overrides = deviceOverrides
         let currentRawSamples = rawSamples
-        let currentRawHeadphones = rawHeadphones
+        let currentRawHeadphones = rawHeadphones.map { HeadphoneCatalog.applying(overrides[$0.id], to: $0) }
         let currentRawSeconds = rawDeviceSeconds
+        let overriddenNames: [String: String] = {
+            guard !overrides.isEmpty else { return [:] }
+            var map: [String: String] = [:]
+            for hp in currentRawHeadphones where overrides[hp.id] != nil {
+                map[hp.id] = hp.name
+            }
+            return map
+        }()
 
         // Keep persisted metadata up to date with any freshly read HealthKit device info.
         var catalogUpdated = false
@@ -360,8 +418,18 @@ private enum LocalLaunchCache {
         let expectedGen = filterGeneration
 
         // Fast path: no exclusions or small sample set completes synchronously without spawning a task.
-        if excluded.isEmpty || currentRawSamples.count <= 4000 {
-            let filteredSamples = excluded.isEmpty ? currentRawSamples : currentRawSamples.filter { !excluded.contains($0.device) }
+        if (excluded.isEmpty && overriddenNames.isEmpty) || currentRawSamples.count <= 4000 {
+            isFilteringSamples = false
+            let filteredSamples: [ListeningSample] = {
+                if excluded.isEmpty && overriddenNames.isEmpty { return currentRawSamples }
+                return currentRawSamples.compactMap { s in
+                    guard !excluded.contains(s.device) else { return nil }
+                    if let newName = overriddenNames[s.device], newName != s.name {
+                        return ListeningSample(start: s.start, end: s.end, decibels: s.decibels, device: s.device, name: newName)
+                    }
+                    return s
+                }
+            }()
             samples = filteredSamples
             if filteredSamples.isEmpty && cachedLaunch != nil {
                 cachedLaunch = nil
@@ -371,13 +439,21 @@ private enum LocalLaunchCache {
             return
         }
 
-        // Large history with exclusions: filter off MainActor so Manage Headphones toggles stay 120Hz smooth.
+        // Large history with exclusions/overrides: filter off MainActor so toggles stay 120Hz smooth.
+        isFilteringSamples = true
         filterTask = Task { [weak self] in
             let filtered = await Task.detached(priority: .userInitiated) {
-                currentRawSamples.filter { !excluded.contains($0.device) }
+                currentRawSamples.compactMap { s -> ListeningSample? in
+                    guard !excluded.contains(s.device) else { return nil }
+                    if let newName = overriddenNames[s.device], newName != s.name {
+                        return ListeningSample(start: s.start, end: s.end, decibels: s.decibels, device: s.device, name: newName)
+                    }
+                    return s
+                }
             }.value
             guard let self, !Task.isCancelled, self.filterGeneration == expectedGen else { return }
             self.samples = filtered
+            self.isFilteringSamples = false
             if filtered.isEmpty && self.cachedLaunch != nil {
                 self.cachedLaunch = nil
                 Task.detached(priority: .utility) { LocalLaunchCache.clear() }
@@ -733,9 +809,11 @@ private struct ListeningLibrary: Sendable {
                 if let known = knownDevices[device] {
                     headphones = known
                 } else {
-                    headphones = identify(device) ?? unknown
+                    headphones = identify(device, metadata: row.metadata) ?? unknown
                     knownDevices[device] = headphones
                 }
+            } else if let metadataHit = identifyFromMetadata(row.metadata) {
+                headphones = metadataHit
             } else {
                 headphones = unknown
             }
@@ -751,7 +829,8 @@ private struct ListeningLibrary: Sendable {
                     manufacturer: headphones.manufacturer ?? existing.manufacturer,
                     hardwareVersion: headphones.hardwareVersion ?? existing.hardwareVersion,
                     firmwareVersion: headphones.firmwareVersion ?? existing.firmwareVersion,
-                    visualKind: existing.visualKind == .unknown ? headphones.visualKind : existing.visualKind
+                    visualKind: existing.visualKind == .unknown ? headphones.visualKind : existing.visualKind,
+                    customAssetName: headphones.customAssetName ?? existing.customAssetName
                 )
             } else {
                 catalog[headphones.id] = headphones
@@ -768,13 +847,29 @@ private struct ListeningLibrary: Sendable {
         return built
     }
 
-    private static func identify(_ device: HKDevice) -> Headphones? {
-        HeadphoneCatalog.resolve(
-            name: device.name,
-            manufacturer: device.manufacturer,
+    private static func identify(_ device: HKDevice, metadata: [String: Any]? = nil) -> Headphones? {
+        let metaName = (metadata?[HKMetadataKeyDeviceName] as? String)
+        let metaMaker = (metadata?[HKMetadataKeyDeviceManufacturerName] as? String)
+        return HeadphoneCatalog.resolve(
+            name: (device.name?.isEmpty == false ? device.name : metaName),
+            manufacturer: (device.manufacturer?.isEmpty == false ? device.manufacturer : metaMaker),
             model: device.model,
             hardwareVersion: device.hardwareVersion,
-            firmwareVersion: device.firmwareVersion
+            firmwareVersion: device.firmwareVersion,
+            localIdentifier: device.localIdentifier
+        )
+    }
+
+    private static func identifyFromMetadata(_ metadata: [String: Any]?) -> Headphones? {
+        guard let metadata else { return nil }
+        let metaName = metadata[HKMetadataKeyDeviceName] as? String
+        let metaMaker = metadata[HKMetadataKeyDeviceManufacturerName] as? String
+        guard (metaName?.isEmpty == false) || (metaMaker?.isEmpty == false) else { return nil }
+        return HeadphoneCatalog.resolve(
+            name: metaName,
+            manufacturer: metaMaker,
+            model: nil,
+            hardwareVersion: nil
         )
     }
 

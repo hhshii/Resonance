@@ -1,7 +1,7 @@
 import SwiftUI
 import Charts
 
-private enum HardwareStageMode: String, CaseIterable, Identifiable {
+enum HardwareStageMode: String, CaseIterable, Identifiable {
     case gallery = "我的耳机"
     case compare = "对比"
     var id: Self { self }
@@ -17,6 +17,7 @@ private enum HardwareStageMode: String, CaseIterable, Identifiable {
 // MARK: - SPACE 3: Apple Store Keynote Hardware Gallery & Face-to-Face Time Arena
 
 struct HeadphonesStudioStage: View {
+    @Binding var mode: HardwareStageMode
     let devices: [DeviceListeningTotal]
     let awards: [HeadphoneAward]
     let allHeadphones: [Headphones]
@@ -24,7 +25,6 @@ struct HeadphonesStudioStage: View {
     let onInspectDevice: (DeviceListeningTotal) -> Void
     let onRefresh: () async -> Void
 
-    @State private var mode: HardwareStageMode = .gallery
     @State private var focusedDeviceID: String?
     @State private var isDeviceListExpanded = false
     @State private var compareA: String = ""
@@ -55,7 +55,7 @@ struct HeadphonesStudioStage: View {
         let _ = themeColor
         ScrollView(showsIndicators: false) {
             AdaptiveDashboardColumns(columnSpacing: 18, rowSpacing: 16, leadingWeight: 0.48) { ctx in
-                if devices.count >= 2 {
+                if devices.count >= 2 && !ctx.useTwoColumns {
                     TactileSegmentedBar(
                         title: L10n.tr("tab.headphones"),
                         options: HardwareStageMode.allCases,
@@ -65,7 +65,6 @@ struct HeadphonesStudioStage: View {
                         label: \.localizedTitle,
                         optionId: { "hardware-mode-\($0.rawValue)" }
                     )
-                    .frame(maxWidth: horizontalSizeClass == .regular ? 380 : .infinity)
                     .frame(maxWidth: .infinity)
                     .dashboardColumn(.fullWidth)
                 }
@@ -83,12 +82,11 @@ struct HeadphonesStudioStage: View {
                     HeadphoneCompareStudio(
                         devices: devices,
                         allHeadphones: allHeadphones,
+                        isWide: ctx.isWideUnfolded,
                         duration: duration,
                         selectionA: $compareA,
                         selectionB: $compareB
                     )
-                    .frame(maxWidth: 760)
-                    .frame(maxWidth: .infinity)
                     .dashboardColumn(.fullWidth)
                 } else {
                     galleryStage(ctx: ctx)
@@ -97,7 +95,7 @@ struct HeadphonesStudioStage: View {
             .padding(.top, 2)
             .padding(.bottom, 34)
         }
-        .scrollEdgeEffectStyle(.soft, for: .bottom)
+        .adaptiveSoftScrollEdgeEffect(for: .bottom)
         .trackStudioScrollHeader()
         .refreshable { await onRefresh() }
         .onAppear { syncCompareDefaults() }
@@ -124,35 +122,62 @@ struct HeadphonesStudioStage: View {
     // MARK: - Keynote Hardware Spotlight Carousel + Model Directory
 
     @ViewBuilder private func galleryStage(ctx: AdaptiveLayoutContext) -> some View {
-        let pairTopRow = ctx.isWideUnfolded && devices.count > 1
+        // Pair equal-height top row only when the right-hand list has enough devices (4+) to naturally match
+        // the left Keynote Spotlight height; for 2–3 devices, stay top-aligned to avoid hollow trailing voids.
+        let pairTopRow = ctx.isWideUnfolded && devices.count >= 4
         let shouldReduceMotion = reduceMotion
 
         VStack(alignment: .leading, spacing: 10) {
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(spacing: 0) {
                     ForEach(Array(devices.enumerated()), id: \.element.id) { index, item in
-                        keynoteHardwareCard(item, rank: index + 1)
-                            .padding(.horizontal, 12)
-                            .padding(.top, 14)
-                            .padding(.bottom, 28)
-                            .containerRelativeFrame(.horizontal)
-                            .scrollTransition(.interactive, axis: .horizontal) { content, phase in
-                                content
-                                    .scaleEffect(phase.isIdentity || shouldReduceMotion ? 1.0 : 0.95)
-                                    .opacity(phase.isIdentity ? 1.0 : 0.72)
-                            }
-                            .id(item.id)
+                        keynoteHardwareCard(
+                            item,
+                            rank: index + 1,
+                            fillsHeight: pairTopRow,
+                            reserveInlineIndicatorSpace: pairTopRow
+                        )
+                        .padding(.horizontal, 12)
+                        .padding(.top, 14)
+                        .padding(.bottom, pairTopRow ? 14 : 28)
+                        .containerRelativeFrame(.horizontal)
+                        .scrollTransition(.interactive, axis: .horizontal) { content, phase in
+                            content
+                                .scaleEffect(phase.isIdentity || shouldReduceMotion ? 1.0 : 0.95)
+                                .opacity(phase.isIdentity ? 1.0 : 0.72)
+                        }
+                        .id(item.id)
                     }
                 }
                 .scrollTargetLayout()
             }
             .scrollTargetBehavior(.paging)
             .scrollPosition(id: $focusedDeviceID)
+            .id("gear-carousel-\(pairTopRow)-\(Int((ctx.width / 40).rounded()))")
             .padding(.horizontal, -12)
             .padding(.top, -14)
-            .padding(.bottom, -22)
+            .padding(.bottom, pairTopRow ? -14 : -22)
+            .overlay(alignment: .bottom) {
+                if pairTopRow && devices.count > 1 {
+                    AcousticPageIndicator(
+                        ids: devices.map(\.id),
+                        activeID: focusedDeviceID ?? devices.first?.id ?? "",
+                        identifierPrefix: "gear-stage-dot",
+                        labelForID: { id in
+                            devices.first(where: { $0.id == id })?.headphone.disambiguatedName(among: allHeadphones) ?? L10n.tr("common.headphone")
+                        },
+                        onSelect: { id in
+                            guard focusedDeviceID != id else { return }
+                            withAnimation(reduceMotion ? nil : Motion.fluid) {
+                                focusedDeviceID = id
+                            }
+                        }
+                    )
+                    .padding(.bottom, 14)
+                }
+            }
 
-            if devices.count > 1 {
+            if !pairTopRow && devices.count > 1 {
                 AcousticPageIndicator(
                     ids: devices.map(\.id),
                     activeID: focusedDeviceID ?? devices.first?.id ?? "",
@@ -203,7 +228,7 @@ struct HeadphonesStudioStage: View {
                             .animation(reduceMotion ? nil : Motion.fluid, value: activeDeviceID)
                         }
                         .padding(.horizontal, -10)
-                        .scrollEdgeEffectStyle(.soft, for: .vertical)
+                        .adaptiveSoftScrollEdgeEffect(for: .vertical)
                         .frame(height: 360)
                         .onChange(of: focusedDeviceID) { _, newID in
                             guard let newID else { return }
@@ -226,8 +251,8 @@ struct HeadphonesStudioStage: View {
                             }
                         }
 
-                        if !tailDevices.isEmpty {
-                            VStack(spacing: 0) {
+                        if !tailDevices.isEmpty && isDeviceListExpanded {
+                            LazyVStack(spacing: 0) {
                                 shareRowDivider(afterIndex: headDevices.count - 1)
                                 ForEach(Array(tailDevices.enumerated()), id: \.element.id) { offset, item in
                                     let rank = headDevices.count + offset
@@ -237,9 +262,10 @@ struct HeadphonesStudioStage: View {
                                     }
                                 }
                             }
-                            .modifier(CollapsibleRevealModifier(progress: isDeviceListExpanded ? 1 : 0))
+                            .transition(.opacity.combined(with: .move(edge: .top)))
                         }
                     }
+                    .clipped()
                     .padding(.horizontal, -10)
                     .padding(.vertical, -2)
                     .animation(reduceMotion ? nil : Motion.fluid, value: activeDeviceID)
@@ -355,7 +381,12 @@ struct HeadphonesStudioStage: View {
         }
     }
 
-    private func keynoteHardwareCard(_ item: DeviceListeningTotal, rank: Int) -> some View {
+    private func keynoteHardwareCard(
+        _ item: DeviceListeningTotal,
+        rank: Int,
+        fillsHeight: Bool = false,
+        reserveInlineIndicatorSpace: Bool = false
+    ) -> some View {
         let share = shareRatio(for: item.seconds)
         let shape = RoundedRectangle(cornerRadius: 30, style: .continuous)
         let spanText = item.companionshipDays(calendar: calendar).map { L10n.fmt("gear.companion_days_fmt", $0) }
@@ -471,9 +502,16 @@ struct HeadphonesStudioStage: View {
                     Rectangle().fill(Palette.hairline).frame(width: 0.5, height: 30).padding(.horizontal, 10)
                     specColumn(L10n.tr("gear.peak_hour"), value: item.peakHour.map { String(format: "%02d:00", $0) } ?? "—")
                 }
+
+                if fillsHeight {
+                    Spacer(minLength: 0)
+                }
             }
-            .padding(20)
+            .padding(.horizontal, 20)
+            .padding(.top, 20)
+            .padding(.bottom, reserveInlineIndicatorSpace ? 54 : 20)
         }
+        .frame(maxHeight: fillsHeight ? .infinity : nil, alignment: .top)
         .background {
             shape
                 .fill(Palette.surface)
@@ -819,12 +857,15 @@ struct HeadphoneDetailOverlay: View {
     let customEnd: Date
     let periodLabel: String
     let duration: (Double) -> String
+    var currentOverride: HeadphoneCatalog.IdentityOverride? = nil
+    var onSaveOverride: ((HeadphoneCatalog.IdentityOverride?) -> Void)? = nil
     let onDismiss: () -> Void
 
     @Environment(\.calendar) private var calendar
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.appThemeColor) private var themeColor
     @State private var showSharePoster = false
+    @State private var showCalibrationSheet = false
 
     private var share: Double {
         totalAllDevicesSeconds > 0 ? device.seconds / totalAllDevicesSeconds : 1
@@ -837,25 +878,26 @@ struct HeadphoneDetailOverlay: View {
                 StudioAtmosphereBackdrop(spotlightKind: device.headphone.visualKind)
 
                 ScrollView(showsIndicators: false) {
-                    VStack(alignment: .leading, spacing: 18) {
-                        VStack(spacing: 14) {
+                    AdaptiveDashboardColumns(columnSpacing: 18, rowSpacing: 18, leadingWeight: 0.46) { ctx in
+                        SculptedBentoCard(padding: 20, cornerRadius: 28, spacing: 16, fillsHeight: ctx.isWideUnfolded) {
                             ZStack {
                                 AmbientAcousticHalo(hours: device.hours, tint: Palette.accent)
-                                    .frame(width: 224, height: 224)
+                                    .frame(width: 212, height: 212)
 
                                 HardwareProductView(
                                     kind: device.headphone.visualKind,
                                     assetName: device.headphone.productAssetName,
-                                    size: 206
+                                    size: 196
                                 )
                             }
                             .frame(maxWidth: .infinity)
-                            .frame(height: 220)
+                            .frame(height: 212)
 
                             VStack(spacing: 4) {
                                 Text(device.headphone.localizedName)
-                                    .font(.system(size: 30, weight: .bold, design: .rounded))
-                                    .tracking(-0.6)
+                                    .font(.system(size: 26, weight: .bold, design: .rounded))
+                                    .tracking(-0.5)
+                                    .multilineTextAlignment(.center)
                                     .accessibilityIdentifier("detail-device-name")
                                 if let sub = device.headphone.displaySubtitle {
                                     Text(sub)
@@ -864,39 +906,48 @@ struct HeadphoneDetailOverlay: View {
                                         .foregroundStyle(Palette.muted)
                                 }
                             }
+                            .frame(maxWidth: .infinity)
 
-                            SculptedBentoCard(padding: 18, cornerRadius: 26, spacing: 0) {
-                                HStack(spacing: 0) {
-                                    detailKPI(L10n.tr("gear.detail.total"), value: duration(device.seconds), sub: L10n.fmt("gear.detail.share_all_fmt", L10n.sharePercent(share)))
-                                    Rectangle().fill(Palette.hairline).frame(width: 0.5, height: 42).padding(.horizontal, 10)
-                                    detailKPI(L10n.tr("bento.daily_avg"), value: duration(device.activeDayAverage), sub: L10n.fmt("gear.detail.active_fmt", device.activeDays))
-                                    Rectangle().fill(Palette.hairline).frame(width: 0.5, height: 42).padding(.horizontal, 10)
-                                    detailKPI(
-                                        L10n.tr("gear.peak_hour"),
-                                        value: device.peakHour.map { String(format: "%02d:00", $0) } ?? "—",
-                                        sub: device.companionshipDays(calendar: calendar).map { L10n.fmt("gear.companion_days_fmt", $0) } ?? ""
-                                    )
-                                }
+                            EditorialRule()
+
+                            HStack(spacing: 0) {
+                                detailKPI(L10n.tr("gear.detail.total"), value: duration(device.seconds), sub: L10n.fmt("gear.detail.share_all_fmt", L10n.sharePercent(share)))
+                                Rectangle().fill(Palette.hairline).frame(width: 0.5, height: 42).padding(.horizontal, 10)
+                                detailKPI(L10n.tr("bento.daily_avg"), value: duration(device.activeDayAverage), sub: L10n.fmt("gear.detail.active_fmt", device.activeDays))
+                                Rectangle().fill(Palette.hairline).frame(width: 0.5, height: 42).padding(.horizontal, 10)
+                                detailKPI(
+                                    L10n.tr("gear.peak_hour"),
+                                    value: device.peakHour.map { String(format: "%02d:00", $0) } ?? "—",
+                                    sub: device.companionshipDays(calendar: calendar).map { L10n.fmt("gear.companion_days_fmt", $0) } ?? ""
+                                )
+                            }
+
+                            if ctx.isWideUnfolded {
+                                Spacer(minLength: 0)
                             }
                         }
+                        .dashboardColumn(ctx.isWideUnfolded && (deviceReport?.seconds ?? 0) > 0 ? .rowLeading : .fullWidth)
 
                         if let report = deviceReport, report.seconds > 0 {
-                            OperableTrendChart(
-                                report: report,
-                                duration: duration,
-                                title: L10n.tr("gear.detail.trend_title"),
-                                compact: true,
-                                accessibilityPrefix: "detail-trend"
-                            )
-
                             let sig = ListeningSignature(report: report)
                             OperableHourlyChart(
                                 hours: sig.hours,
                                 duration: duration,
-                                title: L10n.tr("gear.detail.hourly_title")
+                                title: L10n.tr("gear.detail.hourly_title"),
+                                fillsHeight: ctx.isWideUnfolded
                             )
+                            .dashboardColumn(ctx.isWideUnfolded ? .rowTrailing : .fullWidth)
 
-                            SculptedBentoCard(padding: 18, cornerRadius: 26, spacing: 14) {
+                            OperableTrendChart(
+                                report: report,
+                                duration: duration,
+                                title: L10n.tr("gear.detail.trend_title"),
+                                compact: !ctx.isWideUnfolded,
+                                accessibilityPrefix: "detail-trend"
+                            )
+                            .dashboardColumn(.fullWidth)
+
+                            SculptedBentoCard(padding: 18, cornerRadius: 26, spacing: 14, fillsHeight: false) {
                                 Text(L10n.tr("gear.detail.habits"))
                                     .font(.headline.weight(.semibold))
                                     .tracking(-0.2)
@@ -909,6 +960,7 @@ struct HeadphoneDetailOverlay: View {
                                     detailKPI(L10n.tr("rhythm.longest_session"), value: duration(report.longest), sub: L10n.tr("gear.detail.continuous_record"))
                                 }
                             }
+                            .dashboardColumn(ctx.isWideUnfolded ? .leading : .fullWidth)
                         } else {
                             SculptedBentoCard(padding: 20, cornerRadius: 24) {
                                 HStack(spacing: 10) {
@@ -918,12 +970,28 @@ struct HeadphoneDetailOverlay: View {
                                         .foregroundStyle(Palette.muted)
                                 }
                             }
+                            .dashboardColumn(.fullWidth)
                         }
 
-                        SculptedBentoCard(padding: 18, cornerRadius: 26, spacing: 10) {
-                            Text(L10n.tr("gear.meta.title"))
-                                .font(.headline.weight(.semibold))
-                                .tracking(-0.2)
+                        SculptedBentoCard(padding: 18, cornerRadius: 26, spacing: 10, fillsHeight: false) {
+                            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                Text(L10n.tr("gear.meta.title"))
+                                    .font(.headline.weight(.semibold))
+                                    .tracking(-0.2)
+                                Spacer(minLength: 8)
+                                if device.id != "unknown", onSaveOverride != nil {
+                                    Button {
+                                        TactileEngine.shared.faderDetent()
+                                        showCalibrationSheet = true
+                                    } label: {
+                                        Label(L10n.tr("gear.calibrate.action"), systemImage: "slider.horizontal.3")
+                                            .font(.caption.weight(.semibold))
+                                            .foregroundStyle(Palette.accent)
+                                    }
+                                    .buttonStyle(.plain)
+                                    .accessibilityIdentifier("detail-calibrate-button")
+                                }
+                            }
                             metaRow(L10n.tr("gear.meta.name"), value: device.headphone.localizedName)
                             if let label = device.headphone.localizedModelLabel {
                                 EditorialRule()
@@ -962,30 +1030,41 @@ struct HeadphoneDetailOverlay: View {
                                 metaRow(L10n.tr("gear.meta.db_ref"), value: "\(db.formatted(.number.precision(.fractionLength(1)))) dB(A)")
                             }
                         }
+                        .dashboardColumn(ctx.isWideUnfolded && (deviceReport?.seconds ?? 0) > 0 ? .trailing : .fullWidth)
                     }
-                    .padding(.horizontal, 18)
-                    .padding(.top, 6)
+                    .padding(.top, 2)
                     .padding(.bottom, 44)
-                    .frame(maxWidth: 720)
-                    .frame(maxWidth: .infinity)
                 }
-                .scrollEdgeEffectStyle(.soft, for: .all)
+                .adaptiveSoftScrollEdgeEffect(for: .vertical)
             }
+            .navigationTitle(device.headphone.localizedName)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button {
-                        TactileEngine.shared.faderDetent()
-                        onDismiss()
-                    } label: {
-                        Image(systemName: "xmark")
-                            .font(.subheadline.weight(.semibold))
+                ToolbarItem(placement: .topBarLeading) {
+                    if #available(iOS 26.0, *) {
+                        Button(role: .close) {
+                            TactileEngine.shared.faderDetent()
+                            onDismiss()
+                        }
+                        .tint(.primary)
+                        .accessibilityLabel(L10n.tr("common.back"))
+                        .accessibilityIdentifier("detail-dismiss-button")
+                    } else {
+                        Button {
+                            TactileEngine.shared.faderDetent()
+                            onDismiss()
+                        } label: {
+                            Image(systemName: "xmark")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.primary)
+                        }
+                        .tint(.primary)
+                        .accessibilityLabel(L10n.tr("common.back"))
+                        .accessibilityIdentifier("detail-dismiss-button")
                     }
-                    .accessibilityLabel(L10n.tr("common.back"))
-                    .accessibilityIdentifier("detail-dismiss-button")
                 }
 
-                ToolbarItem(placement: .primaryAction) {
+                ToolbarItem(placement: .topBarTrailing) {
                     if deviceReport != nil {
                         Button {
                             TactileEngine.shared.faderDetent()
@@ -993,7 +1072,9 @@ struct HeadphoneDetailOverlay: View {
                         } label: {
                             Image(systemName: "square.and.arrow.up")
                                 .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.primary)
                         }
+                        .tint(.primary)
                         .accessibilityLabel(L10n.tr("menu.poster"))
                         .accessibilityIdentifier("detail-share-button")
                     }
@@ -1001,6 +1082,7 @@ struct HeadphoneDetailOverlay: View {
             }
         }
         .presentationDetents([.large])
+        .presentationSizing(.page)
         .presentationCornerRadius(34)
         .sheet(isPresented: $showSharePoster) {
             if let rep = deviceReport {
@@ -1021,6 +1103,16 @@ struct HeadphoneDetailOverlay: View {
                     duration: duration
                 )
             }
+        }
+        .sheet(isPresented: $showCalibrationSheet) {
+            HeadphoneCalibrationSheet(
+                headphone: device.headphone,
+                currentOverride: currentOverride,
+                onSave: { override in
+                    onSaveOverride?(override)
+                    showCalibrationSheet = false
+                }
+            )
         }
     }
 
@@ -1050,16 +1142,183 @@ struct HeadphoneDetailOverlay: View {
     }
 }
 
+private struct HeadphoneCalibrationSheet: View {
+    let headphone: Headphones
+    let currentOverride: HeadphoneCatalog.IdentityOverride?
+    let onSave: (HeadphoneCatalog.IdentityOverride?) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var query = ""
+    @State private var customName: String
+    @State private var customMaker: String
+    @State private var customForm: HeadphoneVisualKind
+
+    init(
+        headphone: Headphones,
+        currentOverride: HeadphoneCatalog.IdentityOverride?,
+        onSave: @escaping (HeadphoneCatalog.IdentityOverride?) -> Void
+    ) {
+        self.headphone = headphone
+        self.currentOverride = currentOverride
+        self.onSave = onSave
+        _customName = State(initialValue: currentOverride?.customName ?? headphone.name)
+        _customMaker = State(initialValue: currentOverride?.customManufacturer ?? headphone.manufacturer ?? "")
+        let initialForm: HeadphoneVisualKind = {
+            if let k = currentOverride?.customVisualKind { return k }
+            switch headphone.visualKind {
+            case .genericOpenEar, .airPodsOpen: return .genericOpenEar
+            case .genericInEar, .airPodsPro, .airPodsProCase, .airPodsClassic: return .genericInEar
+            default: return .studioOverEar
+            }
+        }()
+        _customForm = State(initialValue: initialForm)
+    }
+
+    private var filteredSpecs: [HeadphoneCatalog.Spec] {
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if q.isEmpty { return HeadphoneCatalog.allSpecs }
+        return HeadphoneCatalog.allSpecs.filter { spec in
+            if spec.productName.lowercased().contains(q) { return true }
+            if spec.family.rawValue.lowercased().contains(q) { return true }
+            if spec.brandKey.lowercased().contains(q) { return true }
+            if spec.modelCodes.contains(where: { $0.lowercased().contains(q) }) { return true }
+            if spec.matchAliases.contains(where: { $0.lowercased().contains(q) }) { return true }
+            return false
+        }
+    }
+
+    private func previewAsset(for spec: HeadphoneCatalog.Spec) -> String {
+        HeadphoneCatalog.assetName(forCanonicalKey: spec.canonicalKey)
+            ?? HeadphoneCatalog.appleCanonicalAssetName(for: spec.canonicalKey)
+            ?? spec.visualKind.assetName
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if currentOverride != nil {
+                    Section {
+                        Button(role: .destructive) {
+                            TactileEngine.shared.faderDetent()
+                            onSave(nil)
+                        } label: {
+                            Label(L10n.tr("gear.calibrate.reset"), systemImage: "arrow.counterclockwise")
+                        }
+                    }
+                }
+
+                if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    Section {
+                        HStack(spacing: 12) {
+                            HardwareProductView(kind: customForm, assetName: customForm.assetName, size: 42)
+                                .frame(width: 44, height: 44)
+                            VStack(alignment: .leading, spacing: 6) {
+                                TextField(L10n.tr("gear.calibrate.custom_name"), text: $customName)
+                                    .font(.subheadline.weight(.medium))
+                                Divider()
+                                TextField(L10n.tr("gear.calibrate.custom_maker"), text: $customMaker)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        .padding(.vertical, 2)
+
+                        Picker(L10n.tr("gear.calibrate.form_factor"), selection: $customForm) {
+                            Text(L10n.tr("gear.calibrate.form_over_ear")).tag(HeadphoneVisualKind.studioOverEar)
+                            Text(L10n.tr("gear.calibrate.form_in_ear")).tag(HeadphoneVisualKind.genericInEar)
+                            Text(L10n.tr("gear.calibrate.form_open_ear")).tag(HeadphoneVisualKind.genericOpenEar)
+                        }
+                        .pickerStyle(.segmented)
+
+                        Button {
+                            TactileEngine.shared.faderDetent()
+                            onSave(
+                                HeadphoneCatalog.IdentityOverride(
+                                    canonicalSpecKey: nil,
+                                    customName: customName.trimmingCharacters(in: .whitespacesAndNewlines),
+                                    customManufacturer: customMaker.trimmingCharacters(in: .whitespacesAndNewlines),
+                                    customVisualKind: customForm,
+                                    customAssetName: customForm.assetName
+                                )
+                            )
+                        } label: {
+                            Text(L10n.tr("gear.calibrate.apply_custom"))
+                                .font(.subheadline.weight(.semibold))
+                                .frame(maxWidth: .infinity)
+                        }
+                    } header: {
+                        Text(L10n.tr("gear.calibrate.custom_section"))
+                    } footer: {
+                        Text(L10n.tr("gear.calibrate.hint"))
+                    }
+                }
+
+                Section {
+                    ForEach(filteredSpecs) { spec in
+                        let isSelected = currentOverride?.canonicalSpecKey == spec.canonicalKey
+                        Button {
+                            TactileEngine.shared.faderDetent()
+                            onSave(HeadphoneCatalog.IdentityOverride(canonicalSpecKey: spec.canonicalKey))
+                        } label: {
+                            HStack(spacing: 12) {
+                                HardwareProductView(kind: spec.visualKind, assetName: previewAsset(for: spec), size: 36)
+                                    .frame(width: 38, height: 38)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(spec.productName)
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundStyle(.primary)
+                                        .lineLimit(1)
+                                    let sub = [
+                                        HeadphoneCatalog.canonicalMakerName(forBrandKey: spec.brandKey) ?? spec.family.rawValue,
+                                        spec.generationKey != nil ? spec.generationLabel : nil,
+                                        spec.canonicalCode
+                                    ].compactMap { $0 }.joined(separator: " · ")
+                                    Text(sub)
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                }
+                                Spacer(minLength: 8)
+                                if isSelected {
+                                    Image(systemName: "checkmark")
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundStyle(Palette.accent)
+                                }
+                            }
+                        }
+                        .tint(.primary)
+                    }
+                } header: {
+                    Text(L10n.tr("gear.calibrate.catalog_section"))
+                }
+            }
+            .listStyle(.insetGrouped)
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: L10n.tr("gear.calibrate.search_prompt"))
+            .navigationTitle(L10n.tr("gear.calibrate.title"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button(L10n.tr("common.done")) {
+                        dismiss()
+                    }
+                }
+            }
+        }
+    }
+}
+
 // MARK: - Face-to-Face Luminous Headphone Time Arena
 
 private struct HeadphoneCompareStudio: View {
     let devices: [DeviceListeningTotal]
     let allHeadphones: [Headphones]
+    let isWide: Bool
     let duration: (Double) -> String
     @Binding var selectionA: String
     @Binding var selectionB: String
 
     @Environment(\.calendar) private var calendar
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.appThemeColor) private var themeColor
 
     private var devA: DeviceListeningTotal {
@@ -1072,8 +1331,13 @@ private struct HeadphoneCompareStudio: View {
 
     var body: some View {
         let _ = themeColor
-        VStack(alignment: .leading, spacing: 16) {
-            SculptedBentoCard(padding: 20, cornerRadius: 28, spacing: 18) {
+        let useSideBySide = isWide && !typeSize.isAccessibilitySize
+        let layout: AnyLayout = useSideBySide
+            ? AnyLayout(HStackLayout(alignment: .top, spacing: 18))
+            : AnyLayout(VStackLayout(alignment: .leading, spacing: 16))
+
+        layout {
+            SculptedBentoCard(padding: 20, cornerRadius: 28, spacing: 18, fillsHeight: useSideBySide) {
                 HStack(spacing: 12) {
                     compareHeader(device: devA, tint: Palette.accent, selection: $selectionA, otherSelection: $selectionB)
                     Rectangle().fill(Palette.hairline).frame(width: 0.5, height: 158)
@@ -1126,9 +1390,14 @@ private struct HeadphoneCompareStudio: View {
                             .foregroundStyle(Palette.teal)
                     }
                 }
-            }
 
-            SculptedBentoCard(padding: 20, cornerRadius: 28, spacing: 14) {
+                if useSideBySide {
+                    Spacer(minLength: 0)
+                }
+            }
+            .frame(maxWidth: .infinity)
+
+            SculptedBentoCard(padding: 20, cornerRadius: 28, spacing: 14, fillsHeight: useSideBySide) {
                 Text(L10n.tr("compare.overlay_title"))
                     .font(.headline.weight(.semibold))
                     .tracking(-0.2)
@@ -1196,14 +1465,16 @@ private struct HeadphoneCompareStudio: View {
                         }
                     }
                 }
-                .frame(height: 162)
+                .frame(minHeight: useSideBySide ? 240 : 162, maxHeight: useSideBySide ? .infinity : 162)
 
                 HStack(spacing: 14) {
                     legendDot(Palette.accent, label: devA.headphone.disambiguatedName(among: allHeadphones))
                     legendDot(Palette.teal, label: devB.headphone.disambiguatedName(among: allHeadphones))
                 }
             }
+            .frame(maxWidth: .infinity)
         }
+        .fixedSize(horizontal: false, vertical: useSideBySide)
     }
 
     private func compareHeader(device: DeviceListeningTotal, tint: Color, selection: Binding<String>, otherSelection: Binding<String>) -> some View {
