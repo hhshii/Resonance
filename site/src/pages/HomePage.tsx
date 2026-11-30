@@ -1,259 +1,944 @@
-import type { CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  ActivityIcon,
-  ArrowRightIcon,
-  ClockIcon,
-  HeadphonesIcon,
-  LockIcon,
-  ShieldCheckIcon,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Copy,
+  Lock,
+  Mail,
+  Plus,
+  X,
 } from "lucide-react";
 import { Link } from "react-router-dom";
-import type { Locale } from "@/components/Layout";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import {
-  Card,
-  CardDescription,
-  CardFrame,
-  CardFrameDescription,
-  CardFrameHeader,
-  CardFrameTitle,
-  CardHeader,
-  CardPanel,
-  CardTitle,
-} from "@/components/ui/card";
+  AcousticHeatmapPreview,
+  AnimatedNumber,
+  LivePhonePreview,
+  Reveal,
+  SpecularCard,
+  StickyHardwareChapter,
+  usePrefersReducedMotion,
+} from "@/components/AppleEffects";
+import { STRINGS, type LocaleCode } from "@/lib/i18n";
+import {
+  APP_STORE_URL,
+  CONTACT_EMAIL,
+  formatHourRange,
+  GEAR_PROFILES,
+} from "@/lib/showcase-data";
 
-const WAVE_BARS = [
-  { min: 0.24, max: 0.56, rest: 0.38, dur: 2.8, delay: 0.0 },
-  { min: 0.30, max: 0.78, rest: 0.52, dur: 2.5, delay: 0.14 },
-  { min: 0.26, max: 0.64, rest: 0.44, dur: 3.0, delay: 0.28 },
-  { min: 0.38, max: 0.94, rest: 0.68, dur: 2.3, delay: 0.42 },
-  { min: 0.34, max: 0.84, rest: 0.60, dur: 2.7, delay: 0.56 },
-  { min: 0.44, max: 1.0, rest: 0.78, dur: 2.2, delay: 0.7 },
-  { min: 0.32, max: 0.86, rest: 0.62, dur: 2.6, delay: 0.84 },
-  { min: 0.28, max: 0.70, rest: 0.48, dur: 2.9, delay: 0.98 },
-  { min: 0.40, max: 0.96, rest: 0.74, dur: 2.4, delay: 1.12 },
-  { min: 0.46, max: 1.0, rest: 0.82, dur: 2.1, delay: 1.26 },
-  { min: 0.34, max: 0.82, rest: 0.58, dur: 2.6, delay: 1.4 },
-  { min: 0.26, max: 0.68, rest: 0.46, dur: 2.8, delay: 1.54 },
-  { min: 0.38, max: 0.92, rest: 0.66, dur: 2.3, delay: 1.68 },
-  { min: 0.42, max: 0.98, rest: 0.76, dur: 2.2, delay: 1.82 },
-  { min: 0.30, max: 0.76, rest: 0.54, dur: 2.7, delay: 1.96 },
-  { min: 0.24, max: 0.60, rest: 0.42, dur: 2.9, delay: 2.1 },
-  { min: 0.36, max: 0.88, rest: 0.64, dur: 2.4, delay: 2.24 },
-  { min: 0.32, max: 0.74, rest: 0.50, dur: 2.6, delay: 2.38 },
-  { min: 0.22, max: 0.54, rest: 0.36, dur: 3.0, delay: 2.52 },
-];
+const POSTER_THEMES = [
+  {
+    id: "obsidian",
+    swatch: "#111827",
+    bg: "linear-gradient(180deg, #111B2E 0%, #070C17 100%)",
+    text: "#FFFFFF",
+    muted: "rgba(255,255,255,0.58)",
+    barActive: "#3B82F6",
+    barIdle: "rgba(255,255,255,0.22)",
+  },
+  {
+    id: "alabaster",
+    swatch: "#F3F4F6",
+    bg: "linear-gradient(180deg, #FFFFFF 0%, #F1F5F9 100%)",
+    text: "#111827",
+    muted: "rgba(17,24,39,0.52)",
+    barActive: "#0071E3",
+    barIdle: "rgba(17,24,39,0.14)",
+  },
+  {
+    id: "cobalt",
+    swatch: "#1242A8",
+    bg: "linear-gradient(180deg, #1750C8 0%, #0A2569 100%)",
+    text: "#FFFFFF",
+    muted: "rgba(219,234,254,0.75)",
+    barActive: "#93C5FD",
+    barIdle: "rgba(255,255,255,0.24)",
+  },
+  {
+    id: "terracotta",
+    swatch: "#C0482A",
+    bg: "linear-gradient(180deg, #BA4629 0%, #632112 100%)",
+    text: "#FFFFFF",
+    muted: "rgba(255,237,213,0.72)",
+    barActive: "#FDE68A",
+    barIdle: "rgba(255,255,255,0.24)",
+  },
+  {
+    id: "titanium",
+    swatch: "#525866",
+    bg: "linear-gradient(180deg, #474D59 0%, #20242C 100%)",
+    text: "#FFFFFF",
+    muted: "rgba(228,228,231,0.7)",
+    barActive: "#60A5FA",
+    barIdle: "rgba(255,255,255,0.24)",
+  },
+] as const;
 
-export function HomePage({ locale }: { locale: Locale }) {
-  const isZh = locale === "zh";
+export function HomePage({ locale }: { locale: LocaleCode }) {
+  const reducedMotion = usePrefersReducedMotion();
+  const t = STRINGS[locale];
 
-  const highlights = isZh
-    ? [
-        {
-          icon: ActivityIcon,
-          tag: "总览与趋势",
-          title: "多年历史，一眼读懂",
-          desc: "直接读取 Apple 健康已有的耳机音频音量记录，无需导出压缩包，支持日 / 周 / 月 / 年趋势与全年足迹热力图。",
-        },
-        {
-          icon: ClockIcon,
-          tag: "24 小时节律",
-          title: "昼夜表盘与时段分布",
-          desc: "呈现你全天最常收听的黄金时段、工作日与周末差异，以及按声能加权计算的等效声级与 ≥80 dB 占比。",
-        },
-        {
-          icon: HeadphonesIcon,
-          tag: "耳机档案",
-          title: "记录每副耳机的陪伴",
-          desc: "自动按设备型号汇总时长占比、连续陪伴跨度与耳机之最榜单，支持两副耳机面对面数据对比。",
-        },
-        {
-          icon: LockIcon,
-          tag: "100% 离线",
-          title: "零上传、无账号、无追踪",
-          desc: "仅申请 HealthKit 只读权限，所有统计计算与缓存均留在你的设备本地，不连接任何第三方服务器。",
-        },
-      ]
-    : [
-        {
-          icon: ActivityIcon,
-          tag: "Overview & Trends",
-          title: "Years of listening at a glance",
-          desc: "Reads Apple Health's Headphone Audio Exposure samples directly with multi-scale trends, yearly heatmaps, and monthly calendars.",
-        },
-        {
-          icon: ClockIcon,
-          tag: "24-Hour Rhythm",
-          title: "Circadian dial & weekday habits",
-          desc: "Discover peak listening hours, compare weekday versus weekend habits, and inspect energy-weighted sound levels.",
-        },
-        {
-          icon: HeadphonesIcon,
-          tag: "Gear Directory",
-          title: "Every pair of headphones, tracked",
-          desc: "Groups listening duration, share breakdown, companionship span, awards, and head-to-head comparisons by headphone.",
-        },
-        {
-          icon: LockIcon,
-          tag: "100% Offline",
-          title: "Zero uploads, accounts, or trackers",
-          desc: "Read-only Apple Health access with zero analytics SDKs. Every calculation stays strictly inside your device.",
-        },
-      ];
+  useEffect(() => {
+    document.title = t.pageTitle;
+  }, [t.pageTitle]);
 
-  const pillars = isZh
-    ? [
-        { label: "数据来源", value: "Apple 健康 · 只读" },
-        { label: "运行方式", value: "100% 本机离线" },
-        { label: "核心维度", value: "时长 · 节律 · 耳机" },
-      ]
-    : [
-        { label: "Data Source", value: "Apple Health · Read-Only" },
-        { label: "Architecture", value: "100% On-Device" },
-        { label: "Insights", value: "Time · Rhythm · Gear" },
-      ];
+  // Continuous scroll-linked effects (rAF throttled, compositor transforms only)
+  const [heroProgress, setHeroProgress] = useState(0);
+  const [scrubProgress, setScrubProgress] = useState(0);
+
+  const heroStageRef = useRef<HTMLDivElement | null>(null);
+  const scrubSectionRef = useRef<HTMLElement | null>(null);
+  const carouselRef = useRef<HTMLDivElement | null>(null);
+
+  const [activeSlide, setActiveSlide] = useState(0);
+  const [dialHour, setDialHour] = useState(8);
+  const [gearIdx, setGearIdx] = useState(0);
+  const [posterThemeIdx, setPosterThemeIdx] = useState(0);
+  const [privacySheetOpen, setPrivacySheetOpen] = useState(false);
+  const [openFaq, setOpenFaq] = useState<string>("no-data");
+  const [copiedEmail, setCopiedEmail] = useState(false);
+
+  const activeGear = GEAR_PROFILES[gearIdx];
+  const activePosterTheme = POSTER_THEMES[posterThemeIdx];
+  const dialGear = GEAR_PROFILES[0];
+  const dialMax = useMemo(() => Math.max(1, ...dialGear.hourlyMinutes), [dialGear]);
+  const dialTotal = useMemo(
+    () => Math.max(1, dialGear.hourlyMinutes.reduce((a, b) => a + b, 0)),
+    [dialGear],
+  );
+  const dialMins = dialGear.hourlyMinutes[dialHour] ?? 0;
+
+  useEffect(() => {
+    let rafId = 0;
+    const update = () => {
+      rafId = 0;
+      if (!reducedMotion && heroStageRef.current) {
+        const rect = heroStageRef.current.getBoundingClientRect();
+        const vh = window.innerHeight || 800;
+        const p = Math.min(1, Math.max(0, (vh * 0.52 - rect.top) / (vh * 0.78)));
+        setHeroProgress(p);
+      }
+      if (scrubSectionRef.current) {
+        const rect = scrubSectionRef.current.getBoundingClientRect();
+        const vh = window.innerHeight || 800;
+        const raw = (vh * 0.78 - rect.top) / (rect.height + vh * 0.22);
+        setScrubProgress(Math.min(1, Math.max(0, raw)));
+      }
+    };
+
+    const onScroll = () => {
+      if (!rafId) rafId = requestAnimationFrame(update);
+    };
+
+    update();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll, { passive: true });
+    return () => {
+      if (rafId) cancelAnimationFrame(rafId);
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+    };
+  }, [reducedMotion]);
+
+  useEffect(() => {
+    if (!privacySheetOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setPrivacySheetOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [privacySheetOpen]);
+
+  const handleCarouselScroll = () => {
+    const el = carouselRef.current;
+    if (!el) return;
+    const cards = [...el.querySelectorAll<HTMLElement>("[data-slide]")];
+    const center = el.scrollLeft + el.clientWidth / 2;
+    let closest = 0;
+    let minDist = Infinity;
+    cards.forEach((card, idx) => {
+      const cardCenter = card.offsetLeft + card.clientWidth / 2;
+      const dist = Math.abs(cardCenter - center);
+      if (dist < minDist) {
+        minDist = dist;
+        closest = idx;
+      }
+    });
+    setActiveSlide(closest);
+  };
+
+  const scrollToSlide = (idx: number) => {
+    const el = carouselRef.current;
+    if (!el) return;
+    const target = el.querySelectorAll<HTMLElement>("[data-slide]")[idx];
+    if (!target) return;
+    target.scrollIntoView({
+      behavior: reducedMotion ? "auto" : "smooth",
+      inline: "center",
+      block: "nearest",
+    });
+    setActiveSlide(idx);
+  };
+
+  const handleCopyEmail = () => {
+    navigator.clipboard?.writeText(CONTACT_EMAIL).catch(() => {});
+    setCopiedEmail(true);
+    window.setTimeout(() => setCopiedEmail(false), 1800);
+  };
+
+  // Scroll-driven physical hero transforms
+  const phoneScale = reducedMotion ? 1 : 1 + heroProgress * 0.05;
+  const phoneShiftY = reducedMotion ? 0 : heroProgress * -16;
+  const ringExpand = reducedMotion ? 1 : 1 + heroProgress * 0.14;
+  const leftGearY = reducedMotion ? 0 : heroProgress * -48;
+  const leftGearX = reducedMotion ? 0 : heroProgress * -16;
+  const leftGearRot = reducedMotion ? -7 : -7 - heroProgress * 6;
+  const rightGearY = reducedMotion ? 0 : heroProgress * -62;
+  const rightGearX = reducedMotion ? 0 : heroProgress * 16;
+  const rightGearRot = reducedMotion ? 7 : 7 + heroProgress * 6;
 
   return (
-    <div className="space-y-8 sm:space-y-12">
-      {/* Intro Hero Banner (Pure Vector Acoustic Wave — Mobile-First, Zero Heavy Images) */}
-      <CardFrame>
-        <Card className="overflow-hidden">
-          <CardPanel className="relative px-5 py-8 sm:px-10 sm:py-12">
-            <div className="motion-stagger mx-auto flex max-w-2xl flex-col items-center text-center">
-              <img
-                src="/icon.png"
-                alt="Resonance App Icon"
-                className="mb-5 size-16 rounded-[16px] shadow-md ring-1 ring-black/5 sm:size-20 sm:rounded-[20px] dark:ring-white/10"
-              />
+    <div className="bg-white text-[#1D1D1F]">
+      {/* ====================================================================
+          1. HERO — OPTICAL TYPOGRAPHY + SCROLL-EXPANDING ACOUSTIC FIELD & PARALLAX
+         ==================================================================== */}
+      <section className="relative overflow-hidden bg-white pt-12 pb-16 sm:pt-20 sm:pb-28">
+        <div className="mx-auto max-w-[980px] px-5 text-center sm:px-6">
+          <p className="text-[17px] font-semibold tracking-[-0.01em] text-[#1D1D1F] sm:text-[21px]">
+            {t.hero.productName}
+          </p>
 
-              <h1 className="font-heading text-2xl font-semibold tracking-tight sm:text-4xl">
-                {isZh ? "听见习惯，看见回声" : "See the rhythm of your listening"}
-              </h1>
+          <h1 className="apple-display mt-2 text-[#1D1D1F]">
+            {t.hero.headlineLine1}
+            <br className="sm:hidden" />
+            {locale.startsWith("zh") || locale === "ja" ? "" : " "}
+            {t.hero.headlineLine2}
+          </h1>
 
-              <p className="mt-3 max-w-xl text-sm leading-relaxed text-muted-foreground sm:text-base">
-                {isZh
-                  ? "耳机回声（Resonance）直接读取 Apple 健康已有的耳机音频记录，在设备本地呈现累计收听时长、24 小时节律、长期趋势与各副耳机陪伴档案。"
-                  : "Resonance turns Apple Health's headphone audio records into calm, interactive views of your listening duration, 24-hour rhythm, trends, and headphones — strictly on-device."}
-              </p>
+          <p className="mx-auto mt-4 max-w-[620px] text-[17px] leading-[1.48] font-normal text-[#6E6E73] sm:mt-5 sm:text-[21px]">
+            {t.hero.subtitle}
+          </p>
 
-              {/* Pure GPU-Composited Acoustic Waveform Intro Visual */}
-              <div
-                aria-hidden="true"
-                className="mt-7 flex h-12 items-center justify-center gap-1.5 sm:h-14 sm:gap-2"
-              >
-                {WAVE_BARS.map((bar, idx) => (
-                  <span
-                    key={idx}
-                    className="wave-bar block h-full w-1 rounded-full bg-info/80 sm:w-1.5"
-                    style={
-                      {
-                        "--bar-min": bar.min,
-                        "--bar-max": bar.max,
-                        "--bar-rest": bar.rest,
-                        "--bar-dur": `${bar.dur}s`,
-                        "--bar-delay": `${bar.delay}s`,
-                      } as CSSProperties
-                    }
-                  />
-                ))}
-              </div>
-
-              <div className="mt-7 flex w-full flex-col items-stretch justify-center gap-2.5 sm:w-auto sm:flex-row sm:items-center">
-                <Button
-                  size="lg"
-                  className="motion-press w-full sm:w-auto"
-                  render={<Link to="/support" />}
-                >
-                  {isZh ? "使用帮助与反馈" : "Support & FAQ"}
-                  <ArrowRightIcon className="size-4" />
-                </Button>
-                <Button
-                  variant="outline"
-                  size="lg"
-                  className="motion-press w-full sm:w-auto"
-                  render={<Link to="/privacy" />}
-                >
-                  <ShieldCheckIcon className="size-4" />
-                  {isZh ? "查看隐私政策" : "Privacy Policy"}
-                </Button>
-              </div>
-            </div>
-          </CardPanel>
-        </Card>
-
-        <div className="grid grid-cols-1 divide-y sm:grid-cols-3 sm:divide-x sm:divide-y-0">
-          {pillars.map((item) => (
-            <div
-              key={item.label}
-              className="flex items-center justify-between px-5 py-3.5 sm:flex-col sm:items-center sm:justify-center sm:gap-0.5 sm:py-4"
+          <div className="mt-7 flex flex-wrap items-center justify-center gap-4 sm:mt-8">
+            <a
+              href={APP_STORE_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="apple-press inline-flex h-11 items-center rounded-full bg-[#0071E3] px-6 text-[15px] font-medium text-white hover:bg-[#0077ED]"
             >
-              <span className="text-xs text-muted-foreground">{item.label}</span>
-              <span className="text-sm font-semibold text-foreground">
-                {item.value}
-              </span>
-            </div>
-          ))}
+              {t.hero.primaryCta}
+            </a>
+            <a
+              href="#privacy"
+              className="apple-press inline-flex h-11 items-center gap-0.5 px-2 text-[15px] font-medium text-[#0071E3] hover:underline hover:underline-offset-4"
+            >
+              <span>{t.hero.secondaryCta}</span>
+              <ChevronRight className="size-4" />
+            </a>
+          </div>
         </div>
-      </CardFrame>
 
-      {/* 4 Core Capability Cards */}
-      <section
-        className="motion-stagger grid grid-cols-1 gap-4 sm:grid-cols-2"
-        aria-label={isZh ? "核心特性" : "Core Features"}
-      >
-        {highlights.map((item) => {
-          const Icon = item.icon;
-          return (
-            <Card key={item.title} className="motion-card">
-              <CardHeader>
-                <div className="mb-1 flex items-center gap-2">
-                  <span className="inline-flex size-8 items-center justify-center rounded-lg bg-muted text-foreground">
-                    <Icon className="size-4" />
-                  </span>
-                  <Badge variant="secondary">{item.tag}</Badge>
-                </div>
-                <CardTitle className="text-base sm:text-lg">
-                  {item.title}
-                </CardTitle>
-                <CardDescription className="text-sm leading-relaxed">
-                  {item.desc}
-                </CardDescription>
-              </CardHeader>
-            </Card>
-          );
-        })}
+        {/* Scroll-Linked Acoustic Field & Hardware Depth Stage */}
+        <div
+          ref={heroStageRef}
+          className="relative mx-auto mt-12 flex max-w-[1080px] items-center justify-center px-4 sm:mt-16"
+        >
+          {/* Scroll-Expanding Concentric Acoustic Wave Rings */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute top-1/2 left-1/2 h-[420px] w-[420px] will-change-transform sm:h-[640px] sm:w-[640px]"
+            style={{
+              transform: `translate3d(-50%, -50%, 0) scale(${ringExpand})`,
+            }}
+          >
+            <svg viewBox="0 0 640 640" className="size-full" fill="none">
+              <defs>
+                <radialGradient id="heroAcousticGlow" cx="50%" cy="50%" r="50%">
+                  <stop offset="0%" stopColor="#0071E3" stopOpacity="0.11" />
+                  <stop offset="58%" stopColor="#0071E3" stopOpacity="0.02" />
+                  <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0" />
+                </radialGradient>
+              </defs>
+              <circle cx="320" cy="320" r="310" fill="url(#heroAcousticGlow)" />
+              {[158, 214, 272].map((r, i) => (
+                <circle
+                  key={r}
+                  cx="320"
+                  cy="320"
+                  r={r}
+                  stroke="#0071E3"
+                  strokeWidth="1"
+                  className="apple-ring-pulse"
+                  style={
+                    {
+                      "--ring-min": (0.14 - i * 0.035).toFixed(3),
+                      "--ring-max": (0.28 - i * 0.06).toFixed(3),
+                      "--ring-dur": `${5.8 + i * 0.9}s`,
+                      "--ring-delay": `${i * 0.45}s`,
+                    } as React.CSSProperties
+                  }
+                />
+              ))}
+            </svg>
+          </div>
+
+          {/* Left Parallax Transparent Headphone (also peeks cleanly on mobile!) */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -left-8 w-[112px] opacity-85 will-change-transform sm:left-2 sm:w-[170px] sm:opacity-100 lg:left-8 lg:w-[235px]"
+            style={{
+              transform: `translate3d(${leftGearX}px, ${leftGearY}px, 0) rotate(${leftGearRot}deg)`,
+            }}
+          >
+            <img
+              src="/media/gear-max.png"
+              alt=""
+              className="w-full object-contain drop-shadow-[0_28px_36px_rgba(0,0,0,0.14)]"
+            />
+          </div>
+
+          {/* Center Interactive Compact iPhone Stage (no tall screenshot overflow) */}
+          <div
+            className="relative z-10 will-change-transform"
+            style={{
+              transform: `translate3d(0, ${phoneShiftY}px, 0) scale(${phoneScale})`,
+            }}
+          >
+            <LivePhonePreview t={t} />
+          </div>
+
+          {/* Right Parallax Transparent Headphone (also peeks cleanly on mobile!) */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -right-7 w-[98px] opacity-85 will-change-transform sm:right-3 sm:w-[152px] sm:opacity-100 lg:right-12 lg:w-[200px]"
+            style={{
+              transform: `translate3d(${rightGearX}px, ${rightGearY}px, 0) rotate(${rightGearRot}deg)`,
+            }}
+          >
+            <img
+              src="/media/gear-pro2.png"
+              alt=""
+              className="w-full object-contain drop-shadow-[0_24px_32px_rgba(0,0,0,0.14)]"
+            />
+          </div>
+        </div>
       </section>
 
-      {/* Privacy Pledge Banner */}
-      <CardFrame>
-        <CardFrameHeader>
-          <CardFrameTitle>
-            {isZh ? "隐私优先的架构设计" : "Privacy-First by Architecture"}
-          </CardFrameTitle>
-          <CardFrameDescription>
-            {isZh
-              ? "纯原生 SwiftUI + Swift Charts + HealthKit，零第三方依赖"
-              : "Pure native SwiftUI, Swift Charts & HealthKit — zero third-party SDKs"}
-          </CardFrameDescription>
-        </CardFrameHeader>
-        <Card>
-          <CardPanel className="flex flex-col items-start justify-between gap-4 py-5 sm:flex-row sm:items-center">
-            <p className="text-sm leading-relaxed text-muted-foreground">
-              {isZh
-                ? "你的耳机音频记录仅在设备本地读取并计算，不会上传到任何服务器，也不会用于任何广告或数据分析。"
-                : "Your headphone audio records are read and processed strictly on-device — never uploaded, sold, or shared with third parties."}
-            </p>
-            <Button
-              variant="outline"
-              className="motion-press shrink-0"
-              render={<Link to="/privacy" />}
-            >
-              {isZh ? "阅读隐私政策" : "Privacy Policy"}
-            </Button>
-          </CardPanel>
-        </Card>
-      </CardFrame>
+      {/* ====================================================================
+          2. SCROLL-SCRUBBED READING HIGHLIGHT (with subtle Y-lift & waveform cursor)
+         ==================================================================== */}
+      <section ref={scrubSectionRef} className="bg-[#F5F5F7] py-20 sm:py-32">
+        <div className="mx-auto max-w-[820px] px-6 sm:px-8">
+          <div className="space-y-3 sm:space-y-4">
+            {t.scrubLines.map((line, idx) => {
+              const start = idx / t.scrubLines.length;
+              const end = (idx + 1) / t.scrubLines.length;
+              const local = reducedMotion
+                ? 1
+                : Math.min(1, Math.max(0, (scrubProgress - start * 0.82) / (end - start * 0.68)));
+              const opacity = 0.2 + local * 0.8;
+              const lift = reducedMotion ? 0 : (1 - local) * 6;
+
+              return (
+                <p
+                  key={line}
+                  className="apple-scrub-copy text-[#1D1D1F] will-change-transform"
+                  style={{
+                    opacity,
+                    transform: `translate3d(0, ${lift}px, 0)`,
+                  }}
+                >
+                  {line}
+                </p>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+      {/* ====================================================================
+          3. APPLE HIGHLIGHTS HORIZONTAL SNAP GALLERY
+         ==================================================================== */}
+      <section id="highlights" className="scroll-mt-14 bg-[#F5F5F7] pt-6 pb-20 sm:pt-10 sm:pb-28">
+        <div className="mx-auto max-w-[1024px] px-5 sm:px-6">
+          <Reveal>
+            <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-end">
+              <h2 className="apple-section-title text-[#1D1D1F]">{t.highlights.title}</h2>
+              <p className="text-[14px] text-[#6E6E73] sm:text-[15px]">{t.highlights.hint}</p>
+            </div>
+          </Reveal>
+        </div>
+
+        <div
+          ref={carouselRef}
+          onScroll={handleCarouselScroll}
+          className="apple-carousel mt-8 flex snap-x snap-mandatory gap-4 overflow-x-auto px-5 pb-4 sm:mt-10 sm:gap-6 sm:px-[max(24px,calc((100vw-1024px)/2+24px))]"
+        >
+          {/* SLIDE 1 — Animated Tabular Stats + Annual Heatmap */}
+          <article
+            data-slide
+            className="flex w-[88vw] max-w-[820px] shrink-0 snap-center flex-col gap-6 overflow-hidden rounded-[28px] bg-[#071530] p-6 text-white sm:p-10 md:flex-row md:items-center md:justify-between md:gap-10"
+          >
+            <div className="max-w-sm">
+              <h3 className="text-[24px] leading-[1.16] font-semibold tracking-[-0.025em] sm:text-[32px]">
+                {t.highlights.slide1Title1}
+                <br />
+                {t.highlights.slide1Title2}
+              </h3>
+              <p className="mt-3 text-[14px] leading-relaxed text-[#BFD3F8] sm:text-[15px]">
+                {t.highlights.slide1Body}
+              </p>
+              <div className="mt-5 grid grid-cols-2 gap-4 border-t border-white/[0.12] pt-4">
+                <div>
+                  <div className="text-[24px] font-semibold tracking-tight">
+                    <AnimatedNumber target={861} suffix={t.highlights.slide1Stat1Suffix} />
+                  </div>
+                  <div className="text-[12px] text-[#9BB7EB]">{t.highlights.slide1Stat1Label}</div>
+                </div>
+                <div>
+                  <div className="text-[24px] font-semibold tracking-tight text-[#5EEAD4]">
+                    <AnimatedNumber target={95} suffix="%" />
+                  </div>
+                  <div className="text-[12px] text-[#9BB7EB]">{t.highlights.slide1Stat2Label}</div>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-1 items-center justify-center md:flex-none">
+              <AcousticHeatmapPreview t={t} />
+            </div>
+          </article>
+
+          {/* SLIDE 2 — Interactive 360° Circadian Dial */}
+          <article
+            data-slide
+            className="flex w-[88vw] max-w-[820px] shrink-0 snap-center flex-col gap-6 overflow-hidden rounded-[28px] bg-white p-6 text-[#1D1D1F] sm:p-10 md:flex-row md:items-center md:justify-between md:gap-10"
+          >
+            <div className="max-w-sm">
+              <h3 className="text-[24px] leading-[1.16] font-semibold tracking-[-0.025em] sm:text-[32px]">
+                {t.highlights.slide2Title1}
+                <br />
+                {t.highlights.slide2Title2}
+              </h3>
+              <p className="mt-3 text-[14px] leading-relaxed text-[#6E6E73] sm:text-[15px]">
+                {t.highlights.slide2Body}
+              </p>
+              <div className="mt-5 flex flex-wrap gap-1.5">
+                {t.highlights.slide2Presets.map((preset) => (
+                  <button
+                    key={preset.h}
+                    type="button"
+                    onClick={() => setDialHour(preset.h)}
+                    className={`apple-press rounded-full px-3.5 py-1.5 text-[12px] font-medium ${
+                      dialHour === preset.h
+                        ? "bg-[#1D1D1F] text-white"
+                        : "bg-[#F5F5F7] text-[#1D1D1F] hover:bg-[#E8E8ED]"
+                    }`}
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex flex-1 items-center justify-center md:flex-none">
+              <div className="relative flex size-[240px] items-center justify-center sm:size-[284px]">
+                <svg viewBox="0 0 320 320" className="size-full overflow-visible">
+                  <circle
+                    cx="160"
+                    cy="160"
+                    r="86"
+                    fill="none"
+                    stroke="#E5E5EA"
+                    strokeDasharray="2 4"
+                    strokeWidth="1"
+                  />
+                  {[
+                    { text: "00", x: 160, y: 18 },
+                    { text: "06", x: 304, y: 164 },
+                    { text: "12", x: 160, y: 310 },
+                    { text: "18", x: 16, y: 164 },
+                  ].map((m) => (
+                    <text
+                      key={m.text}
+                      x={m.x}
+                      y={m.y}
+                      textAnchor="middle"
+                      className="fill-[#86868B] font-mono text-[11px]"
+                    >
+                      {m.text}
+                    </text>
+                  ))}
+                  {dialGear.hourlyMinutes.map((mins, h) => {
+                    const rad = ((h * 15 - 90) * Math.PI) / 180;
+                    const ratio = mins / dialMax;
+                    const innerR = 88;
+                    const outerR = innerR + (mins === 0 ? 6 : 12 + ratio * 38);
+                    const isSel = h === dialHour;
+                    return (
+                      <g
+                        key={h}
+                        className="cursor-pointer"
+                        onMouseEnter={() => setDialHour(h)}
+                        onClick={() => setDialHour(h)}
+                      >
+                        <line
+                          x1={160 + Math.cos(rad) * innerR}
+                          y1={160 + Math.sin(rad) * innerR}
+                          x2={160 + Math.cos(rad) * 140}
+                          y2={160 + Math.sin(rad) * 140}
+                          stroke="transparent"
+                          strokeWidth="16"
+                        />
+                        <line
+                          x1={160 + Math.cos(rad) * innerR}
+                          y1={160 + Math.sin(rad) * innerR}
+                          x2={160 + Math.cos(rad) * outerR}
+                          y2={160 + Math.sin(rad) * outerR}
+                          stroke={
+                            isSel
+                              ? "#0071E3"
+                              : mins === 0
+                                ? "#E5E5EA"
+                                : `rgba(0, 113, 227, ${(0.22 + ratio * 0.65).toFixed(2)})`
+                          }
+                          strokeWidth={isSel ? 7.5 : 5.5}
+                          strokeLinecap="round"
+                        />
+                        {isSel ? (
+                          <circle
+                            cx={160 + Math.cos(rad) * 76}
+                            cy={160 + Math.sin(rad) * 76}
+                            r="4"
+                            fill="#F97316"
+                          />
+                        ) : null}
+                      </g>
+                    );
+                  })}
+                </svg>
+
+                <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
+                  <span className="font-mono text-[11px] font-medium text-[#0071E3]">
+                    {formatHourRange(dialHour)}
+                  </span>
+                  <span className="font-num mt-0.5 text-[22px] font-semibold tracking-tight text-[#1D1D1F]">
+                    {dialMins > 0 ? t.formatMinutes(dialMins) : t.highlights.noData}
+                  </span>
+                  <span className="font-num mt-0.5 text-[11px] text-[#6E6E73]">
+                    {t.highlights.ofDay(((dialMins / dialTotal) * 100).toFixed(1))}
+                  </span>
+                </div>
+              </div>
+            </div>
+          </article>
+
+          {/* SLIDE 3 — 80+ Transparent Hardware Catalog */}
+          <article
+            data-slide
+            className="flex w-[88vw] max-w-[820px] shrink-0 snap-center flex-col gap-6 overflow-hidden rounded-[28px] bg-[#EBECEF] p-6 text-[#1D1D1F] sm:p-10 md:flex-row md:items-center md:justify-between md:gap-10"
+          >
+            <div className="max-w-sm">
+              <h3 className="text-[24px] leading-[1.16] font-semibold tracking-[-0.025em] sm:text-[32px]">
+                {t.highlights.slide3Title1}
+                <br />
+                {t.highlights.slide3Title2}
+              </h3>
+              <p className="mt-3 text-[14px] leading-relaxed text-[#515154] sm:text-[15px]">
+                {t.highlights.slide3Body}
+              </p>
+
+              <div className="mt-4 grid grid-cols-2 gap-2">
+                {GEAR_PROFILES.map((g, idx) => {
+                  const active = idx === gearIdx;
+                  return (
+                    <button
+                      key={g.id}
+                      type="button"
+                      onClick={() => setGearIdx(idx)}
+                      className={`apple-press rounded-2xl px-3 py-2 text-left text-[12px] font-medium ${
+                        active
+                          ? "bg-[#1D1D1F] text-white"
+                          : "bg-white/80 text-[#1D1D1F] hover:bg-white"
+                      }`}
+                    >
+                      <div className="truncate">{g.name.replace(" (USB-C)", "")}</div>
+                      <div
+                        className={`font-num mt-0.5 text-[11px] ${
+                          active ? "text-white/70" : "text-[#6E6E73]"
+                        }`}
+                      >
+                        {t.highlights.shareShort(g.sharePercent, g.leqDb)}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="flex flex-1 flex-col items-center justify-center">
+              <div className="flex size-[164px] items-center justify-center sm:size-[228px]">
+                <img
+                  key={activeGear.id}
+                  src={activeGear.image}
+                  alt={activeGear.name}
+                  className="apple-morph-in size-full object-contain drop-shadow-[0_24px_30px_rgba(0,0,0,0.16)]"
+                />
+              </div>
+              <div className="mt-2 text-center">
+                <div className="text-[16px] font-semibold text-[#1D1D1F]">{activeGear.name}</div>
+                <div className="font-num mt-0.5 text-[12px] text-[#6E6E73]">
+                  {t.highlights.gearFooter(
+                    t.formatGearHours(activeGear.totalHoursZh, activeGear.totalHoursEn),
+                    activeGear.spanDays,
+                  )}
+                </div>
+              </div>
+            </div>
+          </article>
+
+          {/* SLIDE 4 — Interactive Acoustic Poster Studio */}
+          <article
+            data-slide
+            className="flex w-[88vw] max-w-[820px] shrink-0 snap-center flex-col gap-6 overflow-hidden rounded-[28px] bg-[#0B0C10] p-6 text-white sm:p-10 md:flex-row md:items-center md:justify-between md:gap-10"
+          >
+            <div className="max-w-sm">
+              <h3 className="text-[24px] leading-[1.16] font-semibold tracking-[-0.025em] sm:text-[32px]">
+                {t.highlights.slide4Title1}
+                <br />
+                {t.highlights.slide4Title2}
+              </h3>
+              <p className="mt-3 text-[14px] leading-relaxed text-[#A1A1A6] sm:text-[15px]">
+                {t.highlights.slide4Body}
+              </p>
+
+              <div className="mt-5 flex items-center gap-3">
+                {POSTER_THEMES.map((themeItem, idx) => {
+                  const active = idx === posterThemeIdx;
+                  const label = t.highlights.themeNames[idx];
+                  return (
+                    <button
+                      key={themeItem.id}
+                      type="button"
+                      aria-label={label}
+                      onClick={() => setPosterThemeIdx(idx)}
+                      className={`apple-press size-7 rounded-full transition-transform ${
+                        active
+                          ? "scale-110 ring-2 ring-white ring-offset-2 ring-offset-[#0B0C10]"
+                          : "opacity-80 ring-1 ring-white/25 hover:opacity-100"
+                      }`}
+                      style={{ backgroundColor: themeItem.swatch }}
+                    />
+                  );
+                })}
+              </div>
+              <div className="mt-2.5 text-[12px] text-[#86868B]">
+                {t.highlights.currentTheme(t.highlights.themeNames[posterThemeIdx])}
+              </div>
+            </div>
+
+            <div className="flex flex-1 items-center justify-center md:flex-none">
+              <div
+                className="w-full max-w-[288px] rounded-[22px] p-5 shadow-[0_24px_60px_rgba(0,0,0,0.5)] transition-[background] duration-300"
+                style={{
+                  background: activePosterTheme.bg,
+                  color: activePosterTheme.text,
+                }}
+              >
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="font-semibold">{t.brand}</span>
+                  <span className="font-num" style={{ color: activePosterTheme.muted }}>
+                    2024–2026
+                  </span>
+                </div>
+                <div className="mt-4 flex items-center gap-3.5">
+                  <img
+                    src="/media/gear-max.png"
+                    alt="AirPods Max"
+                    className="size-16 object-contain"
+                  />
+                  <div>
+                    <div className="font-num text-[21px] leading-tight font-semibold tracking-tight">
+                      {t.highlights.posterTotal}
+                    </div>
+                    <div className="mt-0.5 text-[11px]" style={{ color: activePosterTheme.muted }}>
+                      {t.highlights.posterTagline}
+                    </div>
+                  </div>
+                </div>
+                <div className="mt-5 flex h-12 items-end gap-[4px]">
+                  {dialGear.hourlyMinutes.slice(4, 24).map((m, idx) => (
+                    <span
+                      key={idx}
+                      className="flex-1 rounded-full"
+                      style={{
+                        height: `${Math.max(12, Math.round((m / dialMax) * 100))}%`,
+                        backgroundColor:
+                          idx + 4 === 8
+                            ? activePosterTheme.barActive
+                            : activePosterTheme.barIdle,
+                      }}
+                    />
+                  ))}
+                </div>
+              </div>
+            </div>
+          </article>
+        </div>
+
+        {/* Apple Floating Pill Carousel Controls */}
+        <div className="mt-6 flex items-center justify-center gap-3">
+          <button
+            type="button"
+            aria-label={t.highlights.prevAria}
+            onClick={() => scrollToSlide(Math.max(0, activeSlide - 1))}
+            disabled={activeSlide === 0}
+            className="apple-press flex size-9 items-center justify-center rounded-full bg-[#E8E8ED] text-[#1D1D1F] disabled:opacity-35"
+          >
+            <ChevronLeft className="size-4" />
+          </button>
+
+          <div className="flex h-9 items-center gap-2 rounded-full bg-[#E8E8ED] px-4">
+            {[0, 1, 2, 3].map((idx) => (
+              <button
+                key={idx}
+                type="button"
+                aria-label={t.highlights.slideAria(idx + 1)}
+                onClick={() => scrollToSlide(idx)}
+                className={`h-2 rounded-full transition-all duration-300 ${
+                  activeSlide === idx
+                    ? "w-6 bg-[#1D1D1F]"
+                    : "w-2 bg-[#1D1D1F]/30 hover:bg-[#1D1D1F]/55"
+                }`}
+              />
+            ))}
+          </div>
+
+          <button
+            type="button"
+            aria-label={t.highlights.nextAria}
+            onClick={() => scrollToSlide(Math.min(3, activeSlide + 1))}
+            disabled={activeSlide === 3}
+            className="apple-press flex size-9 items-center justify-center rounded-full bg-[#E8E8ED] text-[#1D1D1F] disabled:opacity-35"
+          >
+            <ChevronRight className="size-4" />
+          </button>
+        </div>
+      </section>
+
+      {/* ====================================================================
+          4. STICKY SCROLL-TOLD HARDWARE CHAPTER (Blur-Bridged Morphing Stage)
+         ==================================================================== */}
+      <StickyHardwareChapter t={t} />
+
+      {/* ====================================================================
+          5. DARK PRIVACY CHAPTER (Pure Black + Pointer Specular Glass Cards)
+         ==================================================================== */}
+      <section id="privacy" className="scroll-mt-12 bg-black py-24 text-[#F5F5F7] sm:py-36">
+        <div className="mx-auto max-w-[980px] px-5 sm:px-6">
+          <Reveal>
+            <div className="mx-auto max-w-2xl text-center">
+              <div className="mx-auto flex size-14 items-center justify-center rounded-2xl bg-[#161617] ring-1 ring-white/[0.1]">
+                <Lock className="size-6 text-[#5EEAD4]" />
+              </div>
+
+              <h2 className="apple-section-title mt-6 text-white">
+                {t.privacy.title1}
+                <br />
+                {t.privacy.title2}
+              </h2>
+
+              <p className="mx-auto mt-4 max-w-xl text-[16px] leading-relaxed text-[#A1A1A6] sm:text-[18px]">
+                {t.privacy.subtitle}
+              </p>
+            </div>
+          </Reveal>
+
+          <div className="mt-14 grid grid-cols-2 gap-3 sm:mt-16 sm:gap-4 lg:grid-cols-4">
+            {t.privacy.cards.map((item, idx) => (
+              <Reveal key={item.title} delayMs={idx * 65}>
+                <SpecularCard className="h-full rounded-[22px] bg-[#161617] p-5 ring-1 ring-white/[0.08] sm:p-6">
+                  <div className="font-num text-[24px] font-semibold tracking-tight text-white sm:text-[30px]">
+                    {item.val}
+                  </div>
+                  <div className="mt-2 text-[14px] font-medium text-[#F5F5F7]">{item.title}</div>
+                  <p className="mt-1.5 text-[13px] leading-relaxed text-[#86868B]">{item.desc}</p>
+                </SpecularCard>
+              </Reveal>
+            ))}
+          </div>
+
+          <Reveal delayMs={180}>
+            <div className="mt-10 flex flex-col items-center justify-center gap-3 text-center">
+              <div className="flex flex-wrap items-center justify-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => setPrivacySheetOpen(true)}
+                  className="apple-press inline-flex h-11 items-center gap-1.5 rounded-full bg-white/[0.12] px-6 text-[14px] font-medium text-white ring-1 ring-white/[0.14] hover:bg-white/[0.18]"
+                >
+                  <span>{t.privacy.readFull}</span>
+                  <ChevronRight className="size-4" />
+                </button>
+                <Link
+                  to="/privacy"
+                  className="apple-press inline-flex h-11 items-center gap-0.5 px-3 text-[14px] font-medium text-[#2997FF] hover:underline hover:underline-offset-4"
+                >
+                  <span>{t.privacy.openStandalone}</span>
+                  <ChevronRight className="size-4" />
+                </Link>
+              </div>
+              <span className="text-[12px] text-[#86868B]">{t.privacy.updatedNote}</span>
+            </div>
+          </Reveal>
+        </div>
+      </section>
+
+      {/* ====================================================================
+          6. SUPPORT & FAQ SUMMARY
+         ==================================================================== */}
+      <section id="support" className="scroll-mt-12 bg-[#F5F5F7] pt-20 pb-8 sm:pt-28 sm:pb-12">
+        <div className="mx-auto max-w-[820px] px-5 sm:px-6">
+          <Reveal>
+            <h2 className="apple-section-title text-[#1D1D1F]">{t.support.title}</h2>
+            <p className="mt-2.5 text-[15px] text-[#6E6E73]">{t.support.subtitle}</p>
+          </Reveal>
+
+          <div className="mt-10 divide-y divide-black/[0.09] border-t border-b border-black/[0.09]">
+            {t.support.faqs.map((item) => {
+              const isOpen = openFaq === item.id;
+              return (
+                <div key={item.id}>
+                  <button
+                    type="button"
+                    aria-expanded={isOpen}
+                    onClick={() => setOpenFaq(isOpen ? "" : item.id)}
+                    className="flex w-full items-center justify-between gap-6 py-5 text-left text-[16px] font-semibold tracking-[-0.01em] text-[#1D1D1F] sm:text-[18px]"
+                  >
+                    <span>{item.q}</span>
+                    <Plus
+                      className={`size-5 shrink-0 text-[#6E6E73] transition-transform duration-300 ${
+                        isOpen ? "rotate-45 text-[#1D1D1F]" : ""
+                      }`}
+                    />
+                  </button>
+                  <div
+                    className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out ${
+                      isOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"
+                    }`}
+                  >
+                    <div className="overflow-hidden">
+                      <p className="pb-5 text-[14px] leading-[1.7] text-[#515154] sm:text-[15px]">
+                        {item.a}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="mt-10 flex flex-col justify-between gap-4 rounded-[22px] bg-white p-6 sm:flex-row sm:items-center">
+            <div>
+              <div className="text-[16px] font-semibold text-[#1D1D1F]">
+                {t.support.contactTitle}
+              </div>
+              <p className="mt-1 text-[13px] text-[#6E6E73]">{t.support.contactSubtitle}</p>
+            </div>
+            <div className="flex flex-wrap gap-2.5">
+              <a
+                href={`mailto:${CONTACT_EMAIL}`}
+                className="apple-press inline-flex h-10 items-center gap-1.5 rounded-full bg-[#0071E3] px-5 text-[13px] font-medium text-white hover:bg-[#0077ED]"
+              >
+                <Mail className="size-3.5" />
+                <span>{t.support.emailBtn}</span>
+              </a>
+              <button
+                type="button"
+                onClick={handleCopyEmail}
+                className="apple-press inline-flex h-10 items-center gap-1.5 rounded-full bg-[#F5F5F7] px-4 text-[13px] font-medium text-[#1D1D1F] hover:bg-[#E8E8ED]"
+              >
+                {copiedEmail ? (
+                  <>
+                    <Check className="size-3.5 text-[#0D9488]" />
+                    <span>{t.support.copied}</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="size-3.5 text-[#6E6E73]" />
+                    <span>{CONTACT_EMAIL}</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ====================================================================
+          7. APPLE-STYLE FULL PRIVACY POLICY SHEET
+         ==================================================================== */}
+      {privacySheetOpen ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="privacy-sheet-title"
+          className="apple-scrim fixed inset-0 z-50 flex items-end justify-center bg-black/55 p-0 backdrop-blur-md sm:items-center sm:p-6"
+          onClick={() => setPrivacySheetOpen(false)}
+        >
+          <div
+            className="apple-sheet max-h-[86dvh] w-full max-w-2xl overflow-y-auto rounded-t-[28px] bg-white p-6 text-[#1D1D1F] shadow-2xl sm:rounded-[28px] sm:p-8"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="sticky top-0 -mx-6 -mt-6 mb-5 flex items-center justify-between border-b border-black/[0.06] bg-white/90 px-6 py-4 backdrop-blur-xl sm:-mx-8 sm:-mt-8 sm:px-8">
+              <div>
+                <h2 id="privacy-sheet-title" className="text-[18px] font-semibold tracking-tight">
+                  {t.privacy.sheetTitle}
+                </h2>
+                <p className="text-[12px] text-[#6E6E73]">{t.privacy.sheetUpdated}</p>
+              </div>
+              <button
+                type="button"
+                aria-label={t.privacy.sheetCloseAria}
+                onClick={() => setPrivacySheetOpen(false)}
+                className="apple-press flex size-8 items-center justify-center rounded-full bg-[#F5F5F7] text-[#1D1D1F] hover:bg-[#E8E8ED]"
+              >
+                <X className="size-4" />
+              </button>
+            </div>
+
+            <div className="space-y-5 text-[14px] leading-[1.7] text-[#515154]">
+              <p>
+                <strong className="text-[#1D1D1F]">{t.privacy.sheetIntroLead}</strong>
+                {t.privacy.sheetIntroRest}
+              </p>
+
+              {t.privacy.clauses.map((clause) => (
+                <div key={clause.title}>
+                  <h3 className="font-semibold text-[#1D1D1F]">{clause.title}</h3>
+                  <p className="mt-1">{clause.body}</p>
+                </div>
+              ))}
+
+              <p>
+                {t.privacy.contactPrefix}{" "}
+                <a
+                  href={`mailto:${CONTACT_EMAIL}`}
+                  className="font-medium text-[#0071E3] underline underline-offset-4"
+                >
+                  {CONTACT_EMAIL}
+                </a>
+                .
+              </p>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

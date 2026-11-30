@@ -1,6 +1,12 @@
 import { useEffect, useState } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
-import { SiteLayout, type Locale } from "@/components/Layout";
+import { SiteLayout } from "@/components/Layout";
+import {
+  detectInitialLocale,
+  LOCALE_OPTIONS,
+  saveLocalePreference,
+  type LocaleCode,
+} from "@/lib/i18n";
 import { HomePage } from "@/pages/HomePage";
 import { PrivacyPage } from "@/pages/PrivacyPage";
 import { SupportPage } from "@/pages/SupportPage";
@@ -14,39 +20,24 @@ function ScrollToTop() {
 }
 
 export default function App() {
-  const [locale, setLocale] = useState<Locale>(() => {
-    if (typeof navigator !== "undefined" && navigator.language.toLowerCase().startsWith("en")) {
-      return "en";
-    }
-    return "zh";
-  });
-
-  const [dark, setDark] = useState<boolean>(() => {
-    if (typeof window === "undefined") return false;
-    return window.matchMedia("(prefers-color-scheme: dark)").matches;
-  });
+  const [locale, setLocale] = useState<LocaleCode>(detectInitialLocale);
 
   useEffect(() => {
-    document.documentElement.classList.toggle("dark", dark);
-  }, [dark]);
-
-  useEffect(() => {
-    document.documentElement.lang = locale === "zh" ? "zh-CN" : "en";
+    const opt = LOCALE_OPTIONS.find((o) => o.code === locale) ?? LOCALE_OPTIONS[0];
+    document.documentElement.lang = opt.htmlLang;
   }, [locale]);
+
+  const handleSelectLocale = (code: LocaleCode) => {
+    setLocale(code);
+    saveLocalePreference(code);
+  };
 
   return (
     <>
       <ScrollToTop />
       <Routes>
         <Route
-          element={
-            <SiteLayout
-              locale={locale}
-              onToggleLocale={() => setLocale((l) => (l === "zh" ? "en" : "zh"))}
-              dark={dark}
-              onToggleDark={() => setDark((d) => !d)}
-            />
-          }
+          element={<SiteLayout locale={locale} onSelectLocale={handleSelectLocale} />}
         >
           <Route index element={<HomePage locale={locale} />} />
           <Route path="/privacy" element={<PrivacyPage locale={locale} />} />

@@ -1,136 +1,119 @@
-import { MailIcon } from "lucide-react";
-import { Link } from "react-router-dom";
-import type { Locale } from "@/components/Layout";
-import {
-  Accordion,
-  AccordionItem,
-  AccordionPanel,
-  AccordionTrigger,
-} from "@/components/ui/accordion";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardDescription,
-  CardFrame,
-  CardFrameDescription,
-  CardFrameHeader,
-  CardFrameTitle,
-  CardHeader,
-  CardPanel,
-  CardTitle,
-} from "@/components/ui/card";
+import { useEffect, useState } from "react";
+import { Check, Copy, Mail, Plus } from "lucide-react";
+import { Reveal } from "@/components/AppleEffects";
+import { STRINGS, type LocaleCode } from "@/lib/i18n";
+import { CONTACT_EMAIL } from "@/lib/showcase-data";
 
-export function SupportPage({ locale }: { locale: Locale }) {
-  const isZh = locale === "zh";
+export function SupportPage({ locale }: { locale: LocaleCode }) {
+  const t = STRINGS[locale];
+  const [openFaq, setOpenFaq] = useState<string>("no-data");
+  const [copiedEmail, setCopiedEmail] = useState(false);
 
-  const faqs = isZh
-    ? [
-        {
-          id: "no-data",
-          q: "为什么打开后显示没有记录？",
-          a: "请依次检查：1) 打开 Apple「健康」App → 浏览 → 听觉 →「耳机音频音量」，确认系统中已有历史样本；2) 前往「设置 → 健康 → 数据访问与设备 → 耳机回声」开启读取权限；3) 若在 iPad 上使用，请确认「设置 → Apple 账户 → iCloud」中已开启「健康」同步。",
-        },
-        {
-          id: "network",
-          q: "为什么系统可能会弹出无线数据权限提示？",
-          a: "耳机回声完全离线运行、不含任何网络请求代码。在中国大陆 iOS 设备上系统可能按默认策略弹出无线数据提示，你可以放心选择拒绝，所有功能均不受任何影响。",
-        },
-        {
-          id: "methodology",
-          q: "时长与等效声级是如何计算的？",
-          a: "本应用统计的是 Apple 健康记录到的「有音频播放的时长」（而非单纯佩戴时长）。同一时间的重叠样本已自动去重；间隔不超过 180 秒的相邻片段合并为一次收听；等效声级采用按秒加权的声能公式 10 × log10(Σ(t × 10^(dB/10)) / Σt) 计算。",
-        },
-        {
-          id: "devices",
-          q: "为什么有时会出现「未知耳机」或同名耳机合并？",
-          a: "耳机名称和型号完全取决于系统写入 Apple 健康时的设备元数据。若某副蓝牙耳机未提供型号标识，应用会归类为「未知耳机」（不会把 iPhone 或 Apple Watch 误算成耳机）；两副同名同款耳机因元数据一致可能会合并统计。",
-        },
-      ]
-    : [
-        {
-          id: "no-data",
-          q: "Why do I see no listening records?",
-          a: "Please verify: (1) Apple Health → Browse → Hearing → Headphone Audio Levels contains recorded samples; (2) Settings → Health → Data Access & Devices → Resonance has read permission enabled; (3) On iPad, iCloud Health sync is turned on.",
-        },
-        {
-          id: "network",
-          q: "Does Resonance connect to the internet or upload my data?",
-          a: "Never. Resonance runs 100% locally with zero network frameworks, zero analytics, and zero cloud servers. Even if you deny wireless data access, every feature works identically.",
-        },
-        {
-          id: "methodology",
-          q: "How are listening duration and sound levels calculated?",
-          a: "Resonance analyzes recorded audio playback samples from Apple Health. Overlapping intervals are deduplicated so time is never double-counted, gaps up to 180 seconds belong to the same session, and average sound levels use time-weighted equivalent energy (10 × log10(Σ(t × 10^(dB/10)) / Σt)).",
-        },
-        {
-          id: "devices",
-          q: "Why do I see 'Unknown Headphones' or merged devices?",
-          a: "Headphone grouping relies solely on device metadata written to Apple Health. If an accessory omits identifiers, it appears as Unknown Headphones rather than attributing playback to your iPhone or Apple Watch.",
-        },
-      ];
+  useEffect(() => {
+    document.title = t.supportPageTitle;
+  }, [t.supportPageTitle]);
+
+  const handleCopyEmail = () => {
+    navigator.clipboard?.writeText(CONTACT_EMAIL).catch(() => {});
+    setCopiedEmail(true);
+    window.setTimeout(() => setCopiedEmail(false), 1800);
+  };
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
-      <div className="space-y-2">
-        <Badge variant="secondary">{isZh ? "支持与帮助" : "Support & Help"}</Badge>
-        <h1 className="font-heading text-2xl font-semibold tracking-tight sm:text-3xl">
-          {isZh ? "常见问题与技术支持" : "Frequently Asked Questions"}
-        </h1>
-        <p className="text-sm leading-relaxed text-muted-foreground">
-          {isZh
-            ? "关于 Apple 健康授权、统计口径与多设备使用的解答。"
-            : "Answers about Apple Health permissions, methodology, and device support."}
-        </p>
+    <div className="bg-[#F5F5F7] py-16 text-[#1D1D1F] sm:py-24">
+      <div className="mx-auto max-w-[820px] px-5 sm:px-6">
+        <Reveal>
+          <h1 className="apple-section-title text-[#1D1D1F]">{t.support.title}</h1>
+          <p className="mt-3 text-[16px] text-[#6E6E73] sm:text-[18px]">{t.support.subtitle}</p>
+        </Reveal>
+
+        {/* 3-Step Quick Diagnostic Strip */}
+        <div className="mt-10">
+          <h2 className="text-[15px] font-semibold text-[#1D1D1F]">{t.support.quickStepsTitle}</h2>
+          <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+            {t.support.quickSteps.map((item, idx) => (
+              <Reveal key={item.step} delayMs={idx * 60}>
+                <div className="h-full rounded-[22px] bg-white p-5">
+                  <div className="font-mono text-[12px] font-semibold text-[#0071E3]">
+                    {item.step}
+                  </div>
+                  <div className="mt-2 text-[15px] font-semibold text-[#1D1D1F]">{item.title}</div>
+                  <p className="mt-1.5 text-[13px] leading-relaxed text-[#6E6E73]">{item.desc}</p>
+                </div>
+              </Reveal>
+            ))}
+          </div>
+        </div>
+
+        {/* Classic Apple + -> x Accordion */}
+        <div className="mt-12 divide-y divide-black/[0.09] border-t border-b border-black/[0.09]">
+          {t.support.faqs.map((item) => {
+            const isOpen = openFaq === item.id;
+            return (
+              <div key={item.id}>
+                <button
+                  type="button"
+                  aria-expanded={isOpen}
+                  onClick={() => setOpenFaq(isOpen ? "" : item.id)}
+                  className="flex w-full items-center justify-between gap-6 py-5 text-left text-[16px] font-semibold tracking-[-0.01em] text-[#1D1D1F] sm:text-[18px]"
+                >
+                  <span>{item.q}</span>
+                  <Plus
+                    className={`size-5 shrink-0 text-[#6E6E73] transition-transform duration-300 ${
+                      isOpen ? "rotate-45 text-[#1D1D1F]" : ""
+                    }`}
+                  />
+                </button>
+                <div
+                  className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out ${
+                    isOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"
+                  }`}
+                >
+                  <div className="overflow-hidden">
+                    <p className="pb-5 text-[14px] leading-[1.7] text-[#515154] sm:text-[15px]">
+                      {item.a}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Contact Card */}
+        <div className="mt-10 flex flex-col justify-between gap-4 rounded-[24px] bg-white p-6 sm:flex-row sm:items-center sm:p-7">
+          <div>
+            <div className="text-[16px] font-semibold text-[#1D1D1F]">{t.support.contactTitle}</div>
+            <p className="mt-1 text-[13px] text-[#6E6E73]">{t.support.contactSubtitle}</p>
+          </div>
+          <div className="flex flex-wrap gap-2.5">
+            <a
+              href={`mailto:${CONTACT_EMAIL}`}
+              className="apple-press inline-flex h-10 items-center gap-1.5 rounded-full bg-[#0071E3] px-5 text-[13px] font-medium text-white hover:bg-[#0077ED]"
+            >
+              <Mail className="size-3.5" />
+              <span>{t.support.emailBtn}</span>
+            </a>
+            <button
+              type="button"
+              onClick={handleCopyEmail}
+              className="apple-press inline-flex h-10 items-center gap-1.5 rounded-full bg-[#F5F5F7] px-4 text-[13px] font-medium text-[#1D1D1F] hover:bg-[#E8E8ED]"
+            >
+              {copiedEmail ? (
+                <>
+                  <Check className="size-3.5 text-[#0D9488]" />
+                  <span>{t.support.copied}</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="size-3.5 text-[#6E6E73]" />
+                  <span>{CONTACT_EMAIL}</span>
+                </>
+              )}
+            </button>
+          </div>
+        </div>
       </div>
-
-      <CardFrame>
-        <CardFrameHeader>
-          <CardFrameTitle>{isZh ? "常见问题" : "FAQ"}</CardFrameTitle>
-          <CardFrameDescription>
-            {isZh ? "点击展开查看详细说明" : "Select a question to expand"}
-          </CardFrameDescription>
-        </CardFrameHeader>
-        <Card>
-          <CardPanel className="py-2">
-            <Accordion defaultValue={["no-data"]}>
-              {faqs.map((item) => (
-                <AccordionItem key={item.id} value={item.id}>
-                  <AccordionTrigger>{item.q}</AccordionTrigger>
-                  <AccordionPanel>{item.a}</AccordionPanel>
-                </AccordionItem>
-              ))}
-            </Accordion>
-          </CardPanel>
-        </Card>
-      </CardFrame>
-
-      <Card className="motion-card">
-        <CardHeader>
-          <CardTitle>{isZh ? "联系开发者" : "Contact Developer"}</CardTitle>
-          <CardDescription>
-            {isZh
-              ? "如遇问题、耳机型号识别反馈或功能建议，欢迎随时发邮件联系。"
-              : "Found a bug, unrecognized headphone model, or have a suggestion? Send an email anytime."}
-          </CardDescription>
-        </CardHeader>
-        <CardPanel className="flex flex-col items-stretch gap-2.5 sm:flex-row sm:items-center">
-          <Button
-            className="motion-press w-full sm:w-auto"
-            render={<a href="mailto:sngfw123@gmail.com" />}
-          >
-            <MailIcon className="size-4" />
-            sngfw123@gmail.com
-          </Button>
-          <Button
-            variant="outline"
-            className="motion-press w-full sm:w-auto"
-            render={<Link to="/privacy" />}
-          >
-            {isZh ? "查看隐私政策" : "Privacy Policy"}
-          </Button>
-        </CardPanel>
-      </Card>
     </div>
   );
 }
