@@ -153,14 +153,35 @@ enum L10n {
     }
 
     static func compactCenterDuration(_ seconds: Double) -> String {
-        guard seconds.isFinite, seconds > 0 else { return tr("duration.zero") }
-        if seconds < 1 { return tr("duration.sub_second") }
+        guard seconds.isFinite, seconds > 0 else { return tr("duration.compact_zero") }
+        if seconds < 1 { return tr("duration.compact_sub_minute") }
         if seconds < 60 { return fmt("duration.seconds_fmt", Int(seconds)) }
         let minutes = ceilingMinutes(for: seconds)
-        if minutes < 60 { return fmt("duration.minutes_fmt", minutes) }
+        if minutes < 60 { return fmt("duration.compact_m_fmt", minutes) }
         let h = minutes / 60
         let m = minutes % 60
-        return m > 0 ? "\(h)h \(m)m" : fmt("duration.hours_fmt", h.formatted())
+        return m > 0
+            ? fmt("duration.compact_hm_fmt", h.formatted(), m)
+            : fmt("duration.hours_fmt", h.formatted())
+    }
+
+    static func compactDecimalHours(_ hours: Double) -> String {
+        guard hours.isFinite, hours >= 0 else {
+            return fmt("duration.decimal_hours_fmt", "0")
+        }
+        let num = hours >= 100
+            ? Int(hours.rounded()).formatted()
+            : hours.formatted(.number.precision(.fractionLength(0...1)))
+        return fmt("duration.decimal_hours_fmt", num)
+    }
+
+    static func compactLoupeDuration(_ seconds: Double) -> String {
+        guard seconds.isFinite, seconds > 0 else { return tr("duration.compact_zero") }
+        if seconds < 60 { return tr("duration.compact_sub_minute") }
+        if seconds >= 3600 {
+            return compactDecimalHours(seconds / 3600.0)
+        }
+        return fmt("duration.compact_m_fmt", max(1, Int((seconds / 60.0).rounded())))
     }
 
     static func days(_ count: Int) -> String {

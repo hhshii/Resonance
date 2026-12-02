@@ -88,6 +88,36 @@ struct Headphones: Identifiable, Sendable, Hashable, Codable {
         if let label = localizedModelLabel, !label.isEmpty { return "\(baseName) · \(label)" }
         return baseName
     }
+
+    func compactToolbarName(among all: [Headphones]) -> String {
+        let baseName = localizedName
+        let coreName = Self.stripTrailingParenthetical(baseName)
+        guard !coreName.isEmpty, coreName != baseName else {
+            return shortDisambiguatedName(among: all)
+        }
+        var sameCoreCount = 0
+        for candidate in all {
+            if Self.stripTrailingParenthetical(candidate.localizedName) == coreName {
+                sameCoreCount += 1
+                if sameCoreCount > 1 { break }
+            }
+        }
+        if sameCoreCount <= 1 {
+            return coreName
+        }
+        return shortDisambiguatedName(among: all)
+    }
+
+    private static func stripTrailingParenthetical(_ raw: String) -> String {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        for (open, close) in [(" (", ")"), ("(", ")"), ("（", "）")] {
+            if trimmed.hasSuffix(close), let range = trimmed.range(of: open, options: .backwards) {
+                let candidate = trimmed[..<range.lowerBound].trimmingCharacters(in: .whitespacesAndNewlines)
+                if !candidate.isEmpty { return candidate }
+            }
+        }
+        return trimmed
+    }
 }
 
 enum ListeningRange: Int, CaseIterable, Identifiable {
@@ -107,7 +137,7 @@ enum ListeningRange: Int, CaseIterable, Identifiable {
     }
 }
 
-struct ListeningDay: Identifiable, Sendable, Codable {
+struct ListeningDay: Identifiable, Sendable, Codable, Equatable {
     var id: Date { date }
     let date: Date
     let seconds: Double
@@ -244,12 +274,15 @@ struct DeviceAcousticSummary: Sendable, Equatable, Codable {
     var seconds = 0.0
     var energy = 0.0
     var loudSeconds = 0.0
+    var soundDose = 0.0
     var activeDays = 0
     var sessions = 0
     var countedSessionSeconds = 0.0
     var longestSession = 0.0
     var hours = Array(repeating: 0.0, count: 24)
+    var energyByHour = Array(repeating: 0.0, count: 24)
     var byVolume = VolumeBand.zeroDurations
+    var sessionBucketCounts = SessionDurationBucket.zeroCounts
     var firstDate: Date?
     var lastDate: Date?
 
@@ -257,6 +290,40 @@ struct DeviceAcousticSummary: Sendable, Equatable, Codable {
     var loudShare: Double { seconds > 0 ? loudSeconds / seconds : 0 }
     var activeDayAverage: Double { activeDays > 0 ? seconds / Double(activeDays) : 0 }
     var averageSessionSeconds: Double { sessions > 0 ? countedSessionSeconds / Double(sessions) : 0 }
+
+    func hourDecibels(_ hour: Int) -> Double? {
+        guard hours.indices.contains(hour), energyByHour.indices.contains(hour) else { return nil }
+        let sec = hours[hour]
+        let eng = energyByHour[hour]
+        return sec > 0 && eng > 0 ? 10 * log10(eng / sec) : nil
+    }
+}
+
+extension DeviceAcousticSummary {
+    private enum CodingKeys: String, CodingKey {
+        case seconds, energy, loudSeconds, soundDose, activeDays, sessions, countedSessionSeconds
+        case longestSession, hours, energyByHour, byVolume, sessionBucketCounts, firstDate, lastDate
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            seconds: try c.decodeIfPresent(Double.self, forKey: .seconds) ?? 0,
+            energy: try c.decodeIfPresent(Double.self, forKey: .energy) ?? 0,
+            loudSeconds: try c.decodeIfPresent(Double.self, forKey: .loudSeconds) ?? 0,
+            soundDose: try c.decodeIfPresent(Double.self, forKey: .soundDose) ?? 0,
+            activeDays: try c.decodeIfPresent(Int.self, forKey: .activeDays) ?? 0,
+            sessions: try c.decodeIfPresent(Int.self, forKey: .sessions) ?? 0,
+            countedSessionSeconds: try c.decodeIfPresent(Double.self, forKey: .countedSessionSeconds) ?? 0,
+            longestSession: try c.decodeIfPresent(Double.self, forKey: .longestSession) ?? 0,
+            hours: try c.decodeIfPresent([Double].self, forKey: .hours) ?? Array(repeating: 0.0, count: 24),
+            energyByHour: try c.decodeIfPresent([Double].self, forKey: .energyByHour) ?? Array(repeating: 0.0, count: 24),
+            byVolume: try c.decodeIfPresent([Double].self, forKey: .byVolume) ?? VolumeBand.zeroDurations,
+            sessionBucketCounts: try c.decodeIfPresent([Int].self, forKey: .sessionBucketCounts) ?? SessionDurationBucket.zeroCounts,
+            firstDate: try c.decodeIfPresent(Date.self, forKey: .firstDate),
+            lastDate: try c.decodeIfPresent(Date.self, forKey: .lastDate)
+        )
+    }
 }
 
 struct AcousticPersona: Sendable, Equatable {
@@ -678,6 +745,10 @@ struct ListeningReport: Sendable, Codable {
     var periodDelta: PeriodDelta? = nil
     var insights = ListeningInsights(days: [])
     var deviceSummaries: [String: DeviceAcousticSummary] = [:]
+    var weekdayBaselineHours = Array(repeating: 0.0, count: 24)
+    var weekdayBaselineDays = 0
+    var weekendBaselineHours = Array(repeating: 0.0, count: 24)
+    var weekendBaselineDays = 0
     private var reportCalendar = Calendar.current
     private var weeks: [ListeningPeriod] = []
     private var months: [ListeningPeriod] = []
@@ -685,13 +756,68 @@ struct ListeningReport: Sendable, Codable {
 
     var activeCalendar: Calendar { reportCalendar }
 
+    var activeDayBaselineHours: (hours: [Double], activeDays: Int) {
+        let totalDays = weekdayBaselineDays + weekendBaselineDays
+        guard totalDays > 0 else { return (Array(repeating: 0.0, count: 24), 0) }
+        let w1 = Double(weekdayBaselineDays)
+        let w2 = Double(weekendBaselineDays)
+        let combined = (0..<24).map { h in
+            let wd = weekdayBaselineHours.indices.contains(h) ? weekdayBaselineHours[h] : 0
+            let we = weekendBaselineHours.indices.contains(h) ? weekendBaselineHours[h] : 0
+            return (wd * w1 + we * w2) / Double(totalDays)
+        }
+        return (combined, totalDays)
+    }
+
+    init() {}
+
     private enum CodingKeys: String, CodingKey {
         case seconds, sessions, countedSessionSeconds, longest, longestSessionDate, decibels, loudShare
         case days, hoursByWeekday, energyByWeekday, loudByWeekday, byVolume
         case weeklySoundDose, sessionBucketCounts, sessionBucketSeconds, longSessionCount60m
         case medianStartMinute, medianEndMinute, lateNightDays, quietSafeStreak, currentSafeStreak
         case longestRestStreak, loudDaysCount, loudestDay, quietestDay, periodDelta
-        case insights, deviceSummaries, weeks, months, years
+        case insights, deviceSummaries, weekdayBaselineHours, weekdayBaselineDays
+        case weekendBaselineHours, weekendBaselineDays, weeks, months, years
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        seconds = try c.decodeIfPresent(Double.self, forKey: .seconds) ?? 0
+        sessions = try c.decodeIfPresent(Int.self, forKey: .sessions) ?? 0
+        countedSessionSeconds = try c.decodeIfPresent(Double.self, forKey: .countedSessionSeconds) ?? 0
+        longest = try c.decodeIfPresent(Double.self, forKey: .longest) ?? 0
+        longestSessionDate = try c.decodeIfPresent(Date.self, forKey: .longestSessionDate)
+        decibels = try c.decodeIfPresent(Double.self, forKey: .decibels)
+        loudShare = try c.decodeIfPresent(Double.self, forKey: .loudShare) ?? 0
+        days = try c.decodeIfPresent([ListeningDay].self, forKey: .days) ?? []
+        hoursByWeekday = try c.decodeIfPresent([Double].self, forKey: .hoursByWeekday) ?? Array(repeating: 0.0, count: 7 * 24)
+        energyByWeekday = try c.decodeIfPresent([Double].self, forKey: .energyByWeekday) ?? Array(repeating: 0.0, count: 7 * 24)
+        loudByWeekday = try c.decodeIfPresent([Double].self, forKey: .loudByWeekday) ?? Array(repeating: 0.0, count: 7 * 24)
+        byVolume = try c.decodeIfPresent([Double].self, forKey: .byVolume) ?? VolumeBand.zeroDurations
+        weeklySoundDose = try c.decodeIfPresent(Double.self, forKey: .weeklySoundDose) ?? 0
+        sessionBucketCounts = try c.decodeIfPresent([Int].self, forKey: .sessionBucketCounts) ?? SessionDurationBucket.zeroCounts
+        sessionBucketSeconds = try c.decodeIfPresent([Double].self, forKey: .sessionBucketSeconds) ?? SessionDurationBucket.zeroDurations
+        longSessionCount60m = try c.decodeIfPresent(Int.self, forKey: .longSessionCount60m) ?? 0
+        medianStartMinute = try c.decodeIfPresent(Int.self, forKey: .medianStartMinute)
+        medianEndMinute = try c.decodeIfPresent(Int.self, forKey: .medianEndMinute)
+        lateNightDays = try c.decodeIfPresent(Int.self, forKey: .lateNightDays) ?? 0
+        quietSafeStreak = try c.decodeIfPresent(Int.self, forKey: .quietSafeStreak) ?? 0
+        currentSafeStreak = try c.decodeIfPresent(Int.self, forKey: .currentSafeStreak) ?? 0
+        longestRestStreak = try c.decodeIfPresent(Int.self, forKey: .longestRestStreak) ?? 0
+        loudDaysCount = try c.decodeIfPresent(Int.self, forKey: .loudDaysCount) ?? 0
+        loudestDay = try c.decodeIfPresent(ListeningDay.self, forKey: .loudestDay)
+        quietestDay = try c.decodeIfPresent(ListeningDay.self, forKey: .quietestDay)
+        periodDelta = try c.decodeIfPresent(PeriodDelta.self, forKey: .periodDelta)
+        insights = try c.decodeIfPresent(ListeningInsights.self, forKey: .insights) ?? ListeningInsights(days: days)
+        deviceSummaries = try c.decodeIfPresent([String: DeviceAcousticSummary].self, forKey: .deviceSummaries) ?? [:]
+        weekdayBaselineHours = try c.decodeIfPresent([Double].self, forKey: .weekdayBaselineHours) ?? Array(repeating: 0.0, count: 24)
+        weekdayBaselineDays = try c.decodeIfPresent(Int.self, forKey: .weekdayBaselineDays) ?? 0
+        weekendBaselineHours = try c.decodeIfPresent([Double].self, forKey: .weekendBaselineHours) ?? Array(repeating: 0.0, count: 24)
+        weekendBaselineDays = try c.decodeIfPresent(Int.self, forKey: .weekendBaselineDays) ?? 0
+        weeks = try c.decodeIfPresent([ListeningPeriod].self, forKey: .weeks) ?? []
+        months = try c.decodeIfPresent([ListeningPeriod].self, forKey: .months) ?? []
+        years = try c.decodeIfPresent([ListeningPeriod].self, forKey: .years) ?? []
     }
 
     var averageSessionSeconds: Double {
@@ -970,9 +1096,11 @@ struct ListeningReport: Sendable, Codable {
         for seg in segments {
             let added = seg.end.timeIntervalSince(seg.start)
             guard added > 0 else { continue }
+            let segPower = pow(10, seg.decibels / 10)
             summary.seconds += added
-            summary.energy += added * pow(10, seg.decibels / 10)
+            summary.energy += added * segPower
             if seg.decibels >= 80 { summary.loudSeconds += added }
+            summary.soundDose += soundDoseFraction(seconds: added, decibels: seg.decibels)
             summary.byVolume[VolumeBand(seg.decibels).rawValue] += added
             if summary.firstDate == nil { summary.firstDate = seg.start }
             summary.lastDate = seg.end
@@ -1004,7 +1132,9 @@ struct ListeningReport: Sendable, Codable {
                         continue
                     }
                     let stop = min(seg.end, nextHour)
-                    summary.hours[hour] += stop.timeIntervalSince(cursor)
+                    let dt = stop.timeIntervalSince(cursor)
+                    summary.hours[hour] += dt
+                    summary.energyByHour[hour] += dt * segPower
                     cursor = stop
                 }
             }
@@ -1013,6 +1143,7 @@ struct ListeningReport: Sendable, Codable {
         summary.sessions = sessionAcc.finalCount
         summary.countedSessionSeconds = sessionAcc.finalCountedSeconds
         summary.longestSession = sessionAcc.longest
+        summary.sessionBucketCounts = sessionAcc.finalBucketCounts
         return summary
     }
 
@@ -1073,6 +1204,7 @@ struct ListeningReport: Sendable, Codable {
         var energy = 0.0
         var byVolume = VolumeBand.zeroDurations
         var soundDose = 0.0
+        var hours = Array(repeating: 0.0, count: 24)
         var firstMinute: Int? = nil
         var lastMinute: Int? = nil
         var hasLateNight = false
@@ -1168,6 +1300,7 @@ struct ListeningReport: Sendable, Codable {
                 buckets[dayIndex].energy += seconds * power
                 buckets[dayIndex].byVolume[band.rawValue] += seconds
                 buckets[dayIndex].soundDose += soundDoseFraction(seconds: seconds, decibels: seg.decibels)
+                buckets[dayIndex].hours[hour] += seconds
                 if hour < 5 && seconds >= 1 {
                     buckets[dayIndex].hasLateNight = true
                 }
@@ -1223,7 +1356,8 @@ struct ListeningReport: Sendable, Codable {
         }
         report.weeklySoundDose = report.days.suffix(7).reduce(0.0) { $0 + $1.soundDose }
 
-        // Circadian active boundaries (median first-start & last-end minute across active days) + ear-care & rest streaks
+        // Circadian active boundaries (median first-start & last-end minute across active days), weekday/weekend cumulative baselines, & streaks
+        let todayStart = calendar.startOfDay(for: today)
         var startMinutes: [Int] = []
         var endMinutes: [Int] = []
         var lateNights = 0
@@ -1233,6 +1367,10 @@ struct ListeningReport: Sendable, Codable {
         var restRun = 0
         var maxRestRun = 0
         var seenFirstActive = false
+        var weekdayHourSums = Array(repeating: 0.0, count: 24)
+        var weekendHourSums = Array(repeating: 0.0, count: 24)
+        var weekdayBaseDays = 0
+        var weekendBaseDays = 0
         for (idx, bucket) in buckets.enumerated() {
             if bucket.seconds > 0 {
                 seenFirstActive = true
@@ -1249,10 +1387,28 @@ struct ListeningReport: Sendable, Codable {
                     safeRun += 1
                     if safeRun > maxSafeRun { maxSafeRun = safeRun }
                 }
+                if calendar.startOfDay(for: offsets[idx]) < todayStart {
+                    let wd = (calendar.component(.weekday, from: offsets[idx]) + 5) % 7
+                    if wd >= 5 {
+                        weekendBaseDays += 1
+                        for h in 0..<24 { weekendHourSums[h] += bucket.hours[h] }
+                    } else {
+                        weekdayBaseDays += 1
+                        for h in 0..<24 { weekdayHourSums[h] += bucket.hours[h] }
+                    }
+                }
             } else if seenFirstActive && idx + 1 < buckets.count {
                 restRun += 1
                 if restRun > maxRestRun { maxRestRun = restRun }
             }
+        }
+        if weekdayBaseDays > 0 {
+            report.weekdayBaselineDays = weekdayBaseDays
+            report.weekdayBaselineHours = weekdayHourSums.map { $0 / Double(weekdayBaseDays) }
+        }
+        if weekendBaseDays > 0 {
+            report.weekendBaselineDays = weekendBaseDays
+            report.weekendBaselineHours = weekendHourSums.map { $0 / Double(weekendBaseDays) }
         }
         // Current safe streak walking backward from latest active day (only counts days with listening & 0 loud seconds)
         var currentSafe = 0
@@ -1294,7 +1450,6 @@ struct ListeningReport: Sendable, Codable {
             calendar: calendar
         )
 
-        let todayStart = calendar.startOfDay(for: today)
         let allowTodayGrace = report.days.last.map { calendar.isDate($0.date, inSameDayAs: todayStart) } ?? false
         report.insights = ListeningInsights(days: report.days, allowTodayGrace: allowTodayGrace)
         report.reportCalendar = calendar
@@ -1462,35 +1617,10 @@ struct ListeningDayBreakdown: Codable, Sendable, Equatable {
 
         // Cross-device deduplicated total & DST-safe hourly distribution (duration + energy-weighted dB)
         let mergedAll = ListeningReport.resolveDisjointSegments(allClipped)
-        var totalSeconds = 0.0
-        var hourly = Array(repeating: 0.0, count: 24)
-        var hourlyEnergy = Array(repeating: 0.0, count: 24)
-        let isStandard24h = dayInterval.duration == 86400
-
-        for seg in mergedAll {
-            totalSeconds += seg.end.timeIntervalSince(seg.start)
-            let power = pow(10.0, seg.decibels / 10.0)
-            var cursor = seg.start
-            while cursor < seg.end {
-                let hour: Int
-                let nextHour: Date
-                if isStandard24h {
-                    hour = min(max(0, Int(cursor.timeIntervalSince(dayInterval.start) / 3600)), 23)
-                    nextHour = dayInterval.start.addingTimeInterval(Double(hour + 1) * 3600)
-                } else {
-                    hour = calendar.component(.hour, from: cursor)
-                    guard let interval = calendar.dateInterval(of: .hour, for: cursor), interval.end > cursor else {
-                        break
-                    }
-                    nextHour = min(interval.end, dayInterval.end)
-                }
-                let stop = min(seg.end, nextHour)
-                let dt = stop.timeIntervalSince(cursor)
-                hourly[hour] += dt
-                hourlyEnergy[hour] += dt * power
-                cursor = stop
-            }
-        }
+        let split = ListeningReport.splitHourlySegments(mergedAll, dayInterval: dayInterval, calendar: calendar)
+        let totalSeconds = split.totalSeconds
+        let hourly = split.hourly
+        let hourlyEnergy = split.hourlyEnergy
         let hourlyDecibels: [Double?] = (0..<24).map { h in
             hourly[h] > 0 && hourlyEnergy[h] > 0 ? 10.0 * log10(hourlyEnergy[h] / hourly[h]) : nil
         }
@@ -1582,5 +1712,373 @@ struct ListeningDayBreakdown: Codable, Sendable, Equatable {
             hourlySeconds: hourly,
             hourlyDecibels: hourlyDecibels
         )
+    }
+}
+
+extension ListeningReport {
+    fileprivate static func splitHourlySegments(
+        _ segments: [AcousticSegment],
+        dayInterval: DateInterval,
+        calendar: Calendar
+    ) -> (totalSeconds: Double, hourly: [Double], hourlyEnergy: [Double]) {
+        var totalSeconds = 0.0
+        var hourly = Array(repeating: 0.0, count: 24)
+        var hourlyEnergy = Array(repeating: 0.0, count: 24)
+        let isStandard24h = dayInterval.duration == 86400
+
+        for seg in segments {
+            let segDur = seg.end.timeIntervalSince(seg.start)
+            guard segDur > 0 else { continue }
+            totalSeconds += segDur
+            let power = pow(10.0, seg.decibels / 10.0)
+            var cursor = seg.start
+            while cursor < seg.end {
+                let hour: Int
+                let nextHour: Date
+                if isStandard24h {
+                    hour = min(max(0, Int(cursor.timeIntervalSince(dayInterval.start) / 3600)), 23)
+                    nextHour = dayInterval.start.addingTimeInterval(Double(hour + 1) * 3600)
+                } else {
+                    hour = calendar.component(.hour, from: cursor)
+                    guard let interval = calendar.dateInterval(of: .hour, for: cursor), interval.end > cursor else {
+                        break
+                    }
+                    nextHour = min(interval.end, dayInterval.end)
+                }
+                let stop = min(seg.end, nextHour)
+                let dt = stop.timeIntervalSince(cursor)
+                if (0..<24).contains(hour) {
+                    hourly[hour] += dt
+                    hourlyEnergy[hour] += dt * power
+                }
+                cursor = stop
+            }
+        }
+        return (totalSeconds, hourly, hourlyEnergy)
+    }
+
+    fileprivate static func todayCumulativeUpTo(
+        now: Date,
+        dayInterval: DateInterval,
+        samples: [ListeningSample],
+        device: String,
+        calendar: Calendar
+    ) -> (totalSeconds: Double, hourly: [Double]) {
+        let clampedNow = min(max(now, dayInterval.start), dayInterval.end)
+        guard clampedNow > dayInterval.start else {
+            return (0, Array(repeating: 0.0, count: 24))
+        }
+        let clippedWindow = DateInterval(start: dayInterval.start, end: clampedNow)
+        let ordered = orderedSamples(samples, in: clippedWindow)
+        var rows: [(start: Date, end: Date, decibels: Double)] = []
+        rows.reserveCapacity(ordered.count)
+        for sample in ordered where device == "all" || sample.device == device {
+            let st = max(clippedWindow.start, sample.start)
+            let en = min(clippedWindow.end, sample.end)
+            if en > st { rows.append((st, en, sample.decibels)) }
+        }
+        guard !rows.isEmpty else {
+            return (0, Array(repeating: 0.0, count: 24))
+        }
+        let merged = resolveDisjointSegments(rows)
+        let split = splitHourlySegments(merged, dayInterval: dayInterval, calendar: calendar)
+        return (split.totalSeconds, split.hourly)
+    }
+}
+
+// MARK: - Today Circadian Pace & Hearing Exposure Sanctuary Summaries
+
+enum PaceBaselineKind: String, Sendable, Equatable, Codable {
+    case weekday, weekend, allActive, none
+}
+
+enum PaceState: String, Sendable, Equatable, Codable {
+    case quieter, steady, busier, noBaseline
+}
+
+struct TodayPacePoint: Identifiable, Sendable, Equatable, Codable {
+    let id: Int                 // 0...24 boundary hours
+    let minuteOfDay: Int        // 0...1440
+    let todayCumulativeSeconds: Double?
+    let baselineCumulativeSeconds: Double
+}
+
+struct TodayPaceComparison: Sendable, Equatable, Codable {
+    let date: Date
+    let nowHourPosition: Double     // 0.0...24.0
+    let nowMinuteOfDay: Int         // 0...1440
+    let todayElapsedSeconds: Double
+    let baselineAtNowSeconds: Double
+    let baselineFullDaySeconds: Double
+    let baselineKind: PaceBaselineKind
+    let baselineDaysCount: Int
+    let state: PaceState
+    let points: [TodayPacePoint]
+
+    var deltaSeconds: Double { todayElapsedSeconds - baselineAtNowSeconds }
+    var deltaRatio: Double? {
+        guard baselineKind != .none, baselineAtNowSeconds >= 300 else { return nil }
+        return deltaSeconds / baselineAtNowSeconds
+    }
+
+    func interpolatedBaselineSeconds(atHourPosition x: Double) -> Double {
+        let clamped = max(0.0, min(24.0, x))
+        let lo = Int(floor(clamped))
+        let hi = min(24, Int(ceil(clamped)))
+        guard points.indices.contains(lo), points.indices.contains(hi) else { return baselineFullDaySeconds }
+        if lo == hi { return points[lo].baselineCumulativeSeconds }
+        let t = clamped - Double(lo)
+        let a = points[lo].baselineCumulativeSeconds
+        let b = points[hi].baselineCumulativeSeconds
+        return a + (b - a) * t
+    }
+
+    func interpolatedTodaySeconds(atHourPosition x: Double) -> Double? {
+        let clamped = max(0.0, min(24.0, x))
+        guard clamped <= nowHourPosition + 0.0001 else { return nil }
+        let lo = Int(floor(clamped))
+        let hi = min(24, Int(ceil(clamped)))
+        if hi <= Int(floor(nowHourPosition)),
+           points.indices.contains(lo), points.indices.contains(hi),
+           let a = points[lo].todayCumulativeSeconds,
+           let b = points[hi].todayCumulativeSeconds {
+            if lo == hi { return a }
+            return a + (b - a) * (clamped - Double(lo))
+        }
+        guard points.indices.contains(lo), let a = points[lo].todayCumulativeSeconds else {
+            return todayElapsedSeconds
+        }
+        let span = max(0.0001, nowHourPosition - Double(lo))
+        let t = max(0.0, min(1.0, (clamped - Double(lo)) / span))
+        return a + (todayElapsedSeconds - a) * t
+    }
+
+    static func empty(for date: Date) -> TodayPaceComparison {
+        TodayPaceComparison(
+            date: date,
+            nowHourPosition: 0,
+            nowMinuteOfDay: 0,
+            todayElapsedSeconds: 0,
+            baselineAtNowSeconds: 0,
+            baselineFullDaySeconds: 0,
+            baselineKind: .none,
+            baselineDaysCount: 0,
+            state: .noBaseline,
+            points: (0...24).map {
+                TodayPacePoint(id: $0, minuteOfDay: $0 * 60, todayCumulativeSeconds: $0 == 0 ? 0 : nil, baselineCumulativeSeconds: 0)
+            }
+        )
+    }
+
+    static func make(
+        now: Date,
+        report: ListeningReport,
+        todaySamples: [ListeningSample]? = nil,
+        todayHourlySeconds: [Double]? = nil,
+        device: String = "all",
+        calendar: Calendar = .current
+    ) -> TodayPaceComparison {
+        guard let dayInterval = calendar.dateInterval(of: .day, for: now), dayInterval.duration > 0 else {
+            return .empty(for: now)
+        }
+        let dayStart = dayInterval.start
+        let dayEnd = dayInterval.end
+        let clampedNow = min(max(now, dayStart), dayEnd)
+        let isEndOfDay = clampedNow >= dayEnd
+        let currentHour = isEndOfDay ? 24 : min(23, max(0, calendar.component(.hour, from: clampedNow)))
+
+        let hourFraction: Double
+        if isEndOfDay {
+            hourFraction = 0
+        } else {
+            let hourInterval = calendar.dateInterval(of: .hour, for: clampedNow)
+            let hourDur = max(60.0, hourInterval?.duration ?? 3600.0)
+            let elapsedInHour = max(0.0, min(hourDur, clampedNow.timeIntervalSince(hourInterval?.start ?? clampedNow)))
+            hourFraction = elapsedInHour / hourDur
+        }
+        let nowHourPosition = min(24.0, Double(currentHour) + hourFraction)
+        let nowMinuteOfDay = min(1440, max(0, Int((nowHourPosition * 60.0).rounded())))
+
+        let todayData: (totalSeconds: Double, hourly: [Double])
+        if let samples = todaySamples {
+            todayData = ListeningReport.todayCumulativeUpTo(
+                now: clampedNow, dayInterval: dayInterval, samples: samples, device: device, calendar: calendar
+            )
+        } else {
+            let provided = (todayHourlySeconds ?? []).prefix(24)
+            let padded = Array(provided) + Array(repeating: 0.0, count: max(0, 24 - provided.count))
+            let limit = isEndOfDay ? 24 : min(24, currentHour + 1)
+            let total = padded.prefix(limit).reduce(0.0, +)
+            todayData = (total, padded)
+        }
+
+        let isTodayWeekend = (calendar.component(.weekday, from: dayStart) + 5) % 7 >= 5
+        let matchedDays = isTodayWeekend ? report.weekendBaselineDays : report.weekdayBaselineDays
+        let matchedHours = isTodayWeekend ? report.weekendBaselineHours : report.weekdayBaselineHours
+        let combined = report.activeDayBaselineHours
+
+        let chosenKind: PaceBaselineKind
+        let chosenDaysCount: Int
+        let baseHours: [Double]
+        if matchedDays >= 2, matchedHours.count == 24 {
+            chosenKind = isTodayWeekend ? .weekend : .weekday
+            chosenDaysCount = matchedDays
+            baseHours = matchedHours
+        } else if combined.activeDays >= 1, combined.hours.count == 24 {
+            chosenKind = .allActive
+            chosenDaysCount = combined.activeDays
+            baseHours = combined.hours
+        } else {
+            chosenKind = .none
+            chosenDaysCount = 0
+            baseHours = Array(repeating: 0.0, count: 24)
+        }
+
+        var cumBase = Array(repeating: 0.0, count: 25)
+        var cumToday = Array(repeating: 0.0, count: 25)
+        for h in 0..<24 {
+            cumBase[h + 1] = cumBase[h] + max(0.0, baseHours[h])
+            cumToday[h + 1] = cumToday[h] + max(0.0, todayData.hourly[h])
+        }
+
+        let baselineAtNow: Double = {
+            if isEndOfDay { return cumBase[24] }
+            return cumBase[currentHour] + max(0.0, baseHours[currentHour]) * hourFraction
+        }()
+        let baselineFullDay = cumBase[24]
+
+        let points: [TodayPacePoint] = (0...24).map { h in
+            let todayCum: Double? = (isEndOfDay || h <= currentHour) ? cumToday[h] : nil
+            return TodayPacePoint(
+                id: h,
+                minuteOfDay: h * 60,
+                todayCumulativeSeconds: todayCum,
+                baselineCumulativeSeconds: cumBase[h]
+            )
+        }
+
+        let paceState: PaceState
+        if chosenKind == .none || baselineFullDay <= 0 {
+            paceState = .noBaseline
+        } else {
+            let delta = todayData.totalSeconds - baselineAtNow
+            if baselineAtNow < 300 {
+                paceState = todayData.totalSeconds >= 600 ? .busier : .steady
+            } else {
+                let ratio = delta / baselineAtNow
+                if abs(delta) < 300 || abs(ratio) < 0.15 {
+                    paceState = .steady
+                } else {
+                    paceState = delta > 0 ? .busier : .quieter
+                }
+            }
+        }
+
+        return TodayPaceComparison(
+            date: dayStart,
+            nowHourPosition: nowHourPosition,
+            nowMinuteOfDay: nowMinuteOfDay,
+            todayElapsedSeconds: todayData.totalSeconds,
+            baselineAtNowSeconds: baselineAtNow,
+            baselineFullDaySeconds: baselineFullDay,
+            baselineKind: chosenKind,
+            baselineDaysCount: chosenDaysCount,
+            state: paceState,
+            points: points
+        )
+    }
+}
+
+struct VolumeDeviceHygiene: Identifiable, Sendable, Equatable {
+    let deviceID: String
+    let seconds: Double
+    let decibels: Double?
+    let loudShare: Double
+    let soundDose: Double
+    var id: String { deviceID }
+    var safeShare: Double { max(0.0, 1.0 - loudShare) }
+}
+
+struct VolumeExposureSummary: Sendable, Equatable {
+    let totalSeconds: Double
+    let equivalentDB: Double?
+    let weeklySoundDose: Double
+    let loudSeconds: Double
+    let safeSeconds: Double
+    let safeShare: Double
+    let loudShare: Double
+    let bandSeconds: [Double]
+    let bandShares: [Double]
+    let sessionBucketCounts: [Int]
+    let sessionBucketSeconds: [Double]
+    let longSessionCount60m: Int
+    let currentSafeStreak: Int
+    let quietSafeStreak: Int
+    let longestRestStreak: Int
+    let medianStartMinute: Int?
+    let medianEndMinute: Int?
+    let lateNightDays: Int
+    let loudestDay: ListeningDay?
+    let quietestDay: ListeningDay?
+    let loudDaysCount: Int
+    let devicesByGentleness: [VolumeDeviceHygiene]
+
+    /// WHO / ITU weekly safe listening allowance at `db` (40h @ 80 dB(A), halving per +3 dB).
+    static func weeklyAllowanceHours(atDecibels db: Double) -> Double {
+        let clamped = max(45.0, min(110.0, db))
+        let raw = 40.0 * pow(2.0, (80.0 - clamped) / 3.0)
+        return min(168.0, max(0.01, raw))
+    }
+
+    /// Remaining weekly safe listening hours at `db` given consumed `weeklySoundDose` (1.0 == 100%).
+    static func remainingWeeklyHours(atDecibels db: Double, consumedDose: Double) -> Double {
+        let remaining = max(0.0, 1.0 - max(0.0, consumedDose))
+        return weeklyAllowanceHours(atDecibels: db) * remaining
+    }
+
+    init(report: ListeningReport) {
+        totalSeconds = report.seconds
+        equivalentDB = report.decibels
+        weeklySoundDose = report.weeklySoundDose
+        let clippedLoud = min(report.seconds, max(0.0, report.seconds * report.loudShare))
+        loudSeconds = clippedLoud
+        safeSeconds = max(0.0, report.seconds - clippedLoud)
+        loudShare = report.seconds > 0 ? clippedLoud / report.seconds : 0
+        safeShare = report.seconds > 0 ? max(0.0, 1.0 - (clippedLoud / report.seconds)) : 1.0
+        let paddedBands = Array(report.byVolume.prefix(VolumeBand.allCases.count))
+            + Array(repeating: 0.0, count: max(0, VolumeBand.allCases.count - report.byVolume.count))
+        bandSeconds = paddedBands
+        bandShares = report.seconds > 0 ? paddedBands.map { $0 / report.seconds } : VolumeBand.zeroDurations
+        sessionBucketCounts = report.sessionBucketCounts
+        sessionBucketSeconds = report.sessionBucketSeconds
+        longSessionCount60m = report.longSessionCount60m
+        currentSafeStreak = report.currentSafeStreak
+        quietSafeStreak = report.quietSafeStreak
+        longestRestStreak = report.longestRestStreak
+        medianStartMinute = report.medianStartMinute
+        medianEndMinute = report.medianEndMinute
+        lateNightDays = report.lateNightDays
+        loudestDay = report.loudestDay
+        quietestDay = report.quietestDay
+        loudDaysCount = report.loudDaysCount
+        devicesByGentleness = report.deviceSummaries
+            .filter { $0.value.seconds > 0 }
+            .map { devID, summary in
+                VolumeDeviceHygiene(
+                    deviceID: devID,
+                    seconds: summary.seconds,
+                    decibels: summary.decibels,
+                    loudShare: summary.loudShare,
+                    soundDose: summary.soundDose
+                )
+            }
+            .sorted { a, b in
+                let dbA = a.decibels ?? 999.0
+                let dbB = b.decibels ?? 999.0
+                if abs(dbA - dbB) > 0.05 { return dbA < dbB }
+                if abs(a.loudShare - b.loudShare) > 0.001 { return a.loudShare < b.loudShare }
+                if a.seconds != b.seconds { return a.seconds > b.seconds }
+                return a.deviceID < b.deviceID
+            }
     }
 }

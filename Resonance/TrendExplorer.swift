@@ -1,3 +1,4 @@
+import Observation
 import SwiftUI
 
 enum ChartStudioSection: String, CaseIterable, Identifiable {
@@ -15,7 +16,13 @@ enum ChartStudioSection: String, CaseIterable, Identifiable {
     }
 }
 
-// MARK: - SPACE 2: Tactile Time Observatory (Trend, 360° Chronometer + Weekly Matrix, GitHub Contribution Heatmap & Calendar)
+// MARK: - SPACE 2: Tactile Time Observatory (Trend, 360° Chronometer + Weekly Matrix, Heatmap & Calendar)
+
+@MainActor
+@Observable
+private final class ClockSelectionModel {
+    var focusedHour: Int? = nil
+}
 
 struct ChartsStudioStage: View {
     @Binding var section: ChartStudioSection
@@ -23,12 +30,16 @@ struct ChartsStudioStage: View {
     let report: ListeningReport
     let signature: ListeningSignature
     let highlights: ListeningHighlights
+    let devices: [DeviceListeningTotal]
+    let allHeadphones: [Headphones]
+    var deviceZoomNamespace: Namespace.ID? = nil
     let duration: (Double) -> String
     let onInspectDay: (ListeningDay) -> Void
     let onOpenMonthJump: (Date) -> Void
+    var onInspectDevice: ((DeviceListeningTotal, DeviceZoomOrigin) -> Void)? = nil
     let onRefresh: () async -> Void
 
-    @State private var clockFocusedHour: Int?
+    @State private var clockModel = ClockSelectionModel()
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var scheme
@@ -85,13 +96,17 @@ struct ChartsStudioStage: View {
                         .dashboardColumn(ctx.isWideUnfolded ? .fullWidth : .trailing)
 
                 case .clock:
+                    let hourBinding = Binding<Int?>(
+                        get: { clockModel.focusedHour },
+                        set: { clockModel.focusedHour = $0 }
+                    )
                     if ctx.isWideUnfolded {
                         CircadianChronometerSection(
                             signature: signature,
                             duration: duration,
                             layoutMode: .dialOnly,
                             fillsHeight: true,
-                            focusedHour: $clockFocusedHour
+                            focusedHour: hourBinding
                         )
                         .dashboardColumn(.rowLeading)
 
@@ -108,7 +123,7 @@ struct ChartsStudioStage: View {
                             duration: duration,
                             layoutMode: .daypartsOnly,
                             fillsHeight: true,
-                            focusedHour: $clockFocusedHour
+                            focusedHour: hourBinding
                         )
                         .dashboardColumn(.rowLeading)
 
@@ -123,7 +138,7 @@ struct ChartsStudioStage: View {
                         CircadianChronometerSection(
                             signature: signature,
                             duration: duration,
-                            focusedHour: $clockFocusedHour
+                            focusedHour: hourBinding
                         )
                         .dashboardColumn(.leading)
 
@@ -160,7 +175,6 @@ struct ChartsStudioStage: View {
             .padding(.top, 2)
             .padding(.bottom, 34)
         }
-        .adaptiveSoftScrollEdgeEffect(for: .bottom)
         .trackStudioScrollHeader()
         .refreshable { await onRefresh() }
     }
@@ -347,13 +361,17 @@ struct ChartsStudioStage: View {
                 } label: {
                     HStack(alignment: .center) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(selected.seconds > 0 ? duration(selected.seconds) : L10n.tr("calendar.no_record_day"))
-                                .font(.system(size: 22, weight: .bold, design: .rounded))
-                                .monospacedDigit()
-                                .foregroundStyle(selected.seconds > 0 ? .primary : Palette.muted)
-                                .contentTransition(.numericText())
-                                .animation(reduceMotion ? nil : Motion.snappy, value: selected.id)
-                                .accessibilityIdentifier("calendar-day-reading")
+                            Group {
+                                if selected.seconds > 0 {
+                                    MetricDurationText(seconds: selected.seconds, style: .bento)
+                                } else {
+                                    Text(L10n.tr("calendar.no_record_day"))
+                                        .font(.system(size: 22, weight: .bold, design: .rounded))
+                                        .foregroundStyle(Palette.muted)
+                                        .lineLimit(1)
+                                }
+                            }
+                            .accessibilityIdentifier("calendar-day-reading")
                             Text(L10n.dateMDWeekday(selected.date))
                                 .font(.caption.weight(.medium))
                                 .monospacedDigit()
@@ -506,16 +524,19 @@ struct ChartsStudioStage: View {
 
             if let selected {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(selected.seconds > 0 ? duration(selected.seconds) : L10n.tr("calendar.no_record_day"))
-                        .font(.system(size: 36, weight: .bold, design: .rounded))
-                        .tracking(-0.8)
-                        .monospacedDigit()
-                        .foregroundStyle(selected.seconds > 0 ? Color.primary : Palette.muted)
-                        .contentTransition(.numericText())
-                        .animation(reduceMotion ? nil : Motion.snappy, value: selected.id)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.75)
-                        .accessibilityIdentifier("calendar-day-reading")
+                    Group {
+                        if selected.seconds > 0 {
+                            MetricDurationText(seconds: selected.seconds, style: .hero)
+                        } else {
+                            Text(L10n.tr("calendar.no_record_day"))
+                                .font(.system(size: 36, weight: .bold, design: .rounded))
+                                .tracking(-0.8)
+                                .foregroundStyle(Palette.muted)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.75)
+                        }
+                    }
+                    .accessibilityIdentifier("calendar-day-reading")
 
                     let hasRatio = selected.seconds > 0 && avgDay > 0
                     let ratio = avgDay > 0 ? selected.seconds / avgDay : 0
@@ -1022,17 +1043,17 @@ private struct GitHubListeningHeatmap: View {
                     .frame(width: max(cellSize, gridWidth), height: gridHeight)
                     .contentShape(Rectangle())
                     .onTapGesture { location in
-                        let week = Int(floor(location.x / colStep))
-                        let row = Int(floor(location.y / colStep))
-                        guard (0..<weekCount).contains(week), (0..<7).contains(row) else { return }
-                        let idx = week * 7 + row
-                        guard padded.indices.contains(idx), let day = padded[idx] else { return }
-                        let lvl = levels[idx]
-                        TactileEngine.shared.dialTick(intensityNormalized: lvl > 0 ? 0.5 : 0.2)
-                        withAnimation(reduceMotion ? nil : Motion.snappy) {
-                            selectedDate = day.id
-                        }
+                        selectHeatmapPoint(location, colStep: colStep, weekCount: weekCount, padded: padded, levels: levels)
                     }
+                    .gesture(
+                        LongPressGesture(minimumDuration: 0.18)
+                            .sequenced(before: DragGesture(minimumDistance: 0))
+                            .onChanged { value in
+                                if case .second(true, let drag?) = value {
+                                    selectHeatmapPoint(drag.location, colStep: colStep, weekCount: weekCount, padded: padded, levels: levels)
+                                }
+                            }
+                    )
                 }
                 .padding(.vertical, 2)
 
@@ -1082,6 +1103,26 @@ private struct GitHubListeningHeatmap: View {
             .font(.caption2)
             .foregroundStyle(Palette.subtleInk)
             .accessibilityHidden(true)
+        }
+    }
+
+    private func selectHeatmapPoint(
+        _ location: CGPoint,
+        colStep: CGFloat,
+        weekCount: Int,
+        padded: [ListeningDay?],
+        levels: [UInt8]
+    ) {
+        let week = Int(floor(location.x / colStep))
+        let row = Int(floor(location.y / colStep))
+        guard (0..<weekCount).contains(week), (0..<7).contains(row) else { return }
+        let idx = week * 7 + row
+        guard padded.indices.contains(idx), let day = padded[idx] else { return }
+        guard selectedDate != day.id else { return }
+        let lvl = levels[idx]
+        TactileEngine.shared.dialTick(intensityNormalized: lvl > 0 ? 0.55 : 0.2, decibels: day.decibels)
+        withAnimation(reduceMotion ? nil : Motion.snappy) {
+            selectedDate = day.id
         }
     }
 }
@@ -1271,10 +1312,7 @@ struct TimelineDaySheet: View {
                             Text(day.date, format: .dateTime.year().month().day().weekday(.wide))
                                 .font(.subheadline.weight(.medium))
                                 .foregroundStyle(Palette.accent)
-                            Text(duration(day.seconds))
-                                .font(.system(size: 36, weight: .bold, design: .rounded))
-                                .tracking(-0.8)
-                                .monospacedDigit()
+                            MetricDurationText(seconds: day.seconds, style: .hero)
                             if averageDaySeconds > 0 {
                                 Text(L10n.fmt("calendar.day_ratio_fmt", ratio.formatted(.number.precision(.fractionLength(1)))))
                                     .font(.subheadline)
@@ -1342,7 +1380,7 @@ struct TimelineDaySheet: View {
                 }
                 .padding(.vertical, 16)
             }
-            .adaptiveSoftScrollEdgeEffect(for: .all)
+            .adaptiveSoftScrollEdgeEffect(for: .vertical)
             .background(Palette.canvas)
             .navigationTitle(L10n.tr("calendar.day_sheet_title"))
             .navigationBarTitleDisplayMode(.inline)
@@ -1441,9 +1479,11 @@ struct TimelineDaySheet: View {
                             )
                             VStack(alignment: .leading, spacing: 5) {
                                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                                    Circle()
-                                        .fill(segColor)
-                                        .frame(width: 7, height: 7)
+                                    if canFilter {
+                                        Circle()
+                                            .fill(segColor)
+                                            .frame(width: 7, height: 7)
+                                    }
                                     Text(headphone.disambiguatedName(among: allHeadphones))
                                         .font(.subheadline.weight(.semibold))
                                         .foregroundStyle(.primary)

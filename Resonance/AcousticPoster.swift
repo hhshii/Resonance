@@ -939,7 +939,9 @@ struct PosterStudioSheet: View {
                     hours: summary?.hours ?? Array(repeating: 0.0, count: 24),
                     byVolume: summary?.byVolume ?? VolumeBand.zeroDurations,
                     firstDate: summary?.firstDate,
-                    lastDate: summary?.lastDate
+                    lastDate: summary?.lastDate,
+                    soundDose: summary?.soundDose ?? 0,
+                    sessionBucketCounts: summary?.sessionBucketCounts ?? SessionDurationBucket.zeroCounts
                 )
             }.sorted {
                 if $0.seconds == $1.seconds { return $0.headphone.name < $1.headphone.name }

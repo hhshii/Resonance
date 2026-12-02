@@ -1,3 +1,4 @@
+import Observation
 import SwiftUI
 
 // MARK: - Adaptive Two-Column Dashboard Layout (iPad + iPhone Duo Fold-Aware)
@@ -528,6 +529,81 @@ extension View {
             }
         }
     }
+}
+
+@Observable
+final class StudioHeaderScrollState {
+    /// Hysteresis-gated boolean for iOS 26+ top pocket activation (>6pt on, <1.5pt off).
+    var isScrolled = false
+    /// Quantized 0...1 progress (1/24 steps over 0...24pt) for silky iOS 18 material + hairline transition.
+    var fillProgress: CGFloat = 0
+
+    @MainActor
+    func applyQuantizedStep(_ step: Int) {
+        let clamped = max(0, min(24, step))
+        let nextProgress = CGFloat(clamped) / 24.0
+        if abs(nextProgress - fillProgress) > 0.001 {
+            fillProgress = nextProgress
+        }
+        if clamped >= 6 && !isScrolled {
+            isScrolled = true
+        } else if clamped <= 1 && isScrolled {
+            isScrolled = false
+        }
+    }
+
+    @MainActor
+    func reset() {
+        fillProgress = 0
+        isScrolled = false
+    }
+}
+
+private struct StudioScrollHeaderKey: EnvironmentKey {
+    static let defaultValue: @MainActor (Int) -> Void = { _ in }
+}
+
+extension EnvironmentValues {
+    var updateStudioHeaderScroll: @MainActor (Int) -> Void {
+        get { self[StudioScrollHeaderKey.self] }
+        set { self[StudioScrollHeaderKey.self] = newValue }
+    }
+}
+
+@available(iOS 26.0, *)
+private struct StudioTopEdgePocketGate: ViewModifier {
+    let state: StudioHeaderScrollState
+
+    func body(content: Content) -> some View {
+        content
+            .scrollEdgeEffectStyle(.soft, for: .top)
+            .scrollEdgeEffectHidden(!state.isScrolled, for: .top)
+    }
+}
+
+private struct StudioScrollHeaderTracker: ViewModifier {
+    @Environment(\.updateStudioHeaderScroll) private var updateScroll
+
+    func body(content: Content) -> some View {
+        content
+            .onScrollGeometryChange(for: Int.self) { geo in
+                let offset = geo.contentOffset.y + geo.contentInsets.top
+                if offset <= 0.5 { return 0 }
+                if offset >= 24.0 { return 24 }
+                return Int(offset.rounded())
+            } action: { _, step in
+                updateScroll(step)
+            }
+            .onAppear {
+                updateScroll(0)
+            }
+    }
+}
+
+extension View {
+    func trackStudioScrollHeader() -> some View {
+        modifier(StudioScrollHeaderTracker())
+    }
 
     @ViewBuilder
     func adaptiveSoftScrollEdgeEffect(for edges: Edge.Set = .all) -> some View {
@@ -544,6 +620,37 @@ extension View {
             self.tabBarMinimizeBehavior(.onScrollDown)
         } else {
             self
+        }
+    }
+
+    @ViewBuilder
+    func adaptiveGlassID<ID: Hashable & Sendable>(_ id: ID, in namespace: Namespace.ID) -> some View {
+        if #available(iOS 26.0, *), AdaptiveSurfaceMode.usesLiquidGlass {
+            self.glassEffectID(id, in: namespace)
+        } else {
+            self
+        }
+    }
+
+    @ViewBuilder
+    func adaptiveTopSafeAreaBar<BarContent: View, FallbackFill: View>(
+        scrollState: StudioHeaderScrollState,
+        @ViewBuilder content: () -> BarContent,
+        @ViewBuilder fallbackFill: () -> FallbackFill
+    ) -> some View {
+        if #available(iOS 26.0, *), AdaptiveSurfaceMode.usesLiquidGlass {
+            // Apply edge style OUTSIDE safeAreaBar so environment flows downward into safeAreaBar + child ScrollView
+            self.safeAreaBar(edge: .top, spacing: 0) {
+                content()
+            }
+            .modifier(StudioTopEdgePocketGate(state: scrollState))
+        } else {
+            self.safeAreaInset(edge: .top, spacing: 0) {
+                content()
+                    .background {
+                        fallbackFill()
+                    }
+            }
         }
     }
 
@@ -569,6 +676,59 @@ extension View {
                         }
                 }
             }
+        }
+    }
+
+    @ViewBuilder
+    func matchedDeviceZoomSource(
+        origin: DeviceZoomOrigin?,
+        cornerRadius: CGFloat,
+        namespace: Namespace.ID?,
+        surfaceColor: Color
+    ) -> some View {
+        if let origin, let namespace {
+            self.matchedTransitionSource(id: origin, in: namespace) { config in
+                config
+                    .background(surfaceColor)
+                    .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+            }
+        } else {
+            self
+        }
+    }
+}
+
+// MARK: - Collision-Free Hardware Detail Zoom Transition Coordinates
+
+enum DeviceZoomOrigin: Hashable, Sendable {
+    case carousel(String)
+    case shareRow(String)
+    case award(String)
+    case hygiene(String)
+    case todayRow(String)
+    case overviewScoped(String)
+}
+
+struct InspectedDevicePresentation: Identifiable, Sendable {
+    let device: DeviceListeningTotal
+    let origin: DeviceZoomOrigin
+    var id: String { "\(device.id)-\(origin.hashValue)" }
+}
+
+struct DeviceDetailZoomModifier: ViewModifier {
+    let origin: DeviceZoomOrigin
+    let namespace: Namespace.ID
+    let reduceMotion: Bool
+
+    func body(content: Content) -> some View {
+        if !reduceMotion {
+            content
+                .navigationTransition(.zoom(sourceID: origin, in: namespace))
+        } else {
+            content
+                .presentationDetents([.large])
+                .presentationSizing(.page)
+                .presentationCornerRadius(34)
         }
     }
 }

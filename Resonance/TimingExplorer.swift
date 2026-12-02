@@ -32,10 +32,15 @@ private struct TimingDistribution {
         for day in 0..<7 {
             var daySum = 0.0
             for hour in 0..<24 {
-                let sec = safeHours[day * 24 + hour]
+                let idx = day * 24 + hour
+                let sec = safeHours[idx]
                 daySum += sec
                 let part = hour / 6
-                if day < 5 { wd[part] += sec } else { we[part] += sec }
+                if day < 5 {
+                    wd[part] += sec
+                } else {
+                    we[part] += sec
+                }
                 if sec > bestVal {
                     bestVal = sec
                     bestDay = day
@@ -167,7 +172,7 @@ struct TimingExplorer: View {
         let clockRange = String(format: "%02d:00–%02d:00", shownHour, shownHour + 1)
 
         let matrixCard = SculptedBentoCard(padding: 20, cornerRadius: 28, spacing: 14, fillsHeight: fillsHeight) {
-            // Header + Contextual 24h Day Detail Button (hidden in default overview; appears when a day is selected)
+            // Header + Contextual 24h Day Detail Button
             let showDayDetail = selectedDay != nil
             let detailDay = selectedDay ?? lastSelectedDay ?? shownDay
             let detailDayName = L10n.weekdayShort(detailDay, calendar: calendar)
@@ -177,37 +182,37 @@ struct TimingExplorer: View {
                     .font(.headline.weight(.semibold))
                     .tracking(-0.2)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.84)
                     .accessibilityAddTraits(.isHeader)
 
                 Spacer(minLength: 4)
 
-                Button {
-                    guard let targetDay = selectedDay else { return }
-                    TactileEngine.shared.faderDetent()
-                    openDay = TimingDaySelection(day: targetDay)
-                } label: {
-                    HStack(spacing: 3) {
-                        Text("\(detailDayName) · \(L10n.tr("gear.open_profile"))")
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.85)
-                        Image(systemName: "chevron.right")
-                            .font(.caption2.weight(.bold))
+                if showDayDetail {
+                    Button {
+                        guard let targetDay = selectedDay else { return }
+                        TactileEngine.shared.faderDetent()
+                        openDay = TimingDaySelection(day: targetDay)
+                    } label: {
+                        HStack(spacing: 3) {
+                            Text("\(detailDayName) · \(L10n.tr("gear.open_profile"))")
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.85)
+                            Image(systemName: "chevron.right")
+                                .font(.caption2.weight(.bold))
+                        }
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Palette.accent)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 5)
+                        .background(Palette.accent.opacity(0.11), in: Capsule())
                     }
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(Palette.accent)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(Palette.accent.opacity(0.11), in: Capsule())
+                    .buttonStyle(TactileCardPressStyle(reduceMotion: reduceMotion, scale: 0.95))
+                    .transition(.opacity.combined(with: .scale(scale: 0.94)))
+                    .accessibilityLabel("\(detailDayName) \(L10n.tr("gear.open_profile"))")
+                    .accessibilityIdentifier("timing-open-day-detail")
                 }
-                .buttonStyle(TactileCardPressStyle(reduceMotion: reduceMotion, scale: 0.95))
-                .opacity(showDayDetail ? 1 : 0)
-                .scaleEffect(showDayDetail ? 1 : 0.94, anchor: .trailing)
-                .allowsHitTesting(showDayDetail)
-                .accessibilityHidden(!showDayDetail)
-                .accessibilityLabel("\(detailDayName) \(L10n.tr("gear.open_profile"))")
-                .accessibilityIdentifier("timing-open-day-detail")
-                .animation(reduceMotion ? nil : .spring(duration: 0.22, bounce: 0.0), value: showDayDetail)
             }
+            .animation(reduceMotion ? nil : .spring(duration: 0.22, bounce: 0.0), value: showDayDetail)
             .contentShape(Rectangle())
             .onTapGesture {
                 if isInspecting { resetSelection() }
@@ -215,15 +220,16 @@ struct TimingExplorer: View {
 
             // Live Apple-Health-Style Hero Readout (tap readout area while inspecting to reset calmly)
             VStack(alignment: .leading, spacing: 3) {
-                Text(shownSec > 0 ? duration(shownSec) : L10n.tr("common.no_record"))
-                    .font(.system(size: 26, weight: .bold, design: .rounded))
-                    .tracking(-0.5)
-                    .monospacedDigit()
-                    .foregroundStyle(shownSec > 0 ? Color.primary : Palette.muted)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.76)
-                    .contentTransition(.numericText(value: shownSec))
-                    .animation(reduceMotion ? nil : Motion.snappy, value: shownSec)
+                if shownSec > 0 {
+                    MetricDurationText(seconds: shownSec, style: .display)
+                } else {
+                    Text(L10n.tr("common.no_record"))
+                        .font(.system(size: 26, weight: .bold, design: .rounded))
+                        .tracking(-0.5)
+                        .foregroundStyle(Palette.muted)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.76)
+                }
 
                 HStack(spacing: 5) {
                     Text("\(dayName) \(clockRange)")
@@ -258,10 +264,29 @@ struct TimingExplorer: View {
                 if isInspecting { resetSelection() }
             }
 
+            let matrixDescriptor: StudioAudioGraphDescriptor = {
+                let dayLabels = (0..<7).map { L10n.weekdayShort($0, calendar: calendar) }
+                let pts = (0..<7).map { day in
+                    let total = distribution.dayTotals.indices.contains(day) ? distribution.dayTotals[day] : 0
+                    return StudioAudioGraphPoint(label: dayLabels[day], value: total / 60.0)
+                }
+                return .duration(
+                    StudioDurationSeriesAudioGraph(
+                        title: L10n.tr("matrix.title"),
+                        summary: nil,
+                        xAxisTitle: L10n.tr("matrix.title"),
+                        seriesName: L10n.tr("lens.duration"),
+                        points: pts,
+                        isContinuous: false
+                    )
+                )
+            }()
+
             if typeSize.isAccessibilitySize {
                 accessibleGrid
             } else {
                 verticalScheduleChart(palette: palette)
+                    .studioAudioGraph(matrixDescriptor)
             }
 
             if fillsHeight {
@@ -343,7 +368,7 @@ struct TimingExplorer: View {
                 }
             }
 
-            // Crisp 4-tier progressive legend (tapping legend area while inspecting also resets)
+            // Crisp single-hue progressive duration tiers legend
             HStack(spacing: 12) {
                 tierSwatch(palette.light, title: L10n.tr("matrix.tier.light"))
                 tierSwatch(palette.normal, title: L10n.tr("matrix.tier.normal"))
@@ -419,7 +444,7 @@ struct TimingExplorer: View {
             let changed = (selectedDay != day || selectedHour != rawHour || began)
             if changed {
                 let sec = distribution.seconds(day: day, hour: rawHour)
-                let norm = distribution.maxHour > 0 ? Float(min(max(sec / distribution.maxHour, 0.2), 1.0)) : 0.25
+                let norm: Float = distribution.maxHour > 0 ? Float(min(max(sec / distribution.maxHour, 0.2), 1.0)) : 0.25
                 TactileEngine.shared.dialTick(intensityNormalized: norm)
             }
             isScrubbing = true
@@ -508,14 +533,16 @@ struct TimingExplorer: View {
                     if part < 3 { EditorialRule() }
                 }
             } else {
+                let wdSummaryText = duration(weekdayTotal)
+                let weSummaryText = duration(weekendTotal)
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 10) {
-                        legendPill(L10n.tr("matrix.weekdays"), total: weekdayTotal, color: Palette.accent)
-                        legendPill(L10n.tr("matrix.weekends"), total: weekendTotal, color: Palette.teal)
+                        legendPill(L10n.tr("matrix.weekdays"), detail: wdSummaryText, color: Palette.accent)
+                        legendPill(L10n.tr("matrix.weekends"), detail: weSummaryText, color: Palette.teal)
                     }
                     VStack(alignment: .leading, spacing: 6) {
-                        legendPill(L10n.tr("matrix.weekdays"), total: weekdayTotal, color: Palette.accent)
-                        legendPill(L10n.tr("matrix.weekends"), total: weekendTotal, color: Palette.teal)
+                        legendPill(L10n.tr("matrix.weekdays"), detail: wdSummaryText, color: Palette.accent)
+                        legendPill(L10n.tr("matrix.weekends"), detail: weSummaryText, color: Palette.teal)
                     }
                 }
                 .accessibilityHidden(true)
@@ -547,11 +574,11 @@ struct TimingExplorer: View {
         }
     }
 
-    private func legendPill(_ title: String, total: Double, color: Color) -> some View {
+    private func legendPill(_ title: String, detail: String, color: Color) -> some View {
         HStack(spacing: 5) {
             Circle().fill(color).frame(width: 7, height: 7)
             Text(title).font(.caption.weight(.semibold)).foregroundStyle(.primary).lineLimit(1)
-            Text(duration(total))
+            Text(detail)
                 .font(.caption2.weight(.medium))
                 .monospacedDigit()
                 .foregroundStyle(Palette.muted)

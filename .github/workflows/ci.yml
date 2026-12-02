@@ -15,10 +15,10 @@ env:
   NSUnbufferedIO: "YES"
 
 jobs:
-  unit-and-guardrails:
-    name: Unit Tests & Guardrails
+  ios-ci:
+    name: iOS CI (Unit, Build & UI Tests)
     runs-on: macos-26
-    timeout-minutes: 15
+    timeout-minutes: 45
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -38,6 +38,7 @@ jobs:
           swiftc -module-cache-path "$PWD/.build/ModuleCache.noindex" \
             Resonance/HeadphoneCatalog.swift \
             Resonance/ListeningReport.swift \
+            Resonance/Localization.swift \
             Resonance/WidgetSnapshot.swift \
             Tests/ListeningReportTests.swift \
             -o .build/report-tests
@@ -45,22 +46,6 @@ jobs:
 
       - name: Run localization & privacy guardrails
         run: python3 Scripts/ci_checks.py
-
-  build-ios:
-    name: Build iOS (App + Widgets)
-    runs-on: macos-26
-    timeout-minutes: 25
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Select latest Xcode
-        run: |
-          LATEST_XCODE=$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | tail -n 1)
-          if [ -n "$LATEST_XCODE" ]; then
-            sudo xcode-select -s "$LATEST_XCODE"
-          fi
-          xcodebuild -version
 
       - name: Install xcbeautify (optional)
         run: brew install xcbeautify || true
@@ -86,25 +71,6 @@ jobs:
           else
             "${CMD[@]}"
           fi
-
-  ui-tests:
-    name: iOS Simulator UI Tests
-    runs-on: macos-26
-    timeout-minutes: 35
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Select latest Xcode
-        run: |
-          LATEST_XCODE=$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | tail -n 1)
-          if [ -n "$LATEST_XCODE" ]; then
-            sudo xcode-select -s "$LATEST_XCODE"
-          fi
-          xcodebuild -version
-
-      - name: Install xcbeautify (optional)
-        run: brew install xcbeautify || true
 
       - name: Pick & boot available iPhone simulator
         id: sim
