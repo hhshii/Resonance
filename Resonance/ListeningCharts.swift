@@ -19,6 +19,8 @@ struct DeviceListeningTotal: Identifiable, Sendable {
     let byVolume: [Double]
     let firstDate: Date?
     let lastDate: Date?
+    var soundDose: Double = 0
+    var sessionBucketCounts: [Int] = SessionDurationBucket.zeroCounts
     var id: String { headphone.id }
     var activeDayAverage: Double { activeDays > 0 ? seconds / Double(activeDays) : 0 }
 
@@ -55,56 +57,14 @@ struct DeviceListeningTotal: Identifiable, Sendable {
 // MARK: - Listening Awards & Data Fun Facts Engine (Shared by Stats & Share Poster)
 
 enum HighlightAccent: Sendable {
-    case accent, amber, teal, indigo, volume, green, purple, gold, cyan, rose, mint
+    case accent, teal, amber, volume
 
     var color: Color {
         switch self {
         case .accent: Palette.accent
-        case .amber: Palette.amber
         case .teal: Palette.teal
-        case .indigo:
-            Color(uiColor: UIColor { tc in
-                tc.userInterfaceStyle == .dark
-                    ? UIColor(red: 0.44, green: 0.43, blue: 1.00, alpha: 1.0)
-                    : UIColor(red: 0.31, green: 0.30, blue: 0.85, alpha: 1.0)
-            })
+        case .amber: Palette.amber
         case .volume: Palette.volume
-        case .green:
-            Color(uiColor: UIColor { tc in
-                tc.userInterfaceStyle == .dark
-                    ? UIColor(red: 0.24, green: 0.85, blue: 0.45, alpha: 1.0)
-                    : UIColor(red: 0.14, green: 0.62, blue: 0.29, alpha: 1.0)
-            })
-        case .purple:
-            Color(uiColor: UIColor { tc in
-                tc.userInterfaceStyle == .dark
-                    ? UIColor(red: 0.75, green: 0.46, blue: 1.00, alpha: 1.0)
-                    : UIColor(red: 0.56, green: 0.25, blue: 0.84, alpha: 1.0)
-            })
-        case .gold:
-            Color(uiColor: UIColor { tc in
-                tc.userInterfaceStyle == .dark
-                    ? UIColor(red: 1.00, green: 0.82, blue: 0.20, alpha: 1.0)
-                    : UIColor(red: 0.78, green: 0.54, blue: 0.00, alpha: 1.0)
-            })
-        case .cyan:
-            Color(uiColor: UIColor { tc in
-                tc.userInterfaceStyle == .dark
-                    ? UIColor(red: 0.28, green: 0.80, blue: 1.00, alpha: 1.0)
-                    : UIColor(red: 0.04, green: 0.54, blue: 0.82, alpha: 1.0)
-            })
-        case .rose:
-            Color(uiColor: UIColor { tc in
-                tc.userInterfaceStyle == .dark
-                    ? UIColor(red: 1.00, green: 0.40, blue: 0.56, alpha: 1.0)
-                    : UIColor(red: 0.86, green: 0.18, blue: 0.40, alpha: 1.0)
-            })
-        case .mint:
-            Color(uiColor: UIColor { tc in
-                tc.userInterfaceStyle == .dark
-                    ? UIColor(red: 0.40, green: 0.90, blue: 0.82, alpha: 1.0)
-                    : UIColor(red: 0.05, green: 0.62, blue: 0.60, alpha: 1.0)
-            })
         }
     }
 }
@@ -225,7 +185,7 @@ struct ListeningHighlights: Sendable {
                     device: topSession,
                     badgeTitle: L10n.tr("highlights.award.longest_session"),
                     icon: "waveform.badge.plus",
-                    accent: .indigo,
+                    accent: .accent,
                     deviceName: topSession.headphone.shortDisambiguatedName(among: allHeadphones),
                     metric: duration(topSession.longestSession),
                     detail: L10n.fmt("highlights.daily_avg_fmt", duration(topSession.activeDayAverage))
@@ -265,7 +225,7 @@ struct ListeningHighlights: Sendable {
                 builtFacts.append(ListeningFunFact(
                     id: "quietestWeekday",
                     icon: "leaf.fill",
-                    accent: .green,
+                    accent: .teal,
                     title: L10n.tr("highlights.fact.quietest_weekday"),
                     value: L10n.weekdayFull(minIdx, calendar: calendar),
                     detail: L10n.fmt("highlights.fact.quietest_weekday_detail_fmt", duration(minSec), minShare)
@@ -286,7 +246,7 @@ struct ListeningHighlights: Sendable {
                 builtFacts.append(ListeningFunFact(
                     id: "goldenHour",
                     icon: "clock.fill",
-                    accent: .indigo,
+                    accent: .accent,
                     title: L10n.tr("highlights.fact.golden_hour"),
                     value: rangeStr,
                     detail: L10n.fmt("highlights.fact.golden_hour_detail_fmt", duration(bestSec), shareStr)
@@ -314,7 +274,7 @@ struct ListeningHighlights: Sendable {
             builtFacts.append(ListeningFunFact(
                 id: "longestSessionRecord",
                 icon: "waveform.path",
-                accent: .purple,
+                accent: .accent,
                 title: L10n.tr("highlights.fact.longest_session"),
                 value: duration(report.longest),
                 detail: sessionDetail
@@ -326,7 +286,7 @@ struct ListeningHighlights: Sendable {
             builtFacts.append(ListeningFunFact(
                 id: "longestStreakRecord",
                 icon: "bolt.fill",
-                accent: .gold,
+                accent: .amber,
                 title: L10n.tr("highlights.fact.longest_streak"),
                 value: L10n.days(report.insights.longestStreak),
                 detail: L10n.tr("highlights.fact.longest_streak_detail")
@@ -340,7 +300,7 @@ struct ListeningHighlights: Sendable {
             builtFacts.append(ListeningFunFact(
                 id: "peakWeek",
                 icon: "chart.bar.fill",
-                accent: .cyan,
+                accent: .accent,
                 title: L10n.tr("highlights.fact.peak_week"),
                 value: duration(bestWeek.seconds),
                 detail: L10n.fmt("highlights.fact.week_detail_fmt", weekLabel)
@@ -353,7 +313,7 @@ struct ListeningHighlights: Sendable {
             builtFacts.append(ListeningFunFact(
                 id: "peakMonth",
                 icon: "sparkles",
-                accent: .rose,
+                accent: .accent,
                 title: L10n.tr("highlights.fact.peak_month"),
                 value: L10n.dateYM(bestMonth.date),
                 detail: duration(bestMonth.seconds)
@@ -386,7 +346,7 @@ struct ListeningHighlights: Sendable {
                 builtFacts.append(ListeningFunFact(
                     id: "quietestDay",
                     icon: "speaker.wave.1.fill",
-                    accent: .mint,
+                    accent: .teal,
                     title: L10n.tr("highlights.fact.quietest_day"),
                     value: "\(loDb.formatted(.number.precision(.fractionLength(1)))) dB",
                     detail: L10n.dateYMAbbrD(loDay.date)
@@ -983,6 +943,43 @@ struct EditorialRule: View {
             .fill(Palette.hairline.opacity(opacity))
             .frame(height: 0.5)
             .accessibilityHidden(true)
+    }
+}
+
+/// Elevated solid surface for transient floating chart loupes inside scroll views (never stacks `.glassEffect` inside scroll content).
+private struct StudioFloatingLoupeModifier: ViewModifier {
+    @Environment(\.colorScheme) private var scheme
+
+    func body(content: Content) -> some View {
+        content
+            .background {
+                Capsule()
+                    .fill(Palette.surfaceElevated)
+                    .shadow(
+                        color: Color.black.opacity(scheme == .dark ? 0.42 : 0.14),
+                        radius: 10,
+                        y: 4
+                    )
+            }
+            .overlay {
+                Capsule()
+                    .strokeBorder(
+                        LinearGradient(
+                            colors: scheme == .dark
+                                ? [Color.white.opacity(0.22), Color.white.opacity(0.06)]
+                                : [Color.white.opacity(0.96), Color.black.opacity(0.08)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        ),
+                        lineWidth: 0.75
+                    )
+            }
+    }
+}
+
+extension View {
+    func studioFloatingLoupe() -> some View {
+        modifier(StudioFloatingLoupeModifier())
     }
 }
 
@@ -2153,17 +2150,19 @@ struct OperableTrendChart: View {
                 let itemDateVal = itemDate(at: focusedIdx, periods: periods)
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(itemSec > 0 ? duration(itemSec) : L10n.tr("common.no_playback"))
-                            .font(.title.weight(.bold))
-                            .fontDesign(.rounded)
-                            .tracking(-0.6)
-                            .monospacedDigit()
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.75)
-                            .foregroundStyle(itemSec > 0 ? Color.primary : Palette.muted)
-                            .contentTransition(.numericText())
-                            .animation(reduceMotion ? nil : Motion.snappy, value: itemSec)
-                            .accessibilityIdentifier("\(accessibilityPrefix)-readout")
+                        Group {
+                            if itemSec > 0 {
+                                MetricDurationText(seconds: itemSec, style: .display)
+                            } else {
+                                Text(L10n.tr("common.no_playback"))
+                                    .font(.system(size: 28, weight: .bold, design: .rounded))
+                                    .tracking(-0.6)
+                                    .foregroundStyle(Palette.muted)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.75)
+                            }
+                        }
+                        .accessibilityIdentifier("\(accessibilityPrefix)-readout")
 
                         HStack(spacing: 5) {
                             Text(periodHeading(itemDateVal))
@@ -2211,6 +2210,35 @@ struct OperableTrendChart: View {
 
             // Apple Health-Caliber Continuous Scrollable Bar Chart + Dynamic @Animatable Y-Axis + Liquid Glass Loupe + Pinch-to-Zoom
             if totalItems > 0 && !typeSize.isAccessibilitySize {
+                let windowPoints: [StudioAudioGraphPoint] = (clampedWindowStart...max(clampedWindowStart, clampedWindowEnd)).compactMap { idx in
+                    guard idx >= 0 && idx < totalItems else { return nil }
+                    return StudioAudioGraphPoint(
+                        label: periodHeading(itemDate(at: idx, periods: periods)),
+                        value: itemSeconds(at: idx, periods: periods) / 60.0
+                    )
+                }
+                let maPoints: [StudioAudioGraphPoint] = (showRollingAvg && unit == .day)
+                    ? (clampedWindowStart...max(clampedWindowStart, clampedWindowEnd)).compactMap { idx in
+                        guard idx >= 0 && idx < totalItems, report.insights.rollingAverage.indices.contains(idx) else { return nil }
+                        return StudioAudioGraphPoint(
+                            label: periodHeading(itemDate(at: idx, periods: periods)),
+                            value: report.insights.rollingAverage[idx] / 60.0
+                        )
+                    }
+                    : []
+                let trendDescriptor = StudioAudioGraphDescriptor.duration(
+                    StudioDurationSeriesAudioGraph(
+                        title: title,
+                        summary: windowStats.avg > 0 ? L10n.fmt("chart.window_avg_fmt", duration(windowStats.avg)) : nil,
+                        xAxisTitle: unit.localizedLabel,
+                        seriesName: L10n.tr("lens.duration"),
+                        points: windowPoints,
+                        secondarySeriesName: maPoints.isEmpty ? nil : L10n.tr("chart.ma7"),
+                        secondaryPoints: maPoints,
+                        isContinuous: false
+                    )
+                )
+
                 VStack(spacing: 8) {
                     continuousHealthPlot(
                         periods: periods,
@@ -2225,6 +2253,7 @@ struct OperableTrendChart: View {
                         resetToken: resetToken
                     )
                     .frame(height: plotHeight)
+                    .studioAudioGraph(trendDescriptor)
                     .accessibilityIdentifier("\(accessibilityPrefix)-plot")
                     .accessibilityAdjustableAction { direction in
                         switch direction {
@@ -2380,7 +2409,7 @@ struct OperableTrendChart: View {
         focusedIdx: Int?,
         resetToken: String
     ) -> some View {
-        let yAxisWidth: CGFloat = 48
+        let yAxisWidth: CGFloat = 52
         let xAxisHeight: CGFloat = 22
         let topPad: CGFloat = 10
 
@@ -2440,7 +2469,7 @@ struct OperableTrendChart: View {
                     }
                     .padding(.horizontal, 12)
                     .padding(.vertical, 6)
-                    .adaptiveGlassSurface(in: .capsule)
+                    .studioFloatingLoupe()
                     .position(x: clampedX, y: max(18, topPad + 10))
                     .transition(.opacity.combined(with: .scale(scale: 0.94)))
                     .allowsHitTesting(false)
@@ -2479,7 +2508,11 @@ struct OperableTrendChart: View {
                         if began {
                             TactileEngine.shared.faderDetent(accent: true)
                         } else if scrubbedIndex != idx {
-                            TactileEngine.shared.faderDetent()
+                            let sec = itemSeconds(at: idx, periods: periods)
+                            let peakSec = max(animatedYMax * 3600.0, 1.0)
+                            let norm = Float(min(max(sec / peakSec, 0.18), 1.0))
+                            let dayDB = (unit == .day && report.days.indices.contains(idx)) ? report.days[idx].decibels : nil
+                            TactileEngine.shared.dialTick(intensityNormalized: norm, decibels: dayDB)
                         }
                         withAnimation(reduceMotion ? nil : Motion.snappy) {
                             isDragging = true
@@ -2572,13 +2605,14 @@ struct OperableTrendChart: View {
     }
 
     private func compactDuration(_ seconds: Double) -> String {
-        if seconds <= 0 { return "0m" }
-        if seconds < 60 { return "<1m" }
-        if seconds >= 3600 {
-            return (seconds / 3600).formatted(.number.precision(.fractionLength(0...1))) + "h"
-        }
-        return Int((seconds / 60).rounded()).formatted() + "m"
+        L10n.compactLoupeDuration(seconds)
     }
+}
+
+@Observable
+private final class HourlyScrubState {
+    var hour: Int?
+    var isDragging = false
 }
 
 // MARK: - Luminous Continuous 24-Hour Circadian Soundwave Chart (Replaces Blunt Grey Sticks!)
@@ -2596,8 +2630,7 @@ struct OperableHourlyChart: View {
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.locale) private var locale
     @Environment(\.appThemeColor) private var themeColor
-    @State private var scrubbedHour: Int?
-    @State private var isDragging = false
+    @State private var scrubState = HourlyScrubState()
 
     private var plotHeight: CGFloat {
         if verticalSizeClass == .compact { return 124 }
@@ -2613,12 +2646,31 @@ struct OperableHourlyChart: View {
         hours.reduce(0, +)
     }
 
+    private var audioGraphDescriptor: StudioAudioGraphDescriptor {
+        let points = (0..<24).map { h in
+            let sec = hours.indices.contains(h) ? hours[h] : 0
+            return StudioAudioGraphPoint(
+                label: String(format: "%02d:00–%02d:00", h, h + 1),
+                value: sec / 60.0
+            )
+        }
+        return .duration(
+            StudioDurationSeriesAudioGraph(
+                title: title,
+                summary: totalSeconds > 0
+                    ? L10n.fmt("chart.daily_peak_fmt", String(format: "%02d:00–%02d:00", peakHour, peakHour + 1))
+                    : nil,
+                xAxisTitle: L10n.tr("dial.title"),
+                seriesName: L10n.tr("lens.duration"),
+                points: points,
+                isContinuous: true
+            )
+        )
+    }
+
     var body: some View {
         let _ = locale
         let _ = themeColor
-        let activeHour = scrubbedHour ?? peakHour
-        let activeSec = hours.indices.contains(activeHour) ? hours[activeHour] : 0
-        let activeShare = totalSeconds > 0 ? activeSec / totalSeconds : 0
 
         SculptedBentoCard(padding: 20, cornerRadius: 28, spacing: 14, fillsHeight: fillsHeight) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -2644,38 +2696,14 @@ struct OperableHourlyChart: View {
                 }
             }
 
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(activeSec > 0 ? duration(activeSec) : L10n.tr("chart.hourly_no_data"))
-                        .font(.title2.weight(.bold))
-                        .fontDesign(.rounded)
-                        .tracking(-0.5)
-                        .monospacedDigit()
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.75)
-                        .contentTransition(.numericText())
-                        .animation(reduceMotion ? nil : Motion.snappy, value: activeHour)
-                        .foregroundStyle(activeSec > 0 ? Color.primary : Palette.muted)
-                    Text(scrubbedHour != nil
-                         ? String(format: "%02d:00–%02d:00", activeHour, activeHour + 1)
-                         : (totalSeconds > 0
-                            ? L10n.fmt("chart.daily_peak_fmt", String(format: "%02d:00–%02d:00", peakHour, peakHour + 1))
-                            : "00:00–24:00"))
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(Palette.muted)
-                        .monospacedDigit()
-                }
-                Spacer()
-                let hasShare = activeSec > 0
-                Text(L10n.fmt("chart.day_share_fmt", L10n.sharePercent(activeShare)))
-                    .font(.caption.weight(.semibold))
-                    .monospacedDigit()
-                    .foregroundStyle(Palette.accent)
-                    .padding(.horizontal, 10).padding(.vertical, 5)
-                    .background(Palette.accent.opacity(0.11), in: Capsule())
-                    .opacity(hasShare ? 1 : 0)
-                    .accessibilityHidden(!hasShare)
-            }
+            HourlyReadoutHeader(
+                hours: hours,
+                peakHour: peakHour,
+                totalSeconds: totalSeconds,
+                scrubState: scrubState,
+                duration: duration,
+                reduceMotion: reduceMotion
+            )
 
             if !typeSize.isAccessibilitySize {
                 let maxSec = max(hours.max() ?? 1, 1)
@@ -2683,8 +2711,8 @@ struct OperableHourlyChart: View {
                     ForEach(0..<24, id: \.self) { h in
                         let val = hours[h] / maxSec
                         AreaMark(
-                            x: .value("小时", h),
-                            y: .value("时长", val)
+                            x: .value("Hour", h),
+                            y: .value("Duration", val)
                         )
                         .interpolationMethod(.catmullRom)
                         .foregroundStyle(
@@ -2696,8 +2724,8 @@ struct OperableHourlyChart: View {
                         )
 
                         LineMark(
-                            x: .value("小时", h),
-                            y: .value("时长", val)
+                            x: .value("Hour", h),
+                            y: .value("Duration", val)
                         )
                         .interpolationMethod(.catmullRom)
                         .foregroundStyle(
@@ -2714,20 +2742,6 @@ struct OperableHourlyChart: View {
                                 )
                         )
                         .lineStyle(StrokeStyle(lineWidth: totalSeconds > 0 ? 2.6 : 1.5, lineCap: .round))
-                    }
-
-                    if totalSeconds > 0 {
-                        let focusVal = hours.indices.contains(activeHour) ? hours[activeHour] / maxSec : 0
-                        RuleMark(x: .value("小时", activeHour))
-                            .foregroundStyle(Palette.accent.opacity(0.45))
-                            .lineStyle(StrokeStyle(lineWidth: 1.2, dash: [3, 3]))
-
-                        PointMark(
-                            x: .value("小时", activeHour),
-                            y: .value("时长", focusVal)
-                        )
-                        .symbolSize(96)
-                        .foregroundStyle(Palette.accent)
                     }
                 }
                 .chartXScale(domain: 0...23)
@@ -2747,76 +2761,187 @@ struct OperableHourlyChart: View {
                     }
                 }
                 .chartOverlay { proxy in
-                    GeometryReader { geo in
-                        if let anchor = proxy.plotFrame {
-                            let plot = geo[anchor]
-                            ZStack(alignment: .topLeading) {
-                                if isDragging, let h = scrubbedHour {
-                                    let frac = CGFloat(h) / 23.0
-                                    let clampedX = min(max(plot.minX + 60, plot.minX + plot.width * frac), plot.maxX - 60)
-                                    HStack(spacing: 5) {
-                                        Text(String(format: "%02d:00", h))
-                                            .font(.caption2.weight(.semibold))
-                                            .monospacedDigit()
-                                            .foregroundStyle(Palette.muted)
-                                        Text(hours[h] > 0 ? duration(hours[h]) : L10n.tr("common.no_record"))
-                                            .font(.caption.weight(.bold))
-                                            .monospacedDigit()
-                                    }
-                                    .padding(.horizontal, 11).padding(.vertical, 6)
-                                    .adaptiveGlassSurface(in: .capsule)
-                                    .position(x: clampedX, y: max(16, plot.minY + 12))
-                                    .transition(.opacity.combined(with: .scale(scale: 0.94)))
-                                    .allowsHitTesting(false)
-                                }
-
-                                HorizontalPlotScrubber(
-                                    onChange: { x in
-                                        guard plot.width > 0 else { return }
-                                        let h = max(0, min(Int(round(x / plot.width * 23.0)), 23))
-                                        if scrubbedHour != h || !isDragging {
-                                            if scrubbedHour != h {
-                                                let norm = Float(min(max(hours[h] / maxSec, 0.2), 1.0))
-                                                TactileEngine.shared.dialTick(intensityNormalized: norm)
-                                            }
-                                            if !isDragging {
-                                                withAnimation(reduceMotion ? nil : Motion.snappy) {
-                                                    isDragging = true
-                                                }
-                                            }
-                                            scrubbedHour = h
-                                        }
-                                    },
-                                    onEnd: {
-                                        withAnimation(reduceMotion ? nil : Motion.fluid) {
-                                            isDragging = false
-                                        }
-                                    }
-                                )
-                                .frame(width: plot.width, height: plot.height)
-                                .position(x: plot.midX, y: plot.midY)
-                            }
-                        }
-                    }
+                    HourlyChartScrubOverlay(
+                        proxy: proxy,
+                        hours: hours,
+                        peakHour: peakHour,
+                        maxSec: maxSec,
+                        totalSeconds: totalSeconds,
+                        scrubState: scrubState,
+                        duration: duration,
+                        reduceMotion: reduceMotion
+                    )
                 }
                 .frame(minHeight: plotHeight, maxHeight: fillsHeight ? .infinity : plotHeight)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(title)
+                .accessibilityValue(
+                    totalSeconds > 0
+                        ? "\(String(format: "%02d:00–%02d:00", scrubState.hour ?? peakHour, (scrubState.hour ?? peakHour) + 1)), \(duration(hours[scrubState.hour ?? peakHour]))"
+                        : L10n.tr("chart.hourly_no_data")
+                )
+                .studioAudioGraph(audioGraphDescriptor)
+                .accessibilityAdjustableAction { direction in
+                    let current = scrubState.hour ?? peakHour
+                    let next = direction == .increment ? (current + 1) % 24 : (current + 23) % 24
+                    let norm = Float(min(max(hours[next] / maxSec, 0.2), 1.0))
+                    TactileEngine.shared.dialTick(intensityNormalized: norm)
+                    scrubState.hour = next
+                }
             }
         }
     }
 }
 
-// MARK: - Zero-Latency Touch-Down Horizontal Plot Scrubber
+private struct HourlyReadoutHeader: View {
+    let hours: [Double]
+    let peakHour: Int
+    let totalSeconds: Double
+    let scrubState: HourlyScrubState
+    let duration: (Double) -> String
+    let reduceMotion: Bool
+
+    var body: some View {
+        let activeHour = scrubState.hour ?? peakHour
+        let activeSec = hours.indices.contains(activeHour) ? hours[activeHour] : 0
+        let activeShare = totalSeconds > 0 ? activeSec / totalSeconds : 0
+
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            VStack(alignment: .leading, spacing: 2) {
+                Group {
+                    if activeSec > 0 {
+                        MetricDurationText(seconds: activeSec, style: .bento)
+                    } else {
+                        Text(L10n.tr("chart.hourly_no_data"))
+                            .font(.system(size: 24, weight: .bold, design: .rounded))
+                            .tracking(-0.45)
+                            .foregroundStyle(Palette.muted)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
+                    }
+                }
+                Text(scrubState.hour != nil
+                     ? String(format: "%02d:00–%02d:00", activeHour, activeHour + 1)
+                     : (totalSeconds > 0
+                        ? L10n.fmt("chart.daily_peak_fmt", String(format: "%02d:00–%02d:00", peakHour, peakHour + 1))
+                        : "00:00–24:00"))
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(scrubState.hour != nil ? Palette.accent : Palette.muted)
+                    .monospacedDigit()
+            }
+            Spacer()
+            let hasShare = activeSec > 0
+            Text(L10n.fmt("chart.day_share_fmt", L10n.sharePercent(activeShare)))
+                .font(.caption.weight(.semibold))
+                .monospacedDigit()
+                .foregroundStyle(Palette.accent)
+                .padding(.horizontal, 10).padding(.vertical, 5)
+                .background(Palette.accent.opacity(0.11), in: Capsule())
+                .opacity(hasShare ? 1 : 0)
+                .accessibilityHidden(!hasShare)
+        }
+    }
+}
+
+private struct HourlyChartScrubOverlay: View {
+    let proxy: ChartProxy
+    let hours: [Double]
+    let peakHour: Int
+    let maxSec: Double
+    let totalSeconds: Double
+    let scrubState: HourlyScrubState
+    let duration: (Double) -> String
+    let reduceMotion: Bool
+
+    var body: some View {
+        let activeHour = scrubState.hour ?? peakHour
+        let activeVal = hours.indices.contains(activeHour) ? hours[activeHour] / maxSec : 0
+
+        GeometryReader { geo in
+            if let anchor = proxy.plotFrame {
+                let plot = geo[anchor]
+                ZStack(alignment: .topLeading) {
+                    if totalSeconds > 0, let ptX = proxy.position(forX: activeHour), let ptY = proxy.position(forY: activeVal) {
+                        Path { path in
+                            path.move(to: CGPoint(x: plot.minX + ptX, y: plot.minY + 6))
+                            path.addLine(to: CGPoint(x: plot.minX + ptX, y: plot.maxY))
+                        }
+                        .stroke(Palette.accent.opacity(0.45), style: StrokeStyle(lineWidth: 1.2, dash: [3, 3]))
+                        .allowsHitTesting(false)
+
+                        Circle()
+                            .fill(Palette.accent)
+                            .frame(width: 9, height: 9)
+                            .overlay(Circle().strokeBorder(Palette.surfaceElevated, lineWidth: 1.5))
+                            .position(x: plot.minX + ptX, y: plot.minY + ptY)
+                            .allowsHitTesting(false)
+                    }
+
+                    if scrubState.isDragging, let h = scrubState.hour {
+                        let frac = CGFloat(h) / 23.0
+                        let clampedX = min(max(plot.minX + 60, plot.minX + plot.width * frac), plot.maxX - 60)
+                        HStack(spacing: 5) {
+                            Text(String(format: "%02d:00", h))
+                                .font(.caption2.weight(.semibold))
+                                .monospacedDigit()
+                                .foregroundStyle(Palette.muted)
+                            Text(hours[h] > 0 ? duration(hours[h]) : L10n.tr("common.no_record"))
+                                .font(.caption.weight(.bold))
+                                .monospacedDigit()
+                        }
+                        .padding(.horizontal, 11).padding(.vertical, 6)
+                        .studioFloatingLoupe()
+                        .position(x: clampedX, y: max(16, plot.minY + 12))
+                        .transition(.opacity.combined(with: .scale(scale: 0.94)))
+                        .allowsHitTesting(false)
+                    }
+
+                    HorizontalPlotScrubber(
+                        onChange: { x in
+                            guard plot.width > 0 else { return }
+                            let h = max(0, min(Int(round(x / plot.width * 23.0)), 23))
+                            if scrubState.hour != h || !scrubState.isDragging {
+                                if scrubState.hour != h {
+                                    let norm = Float(min(max(hours[h] / maxSec, 0.2), 1.0))
+                                    TactileEngine.shared.dialTick(intensityNormalized: norm)
+                                }
+                                if !scrubState.isDragging {
+                                    withAnimation(reduceMotion ? nil : Motion.snappy) {
+                                        scrubState.isDragging = true
+                                    }
+                                }
+                                scrubState.hour = h
+                            }
+                        },
+                        onEnd: {
+                            withAnimation(reduceMotion ? nil : Motion.fluid) {
+                                scrubState.isDragging = false
+                            }
+                        }
+                    )
+                    .frame(width: plot.width, height: plot.height)
+                    .position(x: plot.midX, y: plot.midY)
+                }
+            }
+        }
+    }
+}
+
+// MARK: - Zero-Latency Axis-Locked Horizontal Plot Scrubber
 
 struct HorizontalPlotScrubber: UIViewRepresentable {
+    var allowsTap: Bool = true
     let onChange: (CGFloat) -> Void
     var onEnd: (() -> Void)? = nil
 
-    init(select: @escaping (CGFloat) -> Void) {
+    init(allowsTap: Bool = true, select: @escaping (CGFloat) -> Void) {
+        self.allowsTap = allowsTap
         self.onChange = select
         self.onEnd = nil
     }
 
-    init(onChange: @escaping (CGFloat) -> Void, onEnd: (() -> Void)? = nil) {
+    init(allowsTap: Bool = true, onChange: @escaping (CGFloat) -> Void, onEnd: (() -> Void)? = nil) {
+        self.allowsTap = allowsTap
         self.onChange = onChange
         self.onEnd = onEnd
     }
@@ -2827,16 +2952,19 @@ struct HorizontalPlotScrubber: UIViewRepresentable {
         let view = UIView()
         view.backgroundColor = .clear
         view.isAccessibilityElement = false
-        let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.picked(_:)))
-        let press = UILongPressGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.picked(_:)))
-        press.minimumPressDuration = 0.22
-        press.allowableMovement = 8
-        press.delegate = context.coordinator
+        if allowsTap {
+            let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.picked(_:)))
+            let press = UILongPressGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.picked(_:)))
+            press.minimumPressDuration = 0.20
+            press.allowableMovement = 8
+            press.delegate = context.coordinator
+            view.addGestureRecognizer(tap)
+            view.addGestureRecognizer(press)
+        }
         let pan = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.picked(_:)))
         pan.maximumNumberOfTouches = 1
         pan.delegate = context.coordinator
-        view.addGestureRecognizer(tap)
-        view.addGestureRecognizer(press)
+        context.coordinator.panRecognizer = pan
         view.addGestureRecognizer(pan)
         return view
     }
@@ -2849,16 +2977,38 @@ struct HorizontalPlotScrubber: UIViewRepresentable {
     @MainActor final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         var onChange: (CGFloat) -> Void
         var onEnd: (() -> Void)?
+        weak var panRecognizer: UIPanGestureRecognizer?
 
         init(onChange: @escaping (CGFloat) -> Void, onEnd: (() -> Void)?) {
             self.onChange = onChange
             self.onEnd = onEnd
         }
 
+        private func isVerticalScrollViewPan(_ other: UIGestureRecognizer) -> Bool {
+            guard let scrollView = other.view as? UIScrollView,
+                  other === scrollView.panGestureRecognizer else { return false }
+            return scrollView.contentSize.height > scrollView.bounds.height + 1 || scrollView.alwaysBounceVertical
+        }
+
+        private func cancelAncestorVerticalScroll(from view: UIView?) {
+            var cursor = view?.superview
+            while let current = cursor {
+                if let scrollView = current as? UIScrollView,
+                   scrollView.panGestureRecognizer.isEnabled {
+                    scrollView.panGestureRecognizer.isEnabled = false
+                    scrollView.panGestureRecognizer.isEnabled = true
+                }
+                cursor = current.superview
+            }
+        }
+
         func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
             guard let pan = gesture as? UIPanGestureRecognizer else { return true }
             let v = pan.velocity(in: pan.view)
-            return abs(v.x) > abs(v.y) * 1.25
+            let t = pan.translation(in: pan.view)
+            let dx = abs(t.x) > 1 ? abs(t.x) : abs(v.x)
+            let dy = abs(t.y) > 1 ? abs(t.y) : abs(v.y)
+            return dx > dy * 1.28
         }
 
         func gestureRecognizer(_ gesture: UIGestureRecognizer,
@@ -2868,9 +3018,21 @@ struct HorizontalPlotScrubber: UIViewRepresentable {
             return false
         }
 
+        func gestureRecognizer(_ gesture: UIGestureRecognizer,
+                               shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
+            // Once horizontal pan passes direction check, lock out ancestor vertical ScrollView bounce mid-scrub.
+            guard gesture === panRecognizer else { return false }
+            return isVerticalScrollViewPan(other)
+        }
+
         @objc func picked(_ gesture: UIGestureRecognizer) {
             switch gesture.state {
-            case .began, .changed:
+            case .began:
+                if gesture is UILongPressGestureRecognizer {
+                    cancelAncestorVerticalScroll(from: gesture.view)
+                }
+                onChange(gesture.location(in: gesture.view).x)
+            case .changed:
                 onChange(gesture.location(in: gesture.view).x)
             case .ended:
                 onChange(gesture.location(in: gesture.view).x)
@@ -3315,7 +3477,7 @@ private struct ContinuousTrendPlotCanvas: View, Animatable {
                     style: StrokeStyle(lineWidth: 0.5, dash: [3, 4])
                 )
 
-                let labelStr = "\(val.formatted(.number.precision(.fractionLength(0...1))))h"
+                let labelStr = L10n.compactDecimalHours(val)
                 let resolved = ctx.resolve(
                     Text(labelStr)
                         .font(.caption2)
@@ -3980,6 +4142,399 @@ struct InteractiveTimePager<ResetID: Equatable, PageContent: View>: View {
 }
 
 // MARK: - Custom Date Range Sheet, Loading Skeleton & Methodology
+
+struct UnifiedFilterSheet: View {
+    @Binding var selectedDevice: String
+    @Binding var range: ListeningRange
+    @Binding var customStart: Date
+    @Binding var customEnd: Date
+    let scopeDevices: [DeviceListeningTotal]
+    let allHeadphones: [Headphones]
+    let appliesDeviceToActiveSpace: Bool
+    let shortRangeLabel: (ListeningRange) -> String
+    let duration: (Double) -> String
+    let onReset: () -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.calendar) private var calendar
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    @State private var draftStart: Date
+    @State private var draftEnd: Date
+    @State private var customExpanded: Bool
+
+    init(
+        selectedDevice: Binding<String>,
+        range: Binding<ListeningRange>,
+        customStart: Binding<Date>,
+        customEnd: Binding<Date>,
+        scopeDevices: [DeviceListeningTotal],
+        allHeadphones: [Headphones],
+        appliesDeviceToActiveSpace: Bool,
+        shortRangeLabel: @escaping (ListeningRange) -> String,
+        duration: @escaping (Double) -> String,
+        onReset: @escaping () -> Void
+    ) {
+        self._selectedDevice = selectedDevice
+        self._range = range
+        self._customStart = customStart
+        self._customEnd = customEnd
+        self.scopeDevices = scopeDevices
+        self.allHeadphones = allHeadphones
+        self.appliesDeviceToActiveSpace = appliesDeviceToActiveSpace
+        self.shortRangeLabel = shortRangeLabel
+        self.duration = duration
+        self.onReset = onReset
+        let lo = min(customStart.wrappedValue, customEnd.wrappedValue)
+        let hi = max(customStart.wrappedValue, customEnd.wrappedValue)
+        self._draftStart = State(initialValue: lo)
+        self._draftEnd = State(initialValue: hi)
+        self._customExpanded = State(initialValue: range.wrappedValue == .custom)
+    }
+
+    private var hasActiveFilter: Bool {
+        selectedDevice != "all" || range != .all
+    }
+
+    private var dayCount: Int {
+        let s = calendar.startOfDay(for: min(draftStart, draftEnd))
+        let e = calendar.startOfDay(for: max(draftStart, draftEnd))
+        return (calendar.dateComponents([.day], from: s, to: e).day ?? 0) + 1
+    }
+
+    private var remainingHeadphones: [Headphones] {
+        allHeadphones.filter { hp in
+            !scopeDevices.contains(where: { $0.id == hp.id })
+        }
+    }
+
+    var body: some View {
+        let quickRanges: [ListeningRange] = [.week, .month, .quarter, .year, .all, .custom]
+        let rangeColumns = Array(
+            repeating: GridItem(.flexible(), spacing: 8),
+            count: typeSize.isAccessibilitySize ? 2 : 3
+        )
+
+        NavigationStack {
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 14) {
+                    SculptedBentoCard(padding: 16, cornerRadius: 24, spacing: 12) {
+                        HStack(spacing: 6) {
+                            Image(systemName: "calendar")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(Palette.accent)
+                            Text(L10n.tr("menu.range_title"))
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.primary)
+                            Spacer(minLength: 4)
+                            if range == .custom || customExpanded {
+                                Text(L10n.fmt("custom.selected_days_fmt", dayCount))
+                                    .font(.caption2.weight(.semibold))
+                                    .monospacedDigit()
+                                    .foregroundStyle(Palette.accent)
+                            }
+                        }
+
+                        LazyVGrid(columns: rangeColumns, spacing: 8) {
+                            ForEach(quickRanges) { item in
+                                let isSelected = (item == .custom)
+                                    ? (range == .custom || customExpanded)
+                                    : (!customExpanded && range == item)
+                                Button {
+                                    TactileEngine.shared.faderDetent()
+                                    if item == .custom {
+                                        withAnimation(reduceMotion ? nil : Motion.fluid) {
+                                            customExpanded = true
+                                            applyCustomDates()
+                                        }
+                                    } else {
+                                        withAnimation(reduceMotion ? nil : Motion.fluid) {
+                                            customExpanded = false
+                                            range = item
+                                        }
+                                    }
+                                } label: {
+                                    Text(shortRangeLabel(item))
+                                        .font(.subheadline.weight(isSelected ? .bold : .medium))
+                                        .foregroundStyle(isSelected ? Palette.accent : .primary)
+                                        .lineLimit(1)
+                                        .minimumScaleFactor(0.80)
+                                        .frame(maxWidth: .infinity)
+                                        .frame(minHeight: 42)
+                                        .padding(.horizontal, 8)
+                                        .background(
+                                            isSelected
+                                                ? Palette.accent.opacity(scheme == .dark ? 0.16 : 0.10)
+                                                : Palette.innerWell,
+                                            in: RoundedRectangle(cornerRadius: 13, style: .continuous)
+                                        )
+                                        .overlay {
+                                            RoundedRectangle(cornerRadius: 13, style: .continuous)
+                                                .strokeBorder(isSelected ? Palette.accent.opacity(0.62) : Color.clear, lineWidth: 1.2)
+                                        }
+                                }
+                                .buttonStyle(TactileCardPressStyle(reduceMotion: reduceMotion, scale: 0.97))
+                                .accessibilityAddTraits(isSelected ? .isSelected : [])
+                                .accessibilityLabel(item.label)
+                                .accessibilityIdentifier("filter-range-\(item.rawValue)")
+                            }
+                        }
+
+                        if customExpanded || range == .custom {
+                            EditorialRule()
+
+                            VStack(alignment: .leading, spacing: 10) {
+                                ScrollView(.horizontal, showsIndicators: false) {
+                                    HStack(spacing: 8) {
+                                        preset(L10n.tr("custom.last_14")) {
+                                            draftEnd = .now
+                                            draftStart = calendar.date(byAdding: .day, value: -13, to: .now) ?? .now
+                                            applyCustomDates()
+                                        }
+                                        preset(L10n.tr("custom.this_month")) {
+                                            draftEnd = .now
+                                            draftStart = calendar.dateInterval(of: .month, for: .now)?.start ?? .now
+                                            applyCustomDates()
+                                        }
+                                        preset(L10n.tr("custom.last_month")) {
+                                            if let cur = calendar.dateInterval(of: .month, for: .now)?.start,
+                                               let pEnd = calendar.date(byAdding: .day, value: -1, to: cur),
+                                               let pStart = calendar.dateInterval(of: .month, for: pEnd)?.start {
+                                                draftStart = pStart
+                                                draftEnd = pEnd
+                                                applyCustomDates()
+                                            }
+                                        }
+                                        preset(L10n.tr("custom.ytd")) {
+                                            draftEnd = .now
+                                            draftStart = calendar.dateInterval(of: .year, for: .now)?.start ?? .now
+                                            applyCustomDates()
+                                        }
+                                    }
+                                    .padding(.vertical, 2)
+                                }
+
+                                VStack(spacing: 0) {
+                                    DatePicker(L10n.tr("custom.start_date"), selection: $draftStart, in: ...Date.now, displayedComponents: .date)
+                                        .padding(.horizontal, 12)
+                                        .padding(.vertical, 8)
+                                    EditorialRule()
+                                        .padding(.horizontal, 12)
+                                    DatePicker(L10n.tr("custom.end_date"), selection: $draftEnd, in: min(draftStart, Date.now)...Date.now, displayedComponents: .date)
+                                        .padding(.horizontal, 12)
+                                        .padding(.vertical, 8)
+                                }
+                                .background(Palette.innerWell, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            }
+                            .transition(.opacity.combined(with: .move(edge: .top)))
+                        }
+                    }
+                    .accessibilityElement(children: .contain)
+                    .accessibilityIdentifier("filter-range-card")
+
+                    if allHeadphones.count >= 2 {
+                        SculptedBentoCard(padding: 16, cornerRadius: 24, spacing: 10) {
+                            HStack(spacing: 6) {
+                                Image(systemName: "headphones")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(Palette.accent)
+                                Text(L10n.tr("filter.headphones_section"))
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(.primary)
+                                Spacer(minLength: 4)
+                                if !appliesDeviceToActiveSpace {
+                                    Text(L10n.tr("filter.scope_overview_stats_note"))
+                                        .font(.caption2.weight(.medium))
+                                        .foregroundStyle(Palette.muted)
+                                        .lineLimit(1)
+                                        .minimumScaleFactor(0.84)
+                                }
+                            }
+
+                            VStack(spacing: 6) {
+                                deviceOptionRow(
+                                    id: "filter-device-all",
+                                    isSelected: selectedDevice == "all",
+                                    title: L10n.tr("common.all_headphones"),
+                                    detail: nil,
+                                    headphone: nil
+                                ) {
+                                    selectDevice("all")
+                                }
+
+                                ForEach(scopeDevices) { item in
+                                    deviceOptionRow(
+                                        id: "filter-device-\(item.id)",
+                                        isSelected: selectedDevice == item.id,
+                                        title: item.headphone.shortDisambiguatedName(among: allHeadphones),
+                                        detail: duration(item.seconds),
+                                        headphone: item.headphone
+                                    ) {
+                                        selectDevice(item.id)
+                                    }
+                                }
+
+                                ForEach(remainingHeadphones) { hp in
+                                    deviceOptionRow(
+                                        id: "filter-device-\(hp.id)",
+                                        isSelected: selectedDevice == hp.id,
+                                        title: hp.shortDisambiguatedName(among: allHeadphones),
+                                        detail: nil,
+                                        headphone: hp
+                                    ) {
+                                        selectDevice(hp.id)
+                                    }
+                                }
+                            }
+                        }
+                        .accessibilityElement(children: .contain)
+                        .accessibilityIdentifier("filter-headphones-card")
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+                .padding(.bottom, 20)
+            }
+            .background(Palette.canvas.ignoresSafeArea())
+            .navigationTitle(L10n.tr("filter.title"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(L10n.tr("menu.reset_filters")) {
+                        TactileEngine.shared.lockConfirm()
+                        withAnimation(reduceMotion ? nil : Motion.fluid) {
+                            customExpanded = false
+                            onReset()
+                        }
+                    }
+                    .disabled(!hasActiveFilter && !customExpanded)
+                    .accessibilityIdentifier("filter-reset-button")
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(L10n.tr("common.done")) {
+                        TactileEngine.shared.faderDetent()
+                        if customExpanded {
+                            applyCustomDates()
+                        }
+                        dismiss()
+                    }
+                    .fontWeight(.semibold)
+                    .accessibilityIdentifier("filter-done-button")
+                }
+            }
+            .onChange(of: draftStart) { _, newStart in
+                if draftEnd < newStart {
+                    draftEnd = newStart
+                }
+                if customExpanded || range == .custom {
+                    applyCustomDates()
+                }
+            }
+            .onChange(of: draftEnd) { _, _ in
+                if customExpanded || range == .custom {
+                    applyCustomDates()
+                }
+            }
+        }
+        .presentationDetents(customExpanded ? [.large] : [.medium, .large])
+        .presentationDragIndicator(.visible)
+        .presentationCornerRadius(32)
+    }
+
+    private func selectDevice(_ id: String) {
+        TactileEngine.shared.faderDetent()
+        withAnimation(reduceMotion ? nil : Motion.fluid) {
+            selectedDevice = id
+        }
+    }
+
+    private func applyCustomDates() {
+        customStart = min(draftStart, draftEnd)
+        customEnd = max(draftStart, draftEnd)
+        range = .custom
+    }
+
+    private func deviceOptionRow(
+        id: String,
+        isSelected: Bool,
+        title: String,
+        detail: String?,
+        headphone: Headphones?,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                if let headphone {
+                    HardwareProductView(
+                        kind: headphone.visualKind,
+                        assetName: headphone.productAssetName,
+                        size: 28
+                    )
+                    .frame(width: 30, height: 30)
+                } else {
+                    Image(systemName: "headphones")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(isSelected ? Palette.accent : .primary)
+                        .frame(width: 30, height: 30)
+                        .background(Palette.surfaceElevated, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                }
+
+                Text(title)
+                    .font(.subheadline.weight(isSelected ? .semibold : .medium))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.84)
+                    .truncationMode(.tail)
+
+                Spacer(minLength: 6)
+
+                if let detail {
+                    Text(detail)
+                        .font(.caption.weight(.medium))
+                        .monospacedDigit()
+                        .foregroundStyle(Palette.muted)
+                        .lineLimit(1)
+                }
+
+                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                    .font(.body.weight(isSelected ? .semibold : .regular))
+                    .foregroundStyle(isSelected ? Palette.accent : Palette.subtleInk.opacity(0.65))
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 9)
+            .frame(minHeight: 44)
+            .background(
+                isSelected
+                    ? Palette.accent.opacity(scheme == .dark ? 0.16 : 0.09)
+                    : Palette.innerWell,
+                in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+            )
+            .overlay {
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .strokeBorder(isSelected ? Palette.accent.opacity(0.56) : Color.clear, lineWidth: 1.1)
+            }
+        }
+        .buttonStyle(TactileCardPressStyle(reduceMotion: reduceMotion, scale: 0.985))
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityIdentifier(id)
+    }
+
+    private func preset(_ title: String, action: @escaping () -> Void) -> some View {
+        Button {
+            TactileEngine.shared.faderDetent()
+            action()
+        } label: {
+            Text(title)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(Palette.accent)
+                .padding(.horizontal, 12).padding(.vertical, 6)
+                .background(Palette.accent.opacity(0.11), in: Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+}
 
 struct CustomDateSheet: View {
     @Binding var customStart: Date

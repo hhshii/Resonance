@@ -8,10 +8,11 @@ struct CachedTodayDetail: Codable, Sendable {
     let hourlySeconds: [Double]
     let topDeviceName: String?
     let breakdown: ListeningDayBreakdown?
+    var pace: TodayPaceComparison? = nil
 }
 
 struct CachedLaunchSnapshot: Codable, Sendable {
-    static let currentSchemaVersion = 10
+    static let currentSchemaVersion = 11
 
     let schemaVersion: Int
     let rangeRawValue: Int
@@ -47,13 +48,14 @@ private enum LocalLaunchCache {
             "resonance_launch_snapshot_v6.json",
             "resonance_launch_snapshot_v7.json",
             "resonance_launch_snapshot_v8.json",
-            "resonance_launch_snapshot_v9.json"
+            "resonance_launch_snapshot_v9.json",
+            "resonance_launch_snapshot_v10.json"
         ].map { dir.appendingPathComponent($0) }
     }
 
     private static var fileURL: URL? {
         FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
-            .appendingPathComponent("resonance_launch_snapshot_v10.json")
+            .appendingPathComponent("resonance_launch_snapshot_v11.json")
     }
 
     static func load() -> CachedLaunchSnapshot? {
@@ -99,6 +101,8 @@ private enum LocalLaunchCache {
     @ObservationIgnored private var filterGeneration = 0
     @ObservationIgnored private var lastAttempt: Date?
     @ObservationIgnored private var deferredRefreshUntilUnlock = false
+    @ObservationIgnored private var observerQuery: HKObserverQuery?
+    @ObservationIgnored private var observerDebounceTask: Task<Void, Never>?
     @ObservationIgnored private var reportCalendar = Calendar.current
     @ObservationIgnored private var reportDate = Date.now
     @ObservationIgnored private var rawSamples: [ListeningSample] = []
@@ -512,6 +516,7 @@ private enum LocalLaunchCache {
             didRequest = defaults.bool(forKey: "healthRequestShown")
         }
         if didRequest {
+            startObservingHealthChangesIfAuthorized()
             await refresh()
         }
     }
@@ -528,6 +533,7 @@ private enum LocalLaunchCache {
                 defaults.set(true, forKey: "healthRequestShown")
             } else if status == .shouldRequest {
                 didRequest = false
+                stopObservingHealthChanges()
                 defaults.removeObject(forKey: "healthRequestShown")
                 cachedLaunch = nil
                 Task.detached(priority: .utility) { LocalLaunchCache.clear() }
@@ -552,6 +558,7 @@ private enum LocalLaunchCache {
             didRequest = true
             authRequestStatus = .unnecessary
             defaults.set(true, forKey: "healthRequestShown")
+            startObservingHealthChangesIfAuthorized()
             await load(generation: generation)
         } catch {
             guard generation == sourceGeneration, !Task.isCancelled else { return }
@@ -619,6 +626,34 @@ private enum LocalLaunchCache {
         }
         if !Task.isCancelled {
             TactileEngine.shared.faderDetent()
+        }
+    }
+
+    func startObservingHealthChangesIfAuthorized() {
+        guard observerQuery == nil, didRequest, !usesUITestSeed, HKHealthStore.isHealthDataAvailable() else { return }
+        let query = HKObserverQuery(sampleType: type, predicate: nil) { [weak self] _, completionHandler, error in
+            completionHandler()
+            guard error == nil else { return }
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.observerDebounceTask?.cancel()
+                self.observerDebounceTask = Task { @MainActor [weak self] in
+                    try? await Task.sleep(for: .milliseconds(1200))
+                    guard !Task.isCancelled, let self, self.sourceRestored, self.didRequest, !self.isLoading else { return }
+                    await self.refresh()
+                }
+            }
+        }
+        observerQuery = query
+        store.execute(query)
+    }
+
+    func stopObservingHealthChanges() {
+        observerDebounceTask?.cancel()
+        observerDebounceTask = nil
+        if let query = observerQuery {
+            store.stop(query)
+            observerQuery = nil
         }
     }
 

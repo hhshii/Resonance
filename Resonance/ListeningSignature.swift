@@ -45,10 +45,27 @@ struct TodayOverviewSummary: Sendable {
     let topDeviceName: String?
     let referenceAverageSeconds: Double
     var breakdown: ListeningDayBreakdown? = nil
+    var pace: TodayPaceComparison = .empty(for: Date())
 
     var hasRecord: Bool { seconds > 0 }
 
-    static func empty(for date: Date, referenceAverageSeconds: Double = 0) -> TodayOverviewSummary {
+    static func resolvePaceNow(
+        day: Date,
+        breakdown: ListeningDayBreakdown?,
+        now: Date = .now,
+        calendar: Calendar
+    ) -> Date {
+        guard let dayInterval = calendar.dateInterval(of: .day, for: day) else { return now }
+        let floorNow = calendar.isDate(now, inSameDayAs: day) ? now : dayInterval.end
+        let latestSession = breakdown?.sessions.map(\.end).max() ?? dayInterval.start
+        return min(dayInterval.end, max(dayInterval.start, max(floorNow, latestSession)))
+    }
+
+    static func empty(
+        for date: Date,
+        referenceAverageSeconds: Double = 0,
+        pace: TodayPaceComparison? = nil
+    ) -> TodayOverviewSummary {
         TodayOverviewSummary(
             date: date,
             day: ListeningDay(date: date, seconds: 0, decibels: nil, loudShare: 0, byVolume: VolumeBand.zeroDurations),
@@ -59,7 +76,8 @@ struct TodayOverviewSummary: Sendable {
             hourlySeconds: Array(repeating: 0.0, count: 24),
             topDeviceName: nil,
             referenceAverageSeconds: referenceAverageSeconds,
-            breakdown: nil
+            breakdown: nil,
+            pace: pace ?? .empty(for: date)
         )
     }
 }
@@ -71,7 +89,10 @@ struct OverviewStage: View {
     let signature: ListeningSignature
     let persona: AcousticPersona
     let devices: [DeviceListeningTotal]
+    var selectedHeadphone: Headphones? = nil
+    var deviceZoomNamespace: Namespace.ID? = nil
     let duration: (Double) -> String
+    var onInspectDevice: ((DeviceListeningTotal, DeviceZoomOrigin) -> Void)? = nil
     let onRefresh: () async -> Void
 
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -80,6 +101,11 @@ struct OverviewStage: View {
 
     private var totalDevicesSeconds: Double {
         devices.reduce(0) { $0 + $1.seconds }
+    }
+
+    private var scopedDevice: DeviceListeningTotal? {
+        guard let selectedHeadphone else { return nil }
+        return devices.first { $0.id == selectedHeadphone.id }
     }
 
     var body: some View {
@@ -95,8 +121,12 @@ struct OverviewStage: View {
                         signature: signature,
                         devices: devices,
                         totalDevicesSeconds: totalDevicesSeconds,
+                        selectedHeadphone: selectedHeadphone,
+                        scopedDevice: scopedDevice,
+                        deviceZoomNamespace: deviceZoomNamespace,
                         fillsHeight: true,
-                        duration: duration
+                        duration: duration,
+                        onInspectScopedDevice: onInspectDevice
                     )
                     .dashboardColumn(.rowLeading)
 
@@ -125,8 +155,12 @@ struct OverviewStage: View {
                         signature: signature,
                         devices: devices,
                         totalDevicesSeconds: totalDevicesSeconds,
+                        selectedHeadphone: selectedHeadphone,
+                        scopedDevice: scopedDevice,
+                        deviceZoomNamespace: deviceZoomNamespace,
                         fillsHeight: false,
-                        duration: duration
+                        duration: duration,
+                        onInspectScopedDevice: onInspectDevice
                     )
                     .dashboardColumn(.leading)
 
@@ -150,7 +184,6 @@ struct OverviewStage: View {
             .padding(.top, 4)
             .padding(.bottom, 34)
         }
-        .adaptiveSoftScrollEdgeEffect(for: .bottom)
         .trackStudioScrollHeader()
         .refreshable { await onRefresh() }
     }
@@ -191,153 +224,28 @@ struct OverviewStage: View {
     }
 
     private func dailyAverageTile(days: Int, recentDays: [ListeningDay], fillsHeight: Bool, isHorizontalStrip: Bool) -> some View {
-        SculptedBentoCard(padding: 16, cornerRadius: isHorizontalStrip ? 24 : 26, spacing: 10, fillsHeight: fillsHeight) {
-            HStack(spacing: 5) {
-                Image(systemName: "clock.arrow.trianglehead.counterclockwise.rotate.90")
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(Palette.accent)
-                Text(L10n.tr("bento.daily_avg"))
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(Palette.muted)
-            }
-
-            MetricDurationText(
-                seconds: days > 1 ? report.insights.activeDayAverage : report.seconds,
-                style: .bento
-            )
-
-            if !recentDays.isEmpty {
-                let ceiling = max(recentDays.map(\.seconds).max() ?? 1, 1)
-                let values = recentDays.map { $0.seconds / ceiling }
-                Canvas { ctx, size in
-                    guard values.count >= 2 else { return }
-                    let padX: CGFloat = 2
-                    let padY: CGFloat = 5
-                    let usableW = max(1, size.width - padX * 2)
-                    let usableH = max(1, size.height - padY * 2)
-                    let stepX = usableW / CGFloat(values.count - 1)
-                    let pts = values.enumerated().map { idx, v in
-                        CGPoint(x: padX + CGFloat(idx) * stepX, y: size.height - padY - CGFloat(v) * usableH)
-                    }
-                    var line = Path()
-                    line.move(to: pts[0])
-                    for i in 1..<pts.count {
-                        let prev = pts[i - 1]
-                        let curr = pts[i]
-                        let midX = (prev.x + curr.x) / 2
-                        line.addCurve(
-                            to: curr,
-                            control1: CGPoint(x: midX, y: prev.y),
-                            control2: CGPoint(x: midX, y: curr.y)
-                        )
-                    }
-                    var fill = line
-                    fill.addLine(to: CGPoint(x: pts.last!.x, y: size.height))
-                    fill.addLine(to: CGPoint(x: pts[0].x, y: size.height))
-                    fill.closeSubpath()
-                    ctx.fill(
-                        fill,
-                        with: .linearGradient(
-                            Gradient(colors: [Palette.accent.opacity(0.30), .clear]),
-                            startPoint: CGPoint(x: 0, y: 0),
-                            endPoint: CGPoint(x: 0, y: size.height)
-                        )
-                    )
-                    ctx.stroke(
-                        line,
-                        with: .color(Palette.accent),
-                        style: StrokeStyle(lineWidth: 2.1, lineCap: .round, lineJoin: .round)
-                    )
-                }
-                .frame(minHeight: isHorizontalStrip ? 40 : 52, maxHeight: .infinity)
-                .accessibilityHidden(true)
-            } else if fillsHeight {
-                Spacer(minLength: 0)
-            }
-
-            VStack(alignment: .leading, spacing: 3) {
-                if let delta = report.periodDelta, let ratio = delta.durationChangeRatio {
-                    let pct = Int((ratio * 100).rounded())
-                    let sign = pct > 0 ? "+" : ""
-                    Text("\(L10n.fmt("delta.vs_prev_days_fmt", delta.windowDays)) \(sign)\(pct)%")
-                        .font(.caption2.weight(.semibold))
-                        .monospacedDigit()
-                        .foregroundStyle(pct >= 0 ? Palette.accent : Palette.teal)
-                        .lineLimit(1)
-                }
-
-                Text(L10n.fmt("bento.active_rate_days_fmt",
-                              L10n.sharePercent(report.insights.activeDayRatio, maxFractionDigits: 0),
-                              days))
-                    .font(.caption2.weight(.medium))
-                    .monospacedDigit()
-                    .foregroundStyle(Palette.subtleInk)
-                    .lineLimit(1)
-            }
-        }
+        OverviewDailyAverageBentoCard(
+            days: days,
+            activeDayAverage: report.insights.activeDayAverage,
+            totalSeconds: report.seconds,
+            activeDayRatio: report.insights.activeDayRatio,
+            periodDelta: report.periodDelta,
+            recentDays: recentDays,
+            fillsHeight: fillsHeight,
+            isHorizontalStrip: isHorizontalStrip
+        )
     }
 
     private func streakTile(hasCurrent: Bool, streakVal: Int, fillsHeight: Bool, isHorizontalStrip: Bool) -> some View {
-        let recent7 = Array(report.days.suffix(7))
-        let longest = max(1, report.insights.longestStreak)
-        let streakRatio = min(1.0, Double(streakVal) / Double(longest))
-        return SculptedBentoCard(padding: isHorizontalStrip ? 16 : 15, cornerRadius: 24, spacing: isHorizontalStrip ? 10 : 7, fillsHeight: fillsHeight) {
-            HStack(spacing: 5) {
-                Image(systemName: "flame.fill")
-                    .font(.caption2.weight(.bold))
-                    .foregroundStyle(Palette.amber)
-                Text(hasCurrent ? L10n.tr("bento.current_streak") : L10n.tr("bento.longest_streak"))
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(Palette.muted)
-            }
-
-            let streakFormatted = streakVal.formatted()
-            let streakUnit = L10n.days(streakVal)
-                .replacingOccurrences(of: streakFormatted, with: "")
-                .trimmingCharacters(in: .whitespaces)
-            let dots = HStack(spacing: isHorizontalStrip ? 5 : 3.5) {
-                ForEach(recent7.indices, id: \.self) { idx in
-                    Circle()
-                        .fill(recent7[idx].seconds > 0 ? Palette.amber : Palette.innerWell)
-                        .frame(width: isHorizontalStrip ? 7 : 6, height: isHorizontalStrip ? 7 : 6)
-                }
-            }
-
-            if isHorizontalStrip {
-                MetricNumberUnitText(number: streakFormatted, unit: streakUnit, style: .bento)
-
-                Spacer(minLength: 2)
-
-                VStack(alignment: .leading, spacing: 7) {
-                    dots
-                    AcousticProgressBar(fraction: streakRatio, color: Palette.accent, height: 4.5)
-                }
-
-                Spacer(minLength: 2)
-            } else {
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        MetricNumberUnitText(number: streakFormatted, unit: streakUnit, style: .bento)
-                            .fixedSize(horizontal: true, vertical: false)
-                        Spacer(minLength: 4)
-                        dots
-                    }
-
-                    VStack(alignment: .leading, spacing: 6) {
-                        MetricNumberUnitText(number: streakFormatted, unit: streakUnit, style: .bento)
-                        dots
-                    }
-                }
-            }
-
-            Text(hasCurrent
-                 ? L10n.fmt("bento.best_streak_fmt", L10n.days(report.insights.longestStreak))
-                 : L10n.tr("bento.keep_rhythm"))
-                .font(.caption2)
-                .monospacedDigit()
-                .foregroundStyle(Palette.subtleInk)
-                .lineLimit(1)
-        }
+        OverviewStreakBentoCard(
+            hasCurrent: hasCurrent,
+            streakVal: streakVal,
+            longestStreak: report.insights.longestStreak,
+            recent7: Array(report.days.suffix(7)),
+            duration: duration,
+            fillsHeight: fillsHeight,
+            isHorizontalStrip: isHorizontalStrip
+        )
     }
 
     private func sessionTile(fillsHeight: Bool, isHorizontalStrip: Bool) -> some View {
@@ -713,5 +621,353 @@ struct AcousticPageIndicator: View {
             Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity)
+    }
+}
+
+// MARK: - Interactive 14-Day Daily Average Sparkline Bento (Zero Outer Invalidation)
+
+private struct OverviewDailyAverageBentoCard: View {
+    let days: Int
+    let activeDayAverage: Double
+    let totalSeconds: Double
+    let activeDayRatio: Double
+    let periodDelta: PeriodDelta?
+    let recentDays: [ListeningDay]
+    let fillsHeight: Bool
+    let isHorizontalStrip: Bool
+
+    @State private var scrubbedIndex: Int?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.locale) private var locale
+    @Environment(\.appThemeColor) private var themeColor
+
+    private var restingSeconds: Double {
+        days > 1 ? activeDayAverage : totalSeconds
+    }
+
+    private var activeDay: ListeningDay? {
+        guard let idx = scrubbedIndex, recentDays.indices.contains(idx) else { return nil }
+        return recentDays[idx]
+    }
+
+    private var audioGraphDescriptor: StudioAudioGraphDescriptor? {
+        guard !recentDays.isEmpty else { return nil }
+        let points = recentDays.map { day in
+            StudioAudioGraphPoint(
+                label: L10n.dateMDWeekday(day.date),
+                value: day.seconds / 60.0
+            )
+        }
+        return .duration(
+            StudioDurationSeriesAudioGraph(
+                title: L10n.tr("bento.daily_avg"),
+                summary: L10n.duration(restingSeconds),
+                xAxisTitle: L10n.tr("chart.unit.day"),
+                seriesName: L10n.tr("bento.daily_avg"),
+                points: points,
+                isContinuous: true
+            )
+        )
+    }
+
+    var body: some View {
+        let _ = locale
+        let _ = themeColor
+        let inspected = activeDay
+        let ceiling = max(recentDays.map(\.seconds).max() ?? 1, restingSeconds, 1)
+        let values = recentDays.map { $0.seconds / ceiling }
+        let avgNorm = min(1.0, max(0.0, restingSeconds / ceiling))
+
+        SculptedBentoCard(padding: 16, cornerRadius: isHorizontalStrip ? 24 : 26, spacing: 10, fillsHeight: fillsHeight) {
+            HStack(spacing: 5) {
+                Image(systemName: "clock.arrow.trianglehead.counterclockwise.rotate.90")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(Palette.accent)
+                Text(inspected.map { L10n.dateMDWeekday($0.date) } ?? L10n.tr("bento.daily_avg"))
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(inspected != nil ? Palette.accent : Palette.muted)
+                    .lineLimit(1)
+                    .contentTransition(.numericText())
+            }
+            .animation(reduceMotion ? nil : Motion.snappy, value: scrubbedIndex)
+
+            MetricDurationText(
+                seconds: inspected?.seconds ?? restingSeconds,
+                style: .bento,
+                digitColor: inspected.map { $0.seconds > 0 ? Color.primary : Palette.muted } ?? .primary
+            )
+
+            if recentDays.count >= 2 {
+                GeometryReader { geo in
+                    let usableW = max(1, geo.size.width - 4)
+                    ZStack {
+                        Canvas { ctx, size in
+                            let padX: CGFloat = 2
+                            let padY: CGFloat = 6
+                            let drawW = max(1, size.width - padX * 2)
+                            let usableH = max(1, size.height - padY * 2)
+                            let stepX = drawW / CGFloat(values.count - 1)
+                            let pts = values.enumerated().map { idx, v in
+                                CGPoint(x: padX + CGFloat(idx) * stepX, y: size.height - padY - CGFloat(v) * usableH)
+                            }
+
+                            // Subtle dashed resting-average baseline
+                            if avgNorm > 0.03 {
+                                let avgY = size.height - padY - CGFloat(avgNorm) * usableH
+                                var guide = Path()
+                                guide.move(to: CGPoint(x: padX, y: avgY))
+                                guide.addLine(to: CGPoint(x: size.width - padX, y: avgY))
+                                ctx.stroke(
+                                    guide,
+                                    with: .color(Palette.hairline),
+                                    style: StrokeStyle(lineWidth: 0.7, dash: [3, 3])
+                                )
+                            }
+
+                            var line = Path()
+                            line.move(to: pts[0])
+                            for i in 1..<pts.count {
+                                let prev = pts[i - 1]
+                                let curr = pts[i]
+                                let midX = (prev.x + curr.x) / 2
+                                line.addCurve(
+                                    to: curr,
+                                    control1: CGPoint(x: midX, y: prev.y),
+                                    control2: CGPoint(x: midX, y: curr.y)
+                                )
+                            }
+                            var fill = line
+                            fill.addLine(to: CGPoint(x: pts.last!.x, y: size.height))
+                            fill.addLine(to: CGPoint(x: pts[0].x, y: size.height))
+                            fill.closeSubpath()
+                            ctx.fill(
+                                fill,
+                                with: .linearGradient(
+                                    Gradient(colors: [Palette.accent.opacity(0.30), .clear]),
+                                    startPoint: CGPoint(x: 0, y: 0),
+                                    endPoint: CGPoint(x: 0, y: size.height)
+                                )
+                            )
+                            ctx.stroke(
+                                line,
+                                with: .color(Palette.accent),
+                                style: StrokeStyle(lineWidth: 2.1, lineCap: .round, lineJoin: .round)
+                            )
+
+                            if let idx = scrubbedIndex, pts.indices.contains(idx) {
+                                let pt = pts[idx]
+                                var vLine = Path()
+                                vLine.move(to: CGPoint(x: pt.x, y: 2))
+                                vLine.addLine(to: CGPoint(x: pt.x, y: size.height - 2))
+                                ctx.stroke(
+                                    vLine,
+                                    with: .color(Palette.accent.opacity(0.45)),
+                                    style: StrokeStyle(lineWidth: 1.0, dash: [2.5, 2.5])
+                                )
+                                ctx.fill(
+                                    Path(ellipseIn: CGRect(x: pt.x - 4.5, y: pt.y - 4.5, width: 9, height: 9)),
+                                    with: .color(Palette.accent)
+                                )
+                                ctx.stroke(
+                                    Path(ellipseIn: CGRect(x: pt.x - 4.5, y: pt.y - 4.5, width: 9, height: 9)),
+                                    with: .color(Palette.surfaceElevated),
+                                    style: StrokeStyle(lineWidth: 1.5)
+                                )
+                            }
+                        }
+
+                        HorizontalPlotScrubber(
+                            onChange: { x in
+                                let normX = min(max((x - 2) / usableW, 0), 1)
+                                let idx = min(recentDays.count - 1, max(0, Int((normX * CGFloat(recentDays.count - 1)).rounded())))
+                                if scrubbedIndex != idx {
+                                    let normAmp = Float(min(max(values[idx], 0.2), 1.0))
+                                    TactileEngine.shared.dialTick(intensityNormalized: normAmp, decibels: recentDays[idx].decibels)
+                                    scrubbedIndex = idx
+                                }
+                            },
+                            onEnd: {
+                                withAnimation(reduceMotion ? nil : Motion.fluid) {
+                                    scrubbedIndex = nil
+                                }
+                            }
+                        )
+                    }
+                }
+                .frame(minHeight: isHorizontalStrip ? 40 : 52, maxHeight: .infinity)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(L10n.tr("bento.daily_avg"))
+                .accessibilityValue(L10n.duration(inspected?.seconds ?? restingSeconds))
+                .studioAudioGraph(audioGraphDescriptor)
+                .accessibilityAdjustableAction { direction in
+                    let count = recentDays.count
+                    guard count > 0 else { return }
+                    let current = scrubbedIndex ?? (count - 1)
+                    let next = direction == .increment ? min(count - 1, current + 1) : max(0, current - 1)
+                    TactileEngine.shared.dialTick(intensityNormalized: Float(max(values[next], 0.25)), decibels: recentDays[next].decibels)
+                    scrubbedIndex = next
+                }
+            } else if fillsHeight {
+                Spacer(minLength: 0)
+            }
+
+            VStack(alignment: .leading, spacing: 3) {
+                if let delta = periodDelta, let ratio = delta.durationChangeRatio {
+                    let pct = Int((ratio * 100).rounded())
+                    let sign = pct > 0 ? "+" : ""
+                    Text("\(L10n.fmt("delta.vs_prev_days_fmt", delta.windowDays)) \(sign)\(pct)%")
+                        .font(.caption2.weight(.semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(pct >= 0 ? Palette.accent : Palette.teal)
+                        .lineLimit(1)
+                }
+
+                Text(L10n.fmt("bento.active_rate_days_fmt",
+                              L10n.sharePercent(activeDayRatio, maxFractionDigits: 0),
+                              days))
+                    .font(.caption2.weight(.medium))
+                    .monospacedDigit()
+                    .foregroundStyle(Palette.subtleInk)
+                    .lineLimit(1)
+            }
+        }
+    }
+}
+
+// MARK: - Interactive 7-Day Streak Dot Bento (Strict <5% Amber Anchor Budget)
+
+private struct OverviewStreakBentoCard: View {
+    let hasCurrent: Bool
+    let streakVal: Int
+    let longestStreak: Int
+    let recent7: [ListeningDay]
+    let duration: (Double) -> String
+    let fillsHeight: Bool
+    let isHorizontalStrip: Bool
+
+    @State private var inspectedDotIdx: Int?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.locale) private var locale
+    @Environment(\.appThemeColor) private var themeColor
+
+    private var inspectedDay: ListeningDay? {
+        guard let idx = inspectedDotIdx, recent7.indices.contains(idx) else { return nil }
+        return recent7[idx]
+    }
+
+    var body: some View {
+        let _ = locale
+        let _ = themeColor
+        let longest = max(1, longestStreak)
+        let streakRatio = min(1.0, Double(streakVal) / Double(longest))
+        let streakFormatted = streakVal.formatted()
+        let streakUnit = L10n.days(streakVal)
+            .replacingOccurrences(of: streakFormatted, with: "")
+            .trimmingCharacters(in: .whitespaces)
+
+        let dots = GeometryReader { geo in
+            let dotSize: CGFloat = isHorizontalStrip ? 7 : 6.5
+            let spacing: CGFloat = isHorizontalStrip ? 6 : 4
+            let count = max(1, recent7.count)
+            ZStack(alignment: isHorizontalStrip ? .leading : .trailing) {
+                HStack(spacing: spacing) {
+                    ForEach(recent7.indices, id: \.self) { idx in
+                        let isActive = recent7[idx].seconds > 0
+                        let isPicked = inspectedDotIdx == idx
+                        let isToday = idx == recent7.count - 1
+                        Circle()
+                            .fill(isActive ? Palette.amber : Palette.innerWell)
+                            .frame(width: dotSize, height: dotSize)
+                            .overlay {
+                                if isPicked {
+                                    Circle()
+                                        .strokeBorder(Palette.amber, lineWidth: 1.5)
+                                        .padding(-2.5)
+                                } else if isToday {
+                                    Circle()
+                                        .strokeBorder(Palette.amber.opacity(0.45), lineWidth: 0.9)
+                                        .padding(-2)
+                                }
+                            }
+                            .scaleEffect(isPicked && !reduceMotion ? 1.35 : 1.0)
+                    }
+                }
+
+                if !recent7.isEmpty {
+                    HorizontalPlotScrubber(
+                        onChange: { x in
+                            let step = max(1, geo.size.width / CGFloat(count))
+                            let idx = min(count - 1, max(0, Int(floor(x / step))))
+                            if inspectedDotIdx != idx {
+                                TactileEngine.shared.dialTick(intensityNormalized: recent7[idx].seconds > 0 ? 0.6 : 0.25)
+                                withAnimation(reduceMotion ? nil : Motion.snappy) {
+                                    inspectedDotIdx = idx
+                                }
+                            }
+                        },
+                        onEnd: {
+                            withAnimation(reduceMotion ? nil : Motion.fluid) {
+                                inspectedDotIdx = nil
+                            }
+                        }
+                    )
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: isHorizontalStrip ? .leading : .trailing)
+        }
+        .frame(height: 28)
+
+        let defaultCaption = hasCurrent
+            ? L10n.fmt("bento.best_streak_fmt", L10n.days(longestStreak))
+            : L10n.tr("bento.keep_rhythm")
+        let activeCaption = inspectedDay.map { day in
+            let dayText = day.seconds > 0 ? duration(day.seconds) : L10n.tr("calendar.no_record_day")
+            return "\(L10n.dateMDWeekday(day.date)) · \(dayText)"
+        } ?? defaultCaption
+
+        return SculptedBentoCard(padding: isHorizontalStrip ? 16 : 15, cornerRadius: 24, spacing: isHorizontalStrip ? 10 : 7, fillsHeight: fillsHeight) {
+            HStack(spacing: 5) {
+                Image(systemName: "flame.fill")
+                    .font(.caption2.weight(.bold))
+                    .foregroundStyle(Palette.amber)
+                Text(hasCurrent ? L10n.tr("bento.current_streak") : L10n.tr("bento.longest_streak"))
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Palette.muted)
+            }
+
+            if isHorizontalStrip {
+                MetricNumberUnitText(number: streakFormatted, unit: streakUnit, style: .bento)
+
+                Spacer(minLength: 2)
+
+                VStack(alignment: .leading, spacing: 4) {
+                    dots
+                    AcousticProgressBar(fraction: streakRatio, color: Palette.accent, height: 4.5)
+                }
+
+                Spacer(minLength: 2)
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .center, spacing: 6) {
+                        MetricNumberUnitText(number: streakFormatted, unit: streakUnit, style: .bento)
+                            .fixedSize(horizontal: true, vertical: false)
+                        dots
+                    }
+
+                    VStack(alignment: .leading, spacing: 4) {
+                        MetricNumberUnitText(number: streakFormatted, unit: streakUnit, style: .bento)
+                        dots
+                    }
+                }
+            }
+
+            Text(activeCaption)
+                .font(.caption2.weight(inspectedDay != nil ? .semibold : .regular))
+                .monospacedDigit()
+                .foregroundStyle(inspectedDay != nil ? Color.primary : Palette.subtleInk)
+                .lineLimit(1)
+                .contentTransition(.numericText())
+                .animation(reduceMotion ? nil : Motion.snappy, value: activeCaption)
+        }
     }
 }

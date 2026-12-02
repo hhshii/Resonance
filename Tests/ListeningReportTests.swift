@@ -817,6 +817,128 @@ import Foundation
         precondition(L10n.ceilingMinutes(for: 3600.00005) == 60)
         precondition(L10n.ceilingMinutes(for: 3601.0) == 61)
 
-        print("PASS: overlap, fragmentation-invariant max-dB, sessions & counted average, energy, bands, fractional seconds, DST 23/23.5/24.5/25h transitions, per-device union & sessions, per-day breakdown, WHO dose, session buckets, circadian bounds, period delta, 16-persona 6-axis engine, ceiling-minute duration formatting, widget snapshot & day rollover, 24h profiles, hourly dB, streaks, HeadphoneCatalog disambiguation, full history, inclusive dates and cached aggregates")
+        // TodayPaceComparison: weekday vs weekend baseline, fractional hour interpolation, fallback & DST 23h transition
+        var paceSamples: [ListeningSample] = []
+        let mondayFormatter = DateFormatter()
+        mondayFormatter.calendar = calendar
+        mondayFormatter.timeZone = calendar.timeZone
+        mondayFormatter.dateFormat = "yyyy-MM-dd HH:mm"
+        // Anchor on Monday 2025-03-17 (UTC)
+        let targetMondayStart = calendar.startOfDay(for: mondayFormatter.date(from: "2025-03-17 00:00")!)
+        for offset in 1...10 {
+            let day = calendar.date(byAdding: .day, value: -offset, to: targetMondayStart)!
+            let wd = (calendar.component(.weekday, from: day) + 5) % 7
+            if wd >= 5 {
+                // Prior weekend days: listen 11:00-12:00 (3600s)
+                let s = calendar.date(bySettingHour: 11, minute: 0, second: 0, of: day)!
+                paceSamples.append(.init(start: s, end: s.addingTimeInterval(3600), decibels: 64, device: "d1", name: "D1"))
+            } else {
+                // Prior weekdays: listen 09:00-10:00 (3600s) and 15:00-16:00 (3600s)
+                let s1 = calendar.date(bySettingHour: 9, minute: 0, second: 0, of: day)!
+                let s2 = calendar.date(bySettingHour: 15, minute: 0, second: 0, of: day)!
+                paceSamples.append(.init(start: s1, end: s1.addingTimeInterval(3600), decibels: 66, device: "d1", name: "D1"))
+                paceSamples.append(.init(start: s2, end: s2.addingTimeInterval(3600), decibels: 66, device: "d1", name: "D1"))
+            }
+        }
+        // On target Monday 09:30 with 30m listened -> matches weekday half-hour baseline (1800s vs 1800s -> .steady)
+        let monday9am = calendar.date(bySettingHour: 9, minute: 0, second: 0, of: targetMondayStart)!
+        let monday930 = calendar.date(bySettingHour: 9, minute: 30, second: 0, of: targetMondayStart)!
+        let steadyPaceSamples = paceSamples + [
+            .init(start: monday9am, end: monday930, decibels: 65, device: "d1", name: "D1")
+        ]
+        let mondayReport = ListeningReport.make(steadyPaceSamples, range: .all, device: "all", today: targetMondayStart, calendar: calendar)
+        let steadyPace = TodayPaceComparison.make(now: monday930, report: mondayReport, todaySamples: steadyPaceSamples, calendar: calendar)
+        precondition(steadyPace.baselineKind == .weekday && steadyPace.baselineDaysCount >= 5)
+        precondition(abs(steadyPace.todayElapsedSeconds - 1800) < 0.01)
+        precondition(abs(steadyPace.baselineAtNowSeconds - 1800) < 0.01)
+        precondition(abs(steadyPace.baselineFullDaySeconds - 7200) < 0.01)
+        precondition(steadyPace.state == .steady)
+        precondition(abs(steadyPace.interpolatedBaselineSeconds(atHourPosition: 9.5) - 1800) < 0.01)
+        precondition(steadyPace.interpolatedTodaySeconds(atHourPosition: 10.5) == nil)
+        // With 75m listened by 09:30 -> .busier; with 0m listened by 10:00 -> .quieter
+        let busierSamples = paceSamples + [
+            .init(start: monday9am.addingTimeInterval(-2700), end: monday930, decibels: 65, device: "d1", name: "D1")
+        ]
+        let busierPace = TodayPaceComparison.make(now: monday930, report: mondayReport, todaySamples: busierSamples, calendar: calendar)
+        precondition(busierPace.state == .busier && busierPace.deltaSeconds > 2000)
+        let monday10am = calendar.date(bySettingHour: 10, minute: 0, second: 0, of: targetMondayStart)!
+        let quieterPace = TodayPaceComparison.make(now: monday10am, report: mondayReport, todaySamples: paceSamples, calendar: calendar)
+        precondition(quieterPace.state == .quieter && quieterPace.todayElapsedSeconds == 0 && abs(quieterPace.baselineAtNowSeconds - 3600) < 0.01)
+        // Single active prior day falls back to .allActive; empty history yields .noBaseline
+        let onePriorSample = [ListeningSample(start: monday9am.addingTimeInterval(-86400), end: monday930.addingTimeInterval(-86400), decibels: 65, device: "d1", name: "D1")]
+        let onePriorReport = ListeningReport.make(onePriorSample, range: .all, device: "all", today: targetMondayStart, calendar: calendar)
+        let fallbackPace = TodayPaceComparison.make(now: monday930, report: onePriorReport, todaySamples: onePriorSample, calendar: calendar)
+        precondition(fallbackPace.baselineKind == .allActive && fallbackPace.baselineDaysCount == 1)
+        let emptyPace = TodayPaceComparison.make(now: monday930, report: ListeningReport(), todaySamples: [], calendar: calendar)
+        precondition(emptyPace.baselineKind == .none && emptyPace.state == .noBaseline)
+        // Spring-forward 23h DST pace stability (America/New_York 2025-03-09)
+        var nyCal = Calendar(identifier: .gregorian)
+        nyCal.timeZone = TimeZone(identifier: "America/New_York")!
+        let nyFmt = DateFormatter()
+        nyFmt.calendar = nyCal
+        nyFmt.timeZone = nyCal.timeZone
+        nyFmt.dateFormat = "yyyy-MM-dd HH:mm"
+        let dstDayStart = nyCal.startOfDay(for: nyFmt.date(from: "2025-03-09 00:00")!)
+        let dst0130 = nyFmt.date(from: "2025-03-09 01:30")!
+        let dst0400 = nyFmt.date(from: "2025-03-09 04:00")!
+        let dstPrev = nyFmt.date(from: "2025-03-02 01:00")!
+        let dstSamples = [
+            ListeningSample(start: dstPrev, end: dstPrev.addingTimeInterval(3600), decibels: 66, device: "d1", name: "D1"),
+            ListeningSample(start: dst0130, end: dst0400, decibels: 66, device: "d1", name: "D1"), // 90m real wall time across skipped 02:00 hour
+        ]
+        let dstRep = ListeningReport.make(dstSamples, range: .all, device: "all", today: dstDayStart, calendar: nyCal)
+        let dstPace = TodayPaceComparison.make(now: dst0400, report: dstRep, todaySamples: dstSamples, calendar: nyCal)
+        precondition(abs(dstPace.todayElapsedSeconds - 5400) < 0.01 && dstPace.nowHourPosition == 4.0)
+
+        // VolumeExposureSummary & +3 dB exchange headroom + per-device soundDose/hourDecibels/sessionBucketCounts & pre-v11 JSON compatibility
+        precondition(abs(VolumeExposureSummary.remainingWeeklyHours(atDecibels: 80, consumedDose: 0) - 40.0) < 0.001)
+        precondition(abs(VolumeExposureSummary.remainingWeeklyHours(atDecibels: 83, consumedDose: 0) - 20.0) < 0.001)
+        precondition(abs(VolumeExposureSummary.remainingWeeklyHours(atDecibels: 86, consumedDose: 0.5) - 5.0) < 0.001)
+        let hygieneSamples = [
+            ListeningSample(start: monday9am, end: monday9am.addingTimeInterval(3600), decibels: 83, device: "loudDev", name: "Loud"),
+            ListeningSample(start: monday9am.addingTimeInterval(7200), end: monday9am.addingTimeInterval(11400), decibels: 62, device: "gentleDev", name: "Gentle"),
+        ]
+        let hygieneRep = ListeningReport.make(hygieneSamples, range: .all, device: "all", today: targetMondayStart, calendar: calendar)
+        let exposureSummary = VolumeExposureSummary(report: hygieneRep)
+        precondition(exposureSummary.devicesByGentleness.count == 2)
+        precondition(exposureSummary.devicesByGentleness[0].deviceID == "gentleDev")
+        precondition(abs(exposureSummary.bandShares.reduce(0, +) - 1.0) < 0.0001)
+        if let gentleSummary = hygieneRep.deviceSummaries["gentleDev"] {
+            precondition(gentleSummary.soundDose > 0)
+            precondition(abs((gentleSummary.hourDecibels(11) ?? 0) - 62.0) < 0.01)
+            precondition(gentleSummary.sessionBucketCounts[SessionDurationBucket.deep.rawValue] == 1)
+        } else {
+            preconditionFailure("Expected gentleDev summary")
+        }
+        let legacySummaryJSON = #"{"seconds":1200,"energy":1200000,"loudSeconds":0,"activeDays":1,"sessions":1,"countedSessionSeconds":1200,"longestSession":1200}"#.data(using: .utf8)!
+        let decodedLegacySummary = try! JSONDecoder().decode(DeviceAcousticSummary.self, from: legacySummaryJSON)
+        precondition(decodedLegacySummary.seconds == 1200 && decodedLegacySummary.energyByHour.count == 24 && decodedLegacySummary.sessionBucketCounts.count == SessionDurationBucket.allCases.count)
+        let legacyReportJSON = #"{"seconds":600,"sessions":1}"#.data(using: .utf8)!
+        let decodedLegacyReport = try! JSONDecoder().decode(ListeningReport.self, from: legacyReportJSON)
+        precondition(decodedLegacyReport.seconds == 600 && decodedLegacyReport.weekdayBaselineHours.count == 24)
+
+        // Headphones.compactToolbarName(among:) strips unique connector suffix, preserves disambiguation on collision
+        let toolbarMaxUSBC = Headphones(id: "toolbar-max-usbc", name: "AirPods Max (USB-C)", modelLabel: "USB-C")
+        let toolbarMaxLightning = Headphones(id: "toolbar-max-lightning", name: "AirPods Max (Lightning)", modelLabel: "Lightning")
+        let toolbarXM5 = Headphones(id: "toolbar-sony-xm5", name: "WH-1000XM5")
+        let toolbarZH = Headphones(id: "toolbar-zh-cjk", name: "随身耳机（USB-C）")
+        precondition(toolbarMaxUSBC.compactToolbarName(among: [toolbarMaxUSBC, toolbarXM5]) == "AirPods Max")
+        precondition(toolbarZH.compactToolbarName(among: [toolbarZH, toolbarXM5]) == "随身耳机")
+        precondition(toolbarXM5.compactToolbarName(among: [toolbarMaxUSBC, toolbarXM5]) == "WH-1000XM5")
+        let maxPair = [toolbarMaxUSBC, toolbarMaxLightning]
+        precondition(toolbarMaxUSBC.compactToolbarName(among: maxPair) != toolbarMaxLightning.compactToolbarName(among: maxPair))
+
+        // Compact localization helpers handle boundary and non-finite inputs cleanly without hardcoded English "h m" fallbacks
+        for boundarySec in [-1.0, 0.0, 0.4, 30.0, 60.0, 3541.0, 3600.0, 3720.0, .nan, .infinity] {
+            let centerText = L10n.compactCenterDuration(boundarySec)
+            let loupeText = L10n.compactLoupeDuration(boundarySec)
+            precondition(!centerText.isEmpty && !centerText.contains(" h "))
+            precondition(!loupeText.isEmpty && !loupeText.contains(" h "))
+        }
+        for boundaryHrs in [-1.0, 0.0, 0.5, 1.24, 105.6, .nan, .infinity] {
+            precondition(!L10n.compactDecimalHours(boundaryHrs).isEmpty)
+        }
+
+        print("PASS: overlap, fragmentation-invariant max-dB, sessions & counted average, energy, bands, fractional seconds, DST 23/23.5/24.5/25h transitions, per-device union & sessions, per-day breakdown, WHO dose, session buckets, circadian bounds, period delta, TodayPaceComparison weekday/weekend/DST/fallback, VolumeExposureSummary & +3dB headroom, DeviceAcousticSummary v11 compatibility, 16-persona 6-axis engine, ceiling-minute duration formatting, widget snapshot & day rollover, 24h profiles, hourly dB, streaks, HeadphoneCatalog disambiguation, full history, inclusive dates and cached aggregates")
     }
 }

@@ -1,11 +1,13 @@
 import SwiftUI
 import UIKit
 
-// MARK: - Apple HIG Health-Style Metric Typography (Unified 3-Tier Scale)
+// MARK: - Apple HIG Health-Style Metric Typography (Unified 4-Tier Scale)
 
 enum MetricTypographyStyle {
     /// Tier 1: Primary Hero Figure (Today Listening, Total Listening, Today Full-Screen Stage)
     case hero
+    /// Tier 1.5: Prominent Chart Readout & Gear Keynote Display
+    case display
     /// Tier 2: Secondary Bento KPI (Daily Average, Streak, Average Session)
     case bento
     /// Tier 3: Compact Architectural Grid Cell (2×2 Hero Sub-metrics)
@@ -14,6 +16,7 @@ enum MetricTypographyStyle {
     var baseDigitSize: CGFloat {
         switch self {
         case .hero: 36
+        case .display: 28
         case .bento: 24
         case .compact: 20
         }
@@ -22,6 +25,7 @@ enum MetricTypographyStyle {
     var baseUnitSize: CGFloat {
         switch self {
         case .hero: 16
+        case .display: 14
         case .bento: 13
         case .compact: 12
         }
@@ -30,6 +34,7 @@ enum MetricTypographyStyle {
     var tracking: CGFloat {
         switch self {
         case .hero: -0.8
+        case .display: -0.6
         case .bento: -0.45
         case .compact: -0.3
         }
@@ -38,6 +43,7 @@ enum MetricTypographyStyle {
     var unitSpacing: CGFloat {
         switch self {
         case .hero: 3
+        case .display: 2.5
         case .bento: 2.5
         case .compact: 2
         }
@@ -46,6 +52,7 @@ enum MetricTypographyStyle {
     var pairSpacing: CGFloat {
         switch self {
         case .hero: 6
+        case .display: 5
         case .bento: 4.5
         case .compact: 4
         }
@@ -56,11 +63,13 @@ struct MetricDurationText: View {
     let seconds: Double
     let style: MetricTypographyStyle
     var showMinutes: Bool = true
+    var digitColor: Color = .primary
 
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.locale) private var locale
     @ScaledMetric(relativeTo: .largeTitle) private var heroScale: CGFloat = 1.0
+    @ScaledMetric(relativeTo: .title) private var displayScale: CGFloat = 1.0
     @ScaledMetric(relativeTo: .title2) private var bentoScale: CGFloat = 1.0
     @ScaledMetric(relativeTo: .title3) private var compactScale: CGFloat = 1.0
 
@@ -68,6 +77,7 @@ struct MetricDurationText: View {
         let raw: CGFloat
         switch style {
         case .hero: raw = heroScale
+        case .display: raw = displayScale
         case .bento: raw = bentoScale
         case .compact: raw = compactScale
         }
@@ -79,65 +89,70 @@ struct MetricDurationText: View {
 
     var body: some View {
         let _ = locale
-        if typeSize.isAccessibilitySize || seconds < 60 {
-            if !typeSize.isAccessibilitySize && seconds >= 1 && seconds < 60 {
-                let secInt = Int(seconds)
-                let unitStr = L10n.fmt("duration.seconds_fmt", secInt)
-                    .replacingOccurrences(of: "\(secInt)", with: "")
-                    .trimmingCharacters(in: .whitespaces)
-                MetricNumberUnitText(number: secInt.formatted(), unit: unitStr, style: style)
-            } else if !typeSize.isAccessibilitySize && seconds <= 0 {
-                MetricNumberUnitText(number: "0", unit: L10n.tr("unit.minutes_label"), style: style)
-            } else {
-                Text(L10n.duration(seconds))
-                    .font(.system(size: digitSize * 0.84, weight: .bold, design: .rounded))
-                    .tracking(style.tracking)
-                    .monospacedDigit()
-                    .foregroundStyle(.primary)
-                    .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
-                    .minimumScaleFactor(0.74)
-                    .contentTransition(.numericText(value: seconds))
-                    .animation(reduceMotion ? nil : Motion.snappy, value: seconds)
-            }
-        } else {
-            let totalMinutes = L10n.ceilingMinutes(for: seconds)
-            if totalMinutes >= 60 {
-                let h = totalMinutes / 60
-                let m = totalMinutes % 60
-                HStack(alignment: .firstTextBaseline, spacing: style.unitSpacing) {
-                    Text(h.formatted())
-                        .font(.system(size: digitSize, weight: .bold, design: .rounded))
+        Group {
+            if typeSize.isAccessibilitySize || seconds < 60 {
+                if !typeSize.isAccessibilitySize && seconds >= 1 && seconds < 60 {
+                    let secInt = Int(seconds)
+                    let unitStr = L10n.fmt("duration.seconds_fmt", secInt)
+                        .replacingOccurrences(of: "\(secInt)", with: "")
+                        .trimmingCharacters(in: .whitespaces)
+                    MetricNumberUnitText(number: secInt.formatted(), unit: unitStr, style: style, digitColor: digitColor)
+                } else if !typeSize.isAccessibilitySize && seconds <= 0 {
+                    MetricNumberUnitText(number: "0", unit: L10n.tr("unit.minutes_label"), style: style, digitColor: digitColor)
+                } else {
+                    Text(L10n.duration(seconds))
+                        .font(.system(size: digitSize * 0.84, weight: .bold, design: .rounded))
                         .tracking(style.tracking)
                         .monospacedDigit()
-                        .foregroundStyle(.primary)
-                        .contentTransition(.numericText(value: Double(h)))
-                    Text(L10n.tr("unit.hour"))
-                        .font(.system(size: unitSize, weight: .semibold, design: .rounded))
-                        .foregroundStyle(Palette.muted)
-                    if showMinutes && m > 0 {
-                        Text("\(m)")
+                        .foregroundStyle(digitColor)
+                        .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
+                        .minimumScaleFactor(0.74)
+                        .contentTransition(.numericText(value: seconds))
+                        .animation(reduceMotion ? nil : Motion.snappy, value: seconds)
+                }
+            } else {
+                let totalMinutes = L10n.ceilingMinutes(for: seconds)
+                if totalMinutes >= 60 {
+                    let h = totalMinutes / 60
+                    let m = totalMinutes % 60
+                    HStack(alignment: .firstTextBaseline, spacing: style.unitSpacing) {
+                        Text(h.formatted())
                             .font(.system(size: digitSize, weight: .bold, design: .rounded))
                             .tracking(style.tracking)
                             .monospacedDigit()
-                            .foregroundStyle(.primary)
-                            .contentTransition(.numericText(value: Double(m)))
-                            .padding(.leading, max(1, style.pairSpacing - style.unitSpacing))
-                        Text(L10n.tr("unit.minute_short"))
+                            .foregroundStyle(digitColor)
+                            .contentTransition(.numericText(value: Double(h)))
+                        Text(L10n.tr("unit.hour"))
                             .font(.system(size: unitSize, weight: .semibold, design: .rounded))
                             .foregroundStyle(Palette.muted)
+                        if showMinutes && m > 0 {
+                            Text("\(m)")
+                                .font(.system(size: digitSize, weight: .bold, design: .rounded))
+                                .tracking(style.tracking)
+                                .monospacedDigit()
+                                .foregroundStyle(digitColor)
+                                .contentTransition(.numericText(value: Double(m)))
+                                .padding(.leading, max(1, style.pairSpacing - style.unitSpacing))
+                            Text(L10n.tr("unit.minute_short"))
+                                .font(.system(size: unitSize, weight: .semibold, design: .rounded))
+                                .foregroundStyle(Palette.muted)
+                        }
                     }
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.70)
+                    .animation(reduceMotion ? nil : Motion.snappy, value: totalMinutes)
+                } else {
+                    MetricNumberUnitText(
+                        number: totalMinutes.formatted(),
+                        unit: L10n.tr("unit.minutes_label"),
+                        style: style,
+                        digitColor: digitColor
+                    )
                 }
-                .lineLimit(1)
-                .minimumScaleFactor(0.70)
-                .animation(reduceMotion ? nil : Motion.snappy, value: totalMinutes)
-            } else {
-                MetricNumberUnitText(
-                    number: totalMinutes.formatted(),
-                    unit: L10n.tr("unit.minutes_label"),
-                    style: style
-                )
             }
         }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(L10n.duration(seconds))
     }
 }
 
@@ -145,10 +160,12 @@ struct MetricNumberUnitText: View {
     let number: String
     let unit: String
     let style: MetricTypographyStyle
+    var digitColor: Color = .primary
 
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ScaledMetric(relativeTo: .largeTitle) private var heroScale: CGFloat = 1.0
+    @ScaledMetric(relativeTo: .title) private var displayScale: CGFloat = 1.0
     @ScaledMetric(relativeTo: .title2) private var bentoScale: CGFloat = 1.0
     @ScaledMetric(relativeTo: .title3) private var compactScale: CGFloat = 1.0
 
@@ -156,6 +173,7 @@ struct MetricNumberUnitText: View {
         let raw: CGFloat
         switch style {
         case .hero: raw = heroScale
+        case .display: raw = displayScale
         case .bento: raw = bentoScale
         case .compact: raw = compactScale
         }
@@ -168,7 +186,7 @@ struct MetricNumberUnitText: View {
                 .font(.system(size: style.baseDigitSize * scaleFactor, weight: .bold, design: .rounded))
                 .tracking(style.tracking)
                 .monospacedDigit()
-                .foregroundStyle(.primary)
+                .foregroundStyle(digitColor)
                 .contentTransition(.numericText())
             if !unit.isEmpty {
                 Text(unit)
@@ -179,6 +197,8 @@ struct MetricNumberUnitText: View {
         .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
         .minimumScaleFactor(0.72)
         .animation(reduceMotion ? nil : Motion.snappy, value: number)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(unit.isEmpty ? number : "\(number) \(unit)")
     }
 }
 
@@ -228,11 +248,16 @@ struct AllHeadphonesLiquidHeroCard: View {
     let signature: ListeningSignature
     let devices: [DeviceListeningTotal]
     let totalDevicesSeconds: Double
+    var selectedHeadphone: Headphones? = nil
+    var scopedDevice: DeviceListeningTotal? = nil
+    var deviceZoomNamespace: Namespace.ID? = nil
     var fillsHeight: Bool = false
     let duration: (Double) -> String
+    var onInspectScopedDevice: ((DeviceListeningTotal, DeviceZoomOrigin) -> Void)? = nil
 
     @Environment(\.colorScheme) private var scheme
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.locale) private var locale
     @Environment(\.appThemeColor) private var themeColor
 
@@ -266,15 +291,64 @@ struct AllHeadphonesLiquidHeroCard: View {
             // Primary Hero Statement: Direct Label + Bold Duration + Subtle Data-Driven 24h Acoustic Waveform
             HStack(alignment: .bottom, spacing: 12) {
                 VStack(alignment: .leading, spacing: 6) {
-                    HStack(spacing: 6) {
-                        Image(systemName: "waveform")
-                            .font(.caption.weight(.bold))
-                            .foregroundStyle(Palette.accent)
-                            .accessibilityHidden(true)
-                        Text(L10n.tr("hero.total_listening"))
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.primary)
-                            .lineLimit(1)
+                    if let hp = selectedHeadphone {
+                        let allCatalog = devices.map(\.headphone)
+                        let hpName = allCatalog.isEmpty ? hp.localizedName : hp.shortDisambiguatedName(among: allCatalog)
+                        let headerContent = HStack(spacing: 10) {
+                            HardwareProductView(
+                                kind: hp.visualKind,
+                                assetName: hp.productAssetName,
+                                size: 42
+                            )
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(hpName)
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(.primary)
+                                    .lineLimit(1)
+                                    .truncationMode(.tail)
+                                Text(hp.displaySubtitle ?? L10n.tr("hero.total_listening"))
+                                    .font(.caption2.weight(.medium))
+                                    .monospacedDigit()
+                                    .foregroundStyle(Palette.muted)
+                                    .lineLimit(1)
+                            }
+                            if scopedDevice != nil, onInspectScopedDevice != nil {
+                                Image(systemName: "chevron.right")
+                                    .font(.caption2.weight(.bold))
+                                    .foregroundStyle(Palette.accent)
+                            }
+                        }
+                        if let targetDevice = scopedDevice, let inspect = onInspectScopedDevice {
+                            Button {
+                                TactileEngine.shared.shockwavePulse()
+                                inspect(targetDevice, .overviewScoped(targetDevice.id))
+                            } label: {
+                                headerContent
+                                    .padding(.trailing, 4)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(TactileCardPressStyle(reduceMotion: reduceMotion, scale: 0.98))
+                            .matchedDeviceZoomSource(
+                                origin: .overviewScoped(targetDevice.id),
+                                cornerRadius: 16,
+                                namespace: deviceZoomNamespace,
+                                surfaceColor: Palette.surface
+                            )
+                        } else {
+                            headerContent
+                        }
+                    } else {
+                        HStack(spacing: 6) {
+                            Image(systemName: "waveform")
+                                .font(.caption.weight(.bold))
+                                .foregroundStyle(Palette.accent)
+                                .accessibilityHidden(true)
+                            Text(L10n.tr("hero.total_listening"))
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.primary)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                        }
                     }
 
                     MetricDurationText(seconds: report.seconds, style: .hero)
@@ -311,7 +385,7 @@ struct AllHeadphonesLiquidHeroCard: View {
         }
         .padding(20)
         .frame(maxWidth: .infinity, maxHeight: fillsHeight ? .infinity : nil, alignment: .topLeading)
-        .modifier(HeroCardChrome(isDark: isDark))
+        .modifier(HeroCardChrome(isDark: isDark, spotlightKind: selectedHeadphone?.visualKind))
     }
 
     @ViewBuilder
@@ -335,6 +409,13 @@ struct AllHeadphonesLiquidHeroCard: View {
                 return "\(shareStr) · \(L10n.fmt("hero.swipe_hint_fmt", devices.count))"
             }
             return shareStr
+        }()
+        let isScopedSingle = selectedHeadphone != nil
+        let scopedDetail: String = {
+            let shareStr = L10n.fmt("hero.share_fmt", L10n.sharePercent(m.topDeviceShare, maxFractionDigits: 0))
+            return report.sessions > 0
+                ? "\(shareStr) · \(L10n.sessions(report.sessions))"
+                : shareStr
         }()
 
         if typeSize.isAccessibilitySize {
@@ -374,13 +455,28 @@ struct AllHeadphonesLiquidHeroCard: View {
                     }
                 }
                 EditorialRule()
-                flatMetricCell(
-                    icon: "headphones",
-                    tint: Palette.accentBright,
-                    label: L10n.tr("hero.top_headphone"),
-                    detail: topDetail
-                ) {
-                    compactTextValue(topValue)
+                if isScopedSingle {
+                    flatMetricCell(
+                        icon: "waveform.path",
+                        tint: Palette.accentBright,
+                        label: L10n.tr("rhythm.longest_session"),
+                        detail: scopedDetail
+                    ) {
+                        if report.longest > 0 {
+                            MetricDurationText(seconds: report.longest, style: .compact)
+                        } else {
+                            compactTextValue("—")
+                        }
+                    }
+                } else {
+                    flatMetricCell(
+                        icon: "headphones",
+                        tint: Palette.accentBright,
+                        label: L10n.tr("hero.top_headphone"),
+                        detail: topDetail
+                    ) {
+                        compactTextValue(topValue)
+                    }
                 }
             }
         } else {
@@ -438,15 +534,31 @@ struct AllHeadphonesLiquidHeroCard: View {
                         .frame(width: 0.6)
                         .padding(.vertical, 2)
 
-                    flatMetricCell(
-                        icon: "headphones",
-                        tint: Palette.accentBright,
-                        label: L10n.tr("hero.top_headphone"),
-                        detail: topDetail
-                    ) {
-                        compactTextValue(topValue)
+                    if isScopedSingle {
+                        flatMetricCell(
+                            icon: "waveform.path",
+                            tint: Palette.accentBright,
+                            label: L10n.tr("rhythm.longest_session"),
+                            detail: scopedDetail
+                        ) {
+                            if report.longest > 0 {
+                                MetricDurationText(seconds: report.longest, style: .compact)
+                            } else {
+                                compactTextValue("—")
+                            }
+                        }
+                        .padding(.leading, 14)
+                    } else {
+                        flatMetricCell(
+                            icon: "headphones",
+                            tint: Palette.accentBright,
+                            label: L10n.tr("hero.top_headphone"),
+                            detail: topDetail
+                        ) {
+                            compactTextValue(topValue)
+                        }
+                        .padding(.leading, 14)
                     }
-                    .padding(.leading, 14)
                 }
             }
         }
@@ -543,15 +655,23 @@ private struct HeroMicroWaveform: View {
 private struct HeroCardChrome: ViewModifier {
     let isDark: Bool
     var isWarmAccent: Bool = false
+    var spotlightKind: HeadphoneVisualKind? = nil
     @Environment(\.appThemeColor) private var themeColor
 
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: 30, style: .continuous)
-        let spotlight: [Color] = isWarmAccent
-            ? (isDark
-                ? [Color(red: 0.96, green: 0.52, blue: 0.18).opacity(0.36), Color(red: 0.52, green: 0.24, blue: 0.08).opacity(0.14), .clear]
-                : [Color(red: 1.00, green: 0.74, blue: 0.44).opacity(0.38), Color(red: 1.00, green: 0.90, blue: 0.76).opacity(0.16), .clear])
-            : themeColor.stageSpotlight(scheme: isDark ? .dark : .light).map { $0.opacity(0.36) }
+        let resolvedScheme: ColorScheme = isDark ? .dark : .light
+        let spotlight: [Color] = {
+            if isWarmAccent {
+                return isDark
+                    ? [Color(red: 0.96, green: 0.52, blue: 0.18).opacity(0.36), Color(red: 0.52, green: 0.24, blue: 0.08).opacity(0.14), .clear]
+                    : [Color(red: 1.00, green: 0.74, blue: 0.44).opacity(0.38), Color(red: 1.00, green: 0.90, blue: 0.76).opacity(0.16), .clear]
+            }
+            if let spotlightKind {
+                return Palette.stageSpotlight(for: spotlightKind, scheme: resolvedScheme).map { $0.opacity(0.55) }
+            }
+            return themeColor.stageSpotlight(scheme: resolvedScheme).map { $0.opacity(0.36) }
+        }()
 
         ZStack(alignment: .top) {
             RadialGradient(
@@ -600,12 +720,20 @@ private struct HeroCardChrome: ViewModifier {
 struct TodayFullScreenStage: View {
     let summary: TodayOverviewSummary
     let allHeadphones: [Headphones]
+    var allDevices: [DeviceListeningTotal] = []
+    var deviceZoomNamespace: Namespace.ID? = nil
     let calendar: Calendar
     let duration: (Double) -> String
     var isDetailsLoading: Bool = false
     var isSyncingLive: Bool = false
+    var onInspectDevice: ((DeviceListeningTotal, DeviceZoomOrigin) -> Void)? = nil
 
     @State private var selectedDeviceID: String?
+    @State private var highlightedSessionID: String?
+    @State private var scrubbedRibbonTime: Date?
+    @State private var isScrubbingRibbon = false
+    @State private var scrubbedPaceHour: Double?
+    @State private var isScrubbingPace = false
     @State private var shimmerPhase: CGFloat = -0.8
 
     @Environment(\.colorScheme) private var scheme
@@ -743,6 +871,9 @@ struct TodayFullScreenStage: View {
                 .dashboardColumn(ctx.isWideUnfolded ? .rowTrailing : .trailing)
             }
 
+            todayPaceCard(fillsHeight: false)
+                .dashboardColumn(ctx.isWideUnfolded ? .fullWidth : .leading)
+
             // Variable-height list cards (devices vs session timeline) stay naturally sized in
             // independent top-aligned columns so a 1-device card never stretches into a hollow box.
             todayDevicesCard(
@@ -783,12 +914,244 @@ struct TodayFullScreenStage: View {
         }
         .onChange(of: summary.date) { _, _ in
             selectedDeviceID = nil
+            highlightedSessionID = nil
+            scrubbedRibbonTime = nil
+            scrubbedPaceHour = nil
         }
         .onChange(of: devices.map(\.deviceID)) { _, ids in
             if let sel = selectedDeviceID, !ids.contains(sel) {
                 selectedDeviceID = nil
             }
         }
+    }
+
+    private func paceStateColor(_ state: PaceState) -> Color {
+        switch state {
+        case .quieter: Palette.teal
+        case .busier, .steady: Palette.accent
+        case .noBaseline: Palette.muted
+        }
+    }
+
+    private func paceDeltaText(_ pace: TodayPaceComparison) -> String {
+        let delta = pace.deltaSeconds
+        if abs(delta) < 60 { return L10n.tr("today.pace.even") }
+        let prefix = delta > 0 ? "+" : "-"
+        return "\(prefix)\(duration(abs(delta)))"
+    }
+
+    @ViewBuilder
+    private func todayPaceCard(fillsHeight: Bool) -> some View {
+        let pace = summary.pace
+        let hasBaseline = pace.baselineKind != .none && pace.baselineFullDaySeconds > 0
+        let inspectHour = min(24.0, max(0.0, scrubbedPaceHour ?? pace.nowHourPosition))
+        let inspectTodaySec = pace.interpolatedTodaySeconds(atHourPosition: inspectHour)
+        let inspectBaseSec = pace.interpolatedBaselineSeconds(atHourPosition: inspectHour)
+        let baselineSubtitle: String = {
+            switch pace.baselineKind {
+            case .weekday: L10n.tr("today.pace.baseline.weekday")
+            case .weekend: L10n.tr("today.pace.baseline.weekend")
+            case .allActive: L10n.tr("today.pace.baseline.all")
+            case .none: L10n.tr("today.pace.baseline.none")
+            }
+        }()
+        let stateLabel: String? = {
+            switch pace.state {
+            case .busier: L10n.tr("today.pace.state.busier")
+            case .quieter: L10n.tr("today.pace.state.quieter")
+            case .steady: L10n.tr("today.pace.state.steady")
+            case .noBaseline: nil
+            }
+        }()
+
+        SculptedBentoCard(padding: 18, cornerRadius: 24, spacing: 12, fillsHeight: fillsHeight) {
+            HStack(alignment: .center, spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(L10n.tr("today.pace.title"))
+                        .font(.headline.weight(.semibold))
+                        .tracking(-0.2)
+                        .accessibilityAddTraits(.isHeader)
+                    Text(baselineSubtitle)
+                        .font(.caption)
+                        .foregroundStyle(Palette.muted)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.84)
+                }
+
+                Spacer(minLength: 4)
+
+                if let stateLabel {
+                    Text(stateLabel)
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(paceStateColor(pace.state))
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 4)
+                        .background(paceStateColor(pace.state).opacity(isDark ? 0.16 : 0.10), in: Capsule())
+                }
+            }
+
+            if hasBaseline {
+                HStack(alignment: .firstTextBaseline, spacing: 14) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(L10n.tr("today.pace.today_cum"))
+                            .font(.caption2.weight(.medium))
+                            .foregroundStyle(Palette.muted)
+                        Text(inspectTodaySec.map(duration) ?? "—")
+                            .font(.system(size: 19, weight: .bold, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(inspectTodaySec == nil ? Palette.muted : Palette.accent)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                    }
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(L10n.tr("today.pace.usual_cum"))
+                            .font(.caption2.weight(.medium))
+                            .foregroundStyle(Palette.muted)
+                        Text(duration(inspectBaseSec))
+                            .font(.system(size: 19, weight: .bold, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(Palette.teal)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                    }
+
+                    Spacer(minLength: 4)
+
+                    VStack(alignment: .trailing, spacing: 2) {
+                        Text(formatDecimalHour(inspectHour))
+                            .font(.caption2.weight(.semibold))
+                            .monospacedDigit()
+                            .foregroundStyle(isScrubbingPace ? Palette.amber : Palette.muted)
+                        if let tSec = inspectTodaySec {
+                            let diff = tSec - inspectBaseSec
+                            let diffText = abs(diff) < 60
+                                ? L10n.tr("today.pace.even")
+                                : "\(diff > 0 ? "+" : "-")\(duration(abs(diff)))"
+                            Text(diffText)
+                                .font(.caption.weight(.bold))
+                                .monospacedDigit()
+                                .foregroundStyle(diff >= 0 ? Palette.accent : Palette.teal)
+                        }
+                    }
+                }
+
+                if !typeSize.isAccessibilitySize {
+                    let todaySeriesPoints: [StudioAudioGraphPoint] = pace.points.map { pt in
+                        StudioAudioGraphPoint(
+                            label: String(format: "%02d:00", pt.id),
+                            value: pt.todayCumulativeSeconds.map { $0 / 60.0 }
+                        )
+                    }
+                    let baseSeriesPoints: [StudioAudioGraphPoint] = pace.points.map { pt in
+                        StudioAudioGraphPoint(
+                            label: String(format: "%02d:00", pt.id),
+                            value: pt.baselineCumulativeSeconds / 60.0
+                        )
+                    }
+                    let paceAudioGraph = StudioAudioGraphDescriptor.duration(
+                        StudioDurationSeriesAudioGraph(
+                            title: L10n.tr("today.pace.title"),
+                            summary: "\(duration(pace.todayElapsedSeconds)), \(L10n.tr("today.pace.usual_cum")) \(duration(pace.baselineAtNowSeconds))",
+                            xAxisTitle: L10n.tr("dial.title"),
+                            seriesName: L10n.tr("today.pace.today_cum"),
+                            points: todaySeriesPoints,
+                            secondarySeriesName: L10n.tr("today.pace.usual_cum"),
+                            secondaryPoints: baseSeriesPoints,
+                            isContinuous: true
+                        )
+                    )
+
+                    GeometryReader { geo in
+                        let w = max(1, geo.size.width)
+                        let h = max(1, geo.size.height)
+                        ZStack(alignment: .topLeading) {
+                            TodayPaceTrajectoryCanvas(
+                                pace: pace,
+                                scrubbedHour: isScrubbingPace ? inspectHour : nil,
+                                isDark: isDark,
+                                accent: Palette.accent,
+                                accentBright: Palette.accentBright,
+                                teal: Palette.teal,
+                                amber: Palette.amber,
+                                hairline: Palette.hairline
+                            )
+
+                            if isScrubbingPace {
+                                let clampedX = min(max(62, CGFloat(inspectHour / 24.0) * w), w - 62)
+                                HStack(spacing: 6) {
+                                    Text(formatDecimalHour(inspectHour))
+                                        .font(.caption2.weight(.semibold))
+                                        .monospacedDigit()
+                                        .foregroundStyle(Palette.muted)
+                                    Text(inspectTodaySec.map(duration) ?? duration(inspectBaseSec))
+                                        .font(.caption.weight(.bold))
+                                        .monospacedDigit()
+                                        .foregroundStyle(.primary)
+                                }
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 5)
+                                .studioFloatingLoupe()
+                                .position(x: clampedX, y: max(18, h * 0.16))
+                                .allowsHitTesting(false)
+                            }
+
+                            HorizontalPlotScrubber(
+                                onChange: { x in
+                                    let hr = min(24.0, max(0.0, Double(x / w) * 24.0))
+                                    let snappedHalfHour = (hr * 2.0).rounded() / 2.0
+                                    if scrubbedPaceHour == nil || abs((scrubbedPaceHour ?? 0) - snappedHalfHour) >= 0.49 {
+                                        TactileEngine.shared.dialTick(intensityNormalized: 0.45)
+                                    }
+                                    isScrubbingPace = true
+                                    scrubbedPaceHour = snappedHalfHour
+                                },
+                                onEnd: {
+                                    withAnimation(reduceMotion ? nil : Motion.snappy) {
+                                        isScrubbingPace = false
+                                        scrubbedPaceHour = nil
+                                    }
+                                }
+                            )
+                        }
+                    }
+                    .frame(height: verticalSizeClass == .compact ? 112 : 142)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(L10n.tr("today.pace.title"))
+                    .accessibilityValue("\(duration(pace.todayElapsedSeconds)), \(L10n.tr("today.pace.usual_cum")) \(duration(pace.baselineAtNowSeconds))")
+                    .studioAudioGraph(paceAudioGraph)
+
+                    HStack {
+                        Text("00:00")
+                        Spacer()
+                        Text("06:00")
+                        Spacer()
+                        Text("12:00")
+                        Spacer()
+                        Text("18:00")
+                        Spacer()
+                        Text("24:00")
+                    }
+                    .font(.caption2)
+                    .monospacedDigit()
+                    .foregroundStyle(Palette.subtleInk)
+                    .accessibilityHidden(true)
+                }
+            } else {
+                Text(L10n.tr("today.pace.baseline.none"))
+                    .font(.caption)
+                    .foregroundStyle(Palette.muted)
+                    .padding(.vertical, 6)
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("today-pace-card")
+    }
+
+    private func formatDecimalHour(_ hourPos: Double) -> String {
+        let totalMinutes = max(0, min(1440, Int((hourPos * 60.0).rounded())))
+        if totalMinutes >= 1440 { return "24:00" }
+        return String(format: "%02d:%02d", totalMinutes / 60, totalMinutes % 60)
     }
 
     // MARK: - Today Hero Card
@@ -840,6 +1203,17 @@ struct TodayFullScreenStage: View {
                                 .tint(Palette.muted)
                                 .accessibilityLabel(L10n.tr("onboarding.loading"))
                         }
+                        if summary.day.soundDose > 0 {
+                            let dosePctText = L10n.sharePercent(summary.day.soundDose, maxFractionDigits: 0)
+                            let doseTint = summary.day.soundDose >= 0.25 ? Palette.volume : Palette.teal
+                            Text(L10n.fmt("today.dose_pill_fmt", dosePctText))
+                                .font(.caption2.weight(.semibold))
+                                .monospacedDigit()
+                                .foregroundStyle(doseTint)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 4)
+                                .background(doseTint.opacity(isDark ? 0.18 : 0.11), in: Capsule())
+                        }
                         if summary.hasRecord && summary.sessions > 0 {
                             Text(L10n.sessions(summary.sessions))
                                 .font(.caption2.weight(.semibold))
@@ -887,13 +1261,17 @@ struct TodayFullScreenStage: View {
 
             VStack(spacing: 13) {
                 HStack(alignment: .top, spacing: 0) {
+                    let hasPaceMetric = summary.pace.baselineKind != .none && summary.pace.baselineFullDaySeconds > 0
+                    let paceColor = paceStateColor(summary.pace.state)
                     todayMetricCell(
-                        icon: "clock.fill",
-                        tint: Palette.accent,
-                        label: L10n.tr("calendar.share_of_24h"),
-                        value: summary.hasRecord ? L10n.sharePercent(dayShare) : "0%",
+                        icon: hasPaceMetric ? "chart.line.uptrend.xyaxis" : "clock.fill",
+                        tint: hasPaceMetric ? paceColor : Palette.accent,
+                        label: hasPaceMetric ? L10n.tr("today.pace.metric_label") : L10n.tr("calendar.share_of_24h"),
+                        value: hasPaceMetric
+                            ? paceDeltaText(summary.pace)
+                            : (summary.hasRecord ? L10n.sharePercent(dayShare) : "0%"),
                         isSkeleton: showHeroSkeleton,
-                        skeletonWidth: 66
+                        skeletonWidth: 74
                     )
                     .padding(.trailing, 12)
 
@@ -1247,99 +1625,137 @@ struct TodayFullScreenStage: View {
                 VStack(spacing: 0) {
                     ForEach(Array(devices.enumerated()), id: \.element.id) { idx, usage in
                         let headphone = resolvedHeadphone(id: usage.deviceID, fallbackName: usage.deviceName)
+                        let matchedDevice = allDevices.first(where: { $0.id == usage.deviceID })
                         let segColor = deviceColor(at: idx)
                         let share = deviceSum > 0 ? usage.seconds / deviceSum : 1.0
                         let isSelected = selectedDeviceID == usage.deviceID
                         let isDimmed = selectedDeviceID != nil && !isSelected
                         let rowShape = RoundedRectangle(cornerRadius: 16, style: .continuous)
                         let spanLabel = formatSessionRange(usage.firstStart, usage.lastEnd, dayInterval: dayInterval)
+                        let canInspectSingle = !canFilter && matchedDevice != nil && onInspectDevice != nil
 
-                        Button {
-                            guard canFilter else { return }
-                            TactileEngine.shared.faderDetent(accent: !isSelected)
-                            withAnimation(reduceMotion ? nil : Motion.fluid) {
-                                selectedDeviceID = isSelected ? nil : usage.deviceID
-                            }
-                        } label: {
-                            HStack(spacing: 11) {
-                                HardwareProductView(
-                                    kind: headphone.visualKind,
-                                    assetName: headphone.productAssetName,
-                                    size: 42
-                                )
-                                VStack(alignment: .leading, spacing: 5) {
-                                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                                        Circle()
-                                            .fill(segColor)
-                                            .frame(width: 7, height: 7)
-                                        Text(headphone.disambiguatedName(among: allHeadphones))
-                                            .font(.subheadline.weight(.semibold))
-                                            .foregroundStyle(.primary)
-                                            .lineLimit(1)
-                                        Spacer(minLength: 4)
-                                        Text(duration(usage.seconds))
-                                            .font(.subheadline.weight(.bold))
-                                            .monospacedDigit()
-                                            .foregroundStyle(isSelected ? segColor : Color.primary)
-                                            .fixedSize()
+                        HStack(spacing: 6) {
+                            Button {
+                                if canFilter {
+                                    TactileEngine.shared.faderDetent(accent: !isSelected)
+                                    withAnimation(reduceMotion ? nil : Motion.fluid) {
+                                        selectedDeviceID = isSelected ? nil : usage.deviceID
                                     }
-
-                                    if canFilter {
-                                        Canvas { ctx, size in
-                                            let r = size.height / 2
-                                            ctx.fill(Path(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: r), with: .color(Palette.innerWell))
-                                            let fillW = min(size.width, max(4, size.width * share))
-                                            if fillW > 0 {
-                                                ctx.fill(
-                                                    Path(roundedRect: CGRect(x: 0, y: 0, width: fillW, height: size.height), cornerRadius: r),
-                                                    with: .color(segColor.opacity(isSelected ? 0.96 : 0.72))
-                                                )
+                                } else if let target = matchedDevice, let inspect = onInspectDevice {
+                                    TactileEngine.shared.shockwavePulse()
+                                    inspect(target, .todayRow(target.id))
+                                }
+                            } label: {
+                                HStack(spacing: 11) {
+                                    HardwareProductView(
+                                        kind: headphone.visualKind,
+                                        assetName: headphone.productAssetName,
+                                        size: 42
+                                    )
+                                    VStack(alignment: .leading, spacing: 5) {
+                                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                                            if canFilter {
+                                                Circle()
+                                                    .fill(segColor)
+                                                    .frame(width: 7, height: 7)
+                                            }
+                                            Text(headphone.disambiguatedName(among: allHeadphones))
+                                                .font(.subheadline.weight(.semibold))
+                                                .foregroundStyle(.primary)
+                                                .lineLimit(1)
+                                            Spacer(minLength: 4)
+                                            Text(duration(usage.seconds))
+                                                .font(.subheadline.weight(.bold))
+                                                .monospacedDigit()
+                                                .foregroundStyle(isSelected ? segColor : Color.primary)
+                                                .fixedSize()
+                                            if canInspectSingle {
+                                                Image(systemName: "chevron.right")
+                                                    .font(.caption2.weight(.bold))
+                                                    .foregroundStyle(Palette.subtleInk)
                                             }
                                         }
-                                        .frame(height: 4.5)
-                                        .accessibilityHidden(true)
-                                    }
 
-                                    HStack(spacing: 6) {
-                                        Text("\(spanLabel) · \(L10n.fmt("calendar.day_sessions_count_fmt", usage.sessionCount))")
-                                            .font(.caption2)
-                                            .monospacedDigit()
-                                            .foregroundStyle(Palette.muted)
-                                            .lineLimit(1)
-                                        Spacer(minLength: 4)
                                         if canFilter {
-                                            Text(L10n.sharePercent(share))
-                                                .font(.caption2.weight(.semibold))
-                                                .monospacedDigit()
-                                                .foregroundStyle(Palette.subtleInk)
-                                        } else if let db = usage.decibels {
-                                            Text("\(Int(db.rounded())) dB")
+                                            Canvas { ctx, size in
+                                                let r = size.height / 2
+                                                ctx.fill(Path(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: r), with: .color(Palette.innerWell))
+                                                let fillW = min(size.width, max(4, size.width * share))
+                                                if fillW > 0 {
+                                                    ctx.fill(
+                                                        Path(roundedRect: CGRect(x: 0, y: 0, width: fillW, height: size.height), cornerRadius: r),
+                                                        with: .color(segColor.opacity(isSelected ? 0.96 : 0.72))
+                                                    )
+                                                }
+                                            }
+                                            .frame(height: 4.5)
+                                            .accessibilityHidden(true)
+                                        }
+
+                                        HStack(spacing: 6) {
+                                            Text("\(spanLabel) · \(L10n.fmt("calendar.day_sessions_count_fmt", usage.sessionCount))")
                                                 .font(.caption2)
                                                 .monospacedDigit()
-                                                .foregroundStyle(Palette.subtleInk)
+                                                .foregroundStyle(Palette.muted)
+                                                .lineLimit(1)
+                                            Spacer(minLength: 4)
+                                            if canFilter {
+                                                Text(L10n.sharePercent(share))
+                                                    .font(.caption2.weight(.semibold))
+                                                    .monospacedDigit()
+                                                    .foregroundStyle(Palette.subtleInk)
+                                            } else if let db = usage.decibels {
+                                                Text("\(Int(db.rounded())) dB")
+                                                    .font(.caption2)
+                                                    .monospacedDigit()
+                                                    .foregroundStyle(db >= 80 ? Palette.volume : Palette.subtleInk)
+                                            }
                                         }
                                     }
                                 }
+                                .contentShape(Rectangle())
                             }
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 9)
-                            .background {
-                                if isSelected {
-                                    rowShape
-                                        .fill(segColor.opacity(isDark ? 0.14 : 0.08))
-                                        .overlay {
-                                            rowShape.strokeBorder(
-                                                segColor.opacity(isDark ? 0.28 : 0.18),
-                                                lineWidth: 0.75
-                                            )
-                                        }
+                            .buttonStyle(.plain)
+                            .allowsHitTesting(canFilter || canInspectSingle)
+
+                            if canFilter, let target = matchedDevice, let inspect = onInspectDevice {
+                                Button {
+                                    TactileEngine.shared.shockwavePulse()
+                                    inspect(target, .todayRow(target.id))
+                                } label: {
+                                    Image(systemName: "chevron.right")
+                                        .font(.caption2.weight(.bold))
+                                        .foregroundStyle(isSelected ? segColor : Palette.subtleInk)
+                                        .frame(width: 26, height: 26)
+                                        .background(Palette.innerWell, in: Circle())
+                                        .frame(width: 34, height: 44)
+                                        .contentShape(Rectangle())
                                 }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel(L10n.tr("gear.open_profile"))
                             }
-                            .opacity(isDimmed ? 0.48 : 1.0)
-                            .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
-                        .allowsHitTesting(canFilter)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 9)
+                        .background {
+                            if isSelected {
+                                rowShape
+                                    .fill(segColor.opacity(isDark ? 0.14 : 0.08))
+                                    .overlay {
+                                        rowShape.strokeBorder(
+                                            segColor.opacity(isDark ? 0.28 : 0.18),
+                                            lineWidth: 0.75
+                                        )
+                                    }
+                            }
+                        }
+                        .matchedDeviceZoomSource(
+                            origin: matchedDevice.map { .todayRow($0.id) },
+                            cornerRadius: 16,
+                            namespace: deviceZoomNamespace,
+                            surfaceColor: Palette.surface
+                        )
+                        .opacity(isDimmed ? 0.48 : 1.0)
                         .padding(.vertical, 3)
 
                         if idx + 1 < devices.count {
@@ -1388,13 +1804,33 @@ struct TodayFullScreenStage: View {
                             skeletonCapsule(width: 42, height: 20)
                         }
                 } else if !displayedSessions.isEmpty {
-                    Text(L10n.fmt("calendar.day_sessions_count_fmt", displayedSessions.count))
-                        .font(.caption2.weight(.semibold))
-                        .monospacedDigit()
-                        .foregroundStyle(Palette.accent)
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 4)
-                        .background(Palette.accent.opacity(isDark ? 0.18 : 0.11), in: Capsule())
+                    HStack(spacing: 6) {
+                        if highlightedSessionID != nil && !isScrubbingRibbon {
+                            Button {
+                                TactileEngine.shared.faderDetent()
+                                withAnimation(reduceMotion ? nil : Motion.snappy) {
+                                    highlightedSessionID = nil
+                                }
+                            } label: {
+                                Text(L10n.tr("today.ribbon.selected_clear"))
+                                    .font(.caption2.weight(.semibold))
+                                    .foregroundStyle(Palette.accent)
+                                    .padding(.horizontal, 9)
+                                    .padding(.vertical, 4)
+                                    .background(Palette.accent.opacity(isDark ? 0.18 : 0.11), in: Capsule())
+                            }
+                            .buttonStyle(.plain)
+                            .transition(.opacity.combined(with: .scale(scale: 0.94)))
+                        }
+                        Text(L10n.fmt("calendar.day_sessions_count_fmt", displayedSessions.count))
+                            .font(.caption2.weight(.semibold))
+                            .monospacedDigit()
+                            .foregroundStyle(Palette.accent)
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 4)
+                            .background(Palette.accent.opacity(isDark ? 0.18 : 0.11), in: Capsule())
+                    }
+                    .animation(reduceMotion ? nil : Motion.snappy, value: highlightedSessionID != nil)
                 }
             }
             .frame(minHeight: 22)
@@ -1439,44 +1875,60 @@ struct TodayFullScreenStage: View {
         let headphone = resolvedHeadphone(id: session.deviceID, fallbackName: session.deviceName)
         let segColor = colorForDevice(session.deviceID, in: devices)
         let timeRange = formatSessionRange(session.start, session.end, dayInterval: dayInterval)
+        let isHighlighted = highlightedSessionID == session.id
 
-        return HStack(spacing: 11) {
-            Capsule()
-                .fill(segColor)
-                .frame(width: 4, height: 28)
-                .accessibilityHidden(true)
+        return Button {
+            TactileEngine.shared.faderDetent()
+            withAnimation(reduceMotion ? nil : Motion.snappy) {
+                highlightedSessionID = isHighlighted ? nil : session.id
+            }
+        } label: {
+            HStack(spacing: 11) {
+                Capsule()
+                    .fill((session.decibels ?? 0) >= 80 ? Palette.volume : segColor)
+                    .frame(width: isHighlighted ? 5 : 4, height: 28)
+                    .accessibilityHidden(true)
 
-            VStack(alignment: .leading, spacing: 2) {
-                Text(timeRange)
-                    .font(.subheadline.weight(.semibold))
-                    .monospacedDigit()
-                    .foregroundStyle(.primary)
-                HStack(spacing: 5) {
-                    Text(headphone.shortDisambiguatedName(among: allHeadphones))
-                        .font(.caption)
-                        .foregroundStyle(Palette.muted)
-                        .lineLimit(1)
-                    if let db = session.decibels {
-                        Text("· \(Int(db.rounded())) dB")
-                            .font(.caption2)
-                            .monospacedDigit()
-                            .foregroundStyle(Palette.subtleInk)
-                            .fixedSize()
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(timeRange)
+                        .font(.subheadline.weight(.semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(.primary)
+                    HStack(spacing: 5) {
+                        Text(headphone.shortDisambiguatedName(among: allHeadphones))
+                            .font(.caption)
+                            .foregroundStyle(Palette.muted)
+                            .lineLimit(1)
+                        if let db = session.decibels {
+                            Text("· \(Int(db.rounded())) dB")
+                                .font(.caption2)
+                                .monospacedDigit()
+                                .foregroundStyle(db >= 80 ? Palette.volume : Palette.subtleInk)
+                                .fixedSize()
+                        }
                     }
                 }
+
+                Spacer(minLength: 6)
+
+                Text(duration(session.seconds))
+                    .font(.subheadline.weight(.bold))
+                    .fontDesign(.rounded)
+                    .monospacedDigit()
+                    .foregroundStyle(isHighlighted ? Palette.accent : .primary)
+                    .fixedSize()
             }
-
-            Spacer(minLength: 6)
-
-            Text(duration(session.seconds))
-                .font(.subheadline.weight(.bold))
-                .fontDesign(.rounded)
-                .monospacedDigit()
-                .foregroundStyle(.primary)
-                .fixedSize()
+            .padding(.horizontal, isHighlighted ? 8 : 0)
+            .padding(.vertical, 9)
+            .background(
+                isHighlighted ? segColor.opacity(isDark ? 0.14 : 0.08) : Color.clear,
+                in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+            )
+            .contentShape(Rectangle())
         }
-        .padding(.vertical, 9)
+        .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(isHighlighted ? .isSelected : [])
         .accessibilityIdentifier("today-detail-session-\(index)")
     }
 
@@ -1485,15 +1937,15 @@ struct TodayFullScreenStage: View {
             GeometryReader { geo in
                 let w = max(1, geo.size.width)
                 ZStack(alignment: .leading) {
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
                         .fill(Palette.innerWell)
-                    skeletonRect(width: w * 0.18, height: 18, cornerRadius: 4)
+                    skeletonRect(width: w * 0.18, height: 24, cornerRadius: 5)
                         .offset(x: w * 0.34)
-                    skeletonRect(width: w * 0.11, height: 18, cornerRadius: 4)
+                    skeletonRect(width: w * 0.11, height: 32, cornerRadius: 5)
                         .offset(x: w * 0.62)
                 }
             }
-            .frame(height: 26)
+            .frame(height: 48)
             .accessibilityHidden(true)
 
             HStack {
@@ -1521,40 +1973,147 @@ struct TodayFullScreenStage: View {
     ) -> some View {
         let totalSpan = max(1.0, dayInterval.duration)
         let activeFilterID = selectedDeviceID
-        return VStack(spacing: 6) {
-            Canvas { ctx, size in
-                let width = max(1, size.width)
-                let height = size.height
-                ctx.fill(
-                    Path(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: 8),
-                    with: .color(Palette.innerWell)
-                )
+        let focusedSession = highlightedSessionID.flatMap { id in sessions.first(where: { $0.id == id }) }
+        let nowFrac = min(1.0, max(0.0, summary.pace.nowHourPosition / 24.0))
 
-                let guideY = (height - 22) / 2
-                for frac in [0.25, 0.5, 0.75] {
-                    ctx.fill(
-                        Path(CGRect(x: width * frac, y: guideY, width: 0.5, height: 22)),
-                        with: .color(Palette.hairline)
-                    )
-                }
+        return VStack(alignment: .leading, spacing: 8) {
+            GeometryReader { geo in
+                let width = max(1, geo.size.width)
 
-                let blockY = (height - 18) / 2
-                for session in sessions {
-                    let startFrac = max(0, min(1, session.start.timeIntervalSince(dayInterval.start) / totalSpan))
-                    let endFrac = max(startFrac, min(1, session.end.timeIntervalSince(dayInterval.start) / totalSpan))
-                    let blockW = max(3.5, (endFrac - startFrac) * width)
-                    let clampedX = min(width - blockW, startFrac * width)
-                    let color = colorForDevice(session.deviceID, in: devices)
-                    let dimmed = activeFilterID != nil && activeFilterID != session.deviceID
-                    let rect = CGRect(x: clampedX, y: blockY, width: blockW, height: 18)
-                    ctx.fill(
-                        Path(roundedRect: rect, cornerRadius: 4),
-                        with: .color(color.opacity(dimmed ? 0.20 : 0.92))
+                ZStack(alignment: .topLeading) {
+                    Canvas { ctx, size in
+                        let w = max(1, size.width)
+                        let h = size.height
+                        ctx.fill(
+                            Path(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: 10),
+                            with: .color(Palette.innerWell)
+                        )
+
+                        // Vertical 6h grid dividers
+                        for frac in [0.25, 0.5, 0.75] {
+                            ctx.fill(
+                                Path(CGRect(x: w * frac, y: 6, width: 0.6, height: h - 12)),
+                                with: .color(Palette.hairline)
+                            )
+                        }
+
+                        // Horizontal 80 dB WHO threshold line across the 48pt ribbon
+                        let baseBottom = h - 6
+                        let usableH = max(12.0, h - 14.0)
+                        let norm80 = (80.0 - 45.0) / 50.0
+                        let y80 = baseBottom - usableH * CGFloat(norm80)
+                        var guide80 = Path()
+                        guide80.move(to: CGPoint(x: 6, y: y80))
+                        guide80.addLine(to: CGPoint(x: w - 6, y: y80))
+                        ctx.stroke(
+                            guide80,
+                            with: .color(Palette.volume.opacity(isDark ? 0.34 : 0.28)),
+                            style: StrokeStyle(lineWidth: 0.8, dash: [3, 3])
+                        )
+
+                        // Decibel-height encoded session waveform blocks
+                        for session in sessions {
+                            let startFrac = max(0, min(1, session.start.timeIntervalSince(dayInterval.start) / totalSpan))
+                            let endFrac = max(startFrac, min(1, session.end.timeIntervalSince(dayInterval.start) / totalSpan))
+                            let blockW = max(4.0, (endFrac - startFrac) * w)
+                            let clampedX = min(w - blockW, startFrac * w)
+                            let baseColor = colorForDevice(session.deviceID, in: devices)
+                            let isLoud = (session.decibels ?? 0) >= 80
+                            let isFocused = highlightedSessionID == session.id
+                            let normDB = session.decibels.map { min(max(($0 - 45.0) / 50.0, 0.22), 1.0) } ?? 0.44
+                            let blockH = max(10.0, usableH * CGFloat(normDB))
+                            let rect = CGRect(x: clampedX, y: baseBottom - blockH, width: blockW, height: blockH)
+                            let dimmed = (activeFilterID != nil && activeFilterID != session.deviceID)
+                                || (highlightedSessionID != nil && !isFocused)
+                            let blockPath = Path(roundedRect: rect, cornerRadius: min(4.0, blockW * 0.42))
+                            ctx.fill(
+                                blockPath,
+                                with: .color((isLoud ? Palette.volume : baseColor).opacity(dimmed ? 0.22 : 0.92))
+                            )
+                            if isFocused {
+                                ctx.stroke(
+                                    blockPath,
+                                    with: .color(Color.primary.opacity(isDark ? 0.85 : 0.72)),
+                                    lineWidth: 1.4
+                                )
+                            }
+                        }
+
+                        // Current clock marker dot/hairline (strictly <5% warm solar accent)
+                        if nowFrac > 0.01 && nowFrac < 0.995 {
+                            let nowX = nowFrac * w
+                            ctx.fill(
+                                Path(CGRect(x: nowX - 0.6, y: 4, width: 1.2, height: h - 8)),
+                                with: .color(Palette.amber.opacity(0.65))
+                            )
+                            ctx.fill(
+                                Path(ellipseIn: CGRect(x: nowX - 3, y: 2, width: 6, height: 6)),
+                                with: .color(Palette.amber)
+                            )
+                        }
+
+                        // Scrubbing reticle line
+                        if isScrubbingRibbon, let t = scrubbedRibbonTime {
+                            let sf = max(0, min(1, t.timeIntervalSince(dayInterval.start) / totalSpan))
+                            let sx = sf * w
+                            ctx.fill(
+                                Path(CGRect(x: sx - 0.75, y: 2, width: 1.5, height: h - 4)),
+                                with: .color(Color.primary.opacity(0.65))
+                            )
+                        }
+                    }
+
+                    if isScrubbingRibbon, let t = scrubbedRibbonTime, let focused = focusedSession {
+                        let sf = max(0, min(1, t.timeIntervalSince(dayInterval.start) / totalSpan))
+                        let clampedX = min(max(78, sf * width), width - 78)
+                        let dbText = focused.decibels.map { " · \(Int($0.rounded())) dB" } ?? ""
+                        HStack(spacing: 4) {
+                            Circle()
+                                .fill((focused.decibels ?? 0) >= 80 ? Palette.volume : colorForDevice(focused.deviceID, in: devices))
+                                .frame(width: 6, height: 6)
+                            Text("\(formatSessionRange(focused.start, focused.end, dayInterval: dayInterval))\(dbText) · \(L10n.compactLoupeDuration(focused.seconds))")
+                                .font(.caption2.weight(.bold))
+                                .monospacedDigit()
+                                .lineLimit(1)
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .studioFloatingLoupe()
+                        .position(x: clampedX, y: -18)
+                        .allowsHitTesting(false)
+                        .transition(.opacity.combined(with: .scale(scale: 0.94)))
+                    }
+
+                    HorizontalPlotScrubber(
+                        onChange: { x in
+                            let frac = max(0.0, min(1.0, Double(x / width)))
+                            let touched = dayInterval.start.addingTimeInterval(totalSpan * frac)
+                            isScrubbingRibbon = true
+                            scrubbedRibbonTime = touched
+                            if let match = sessions.min(by: { a, b in
+                                let da = touched < a.start ? a.start.timeIntervalSince(touched) : (touched > a.end ? touched.timeIntervalSince(a.end) : 0)
+                                let db = touched < b.start ? b.start.timeIntervalSince(touched) : (touched > b.end ? touched.timeIntervalSince(b.end) : 0)
+                                return da < db
+                            }) {
+                                if highlightedSessionID != match.id {
+                                    TactileEngine.shared.dialTick(intensityNormalized: 0.55, decibels: match.decibels)
+                                    highlightedSessionID = match.id
+                                }
+                            }
+                        },
+                        onEnd: {
+                            withAnimation(reduceMotion ? nil : Motion.snappy) {
+                                isScrubbingRibbon = false
+                            }
+                        }
                     )
                 }
             }
-            .frame(height: 26)
-            .accessibilityHidden(true)
+            .frame(height: 48)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(L10n.tr("calendar.day_timeline_title"))
+            .accessibilityHint(L10n.tr("today.ribbon.hint"))
+            .accessibilityIdentifier("today-session-ribbon")
 
             HStack {
                 Text("00:00")
@@ -1571,6 +2130,146 @@ struct TodayFullScreenStage: View {
             .monospacedDigit()
             .foregroundStyle(Palette.subtleInk)
             .accessibilityHidden(true)
+        }
+    }
+}
+
+// MARK: - Today Circadian Cumulative Trajectory Canvas
+
+private struct TodayPaceTrajectoryCanvas: View {
+    let pace: TodayPaceComparison
+    let scrubbedHour: Double?
+    let isDark: Bool
+    let accent: Color
+    let accentBright: Color
+    let teal: Color
+    let amber: Color
+    let hairline: Color
+
+    var body: some View {
+        Canvas { context, size in
+            let left: CGFloat = 4
+            let right: CGFloat = 4
+            let top: CGFloat = 10
+            let bottom: CGFloat = 8
+            let plotW = max(1, size.width - left - right)
+            let plotH = max(1, size.height - top - bottom)
+
+            let maxToday = pace.todayElapsedSeconds
+            let maxBase = pace.baselineFullDaySeconds
+            let peakY = max(max(maxToday, maxBase) * 1.08, 600.0)
+
+            func pointAt(hourX: Double, seconds: Double) -> CGPoint {
+                let x = left + CGFloat(min(max(hourX / 24.0, 0), 1)) * plotW
+                let yFrac = CGFloat(min(max(seconds / peakY, 0), 1))
+                let y = top + plotH * (1.0 - yFrac)
+                return CGPoint(x: x, y: y)
+            }
+
+            // 1. Subtle 6h vertical guides & baseline hairline
+            var guides = Path()
+            for hr in [0.0, 6.0, 12.0, 18.0, 24.0] {
+                let gx = left + CGFloat(hr / 24.0) * plotW
+                guides.move(to: CGPoint(x: gx, y: top))
+                guides.addLine(to: CGPoint(x: gx, y: top + plotH))
+            }
+            guides.move(to: CGPoint(x: left, y: top + plotH))
+            guides.addLine(to: CGPoint(x: left + plotW, y: top + plotH))
+            context.stroke(guides, with: .color(hairline), lineWidth: 0.6)
+
+            // 2. Typical Baseline Dashed Path (Teal comparison accent) + soft wash
+            var baseLine = Path()
+            var baseFill = Path()
+            for (idx, pt) in pace.points.enumerated() {
+                let p = pointAt(hourX: Double(pt.id), seconds: pt.baselineCumulativeSeconds)
+                if idx == 0 {
+                    baseLine.move(to: p)
+                    baseFill.move(to: CGPoint(x: p.x, y: top + plotH))
+                    baseFill.addLine(to: p)
+                } else {
+                    baseLine.addLine(to: p)
+                    baseFill.addLine(to: p)
+                }
+            }
+            baseFill.addLine(to: CGPoint(x: left + plotW, y: top + plotH))
+            baseFill.closeSubpath()
+            context.fill(baseFill, with: .color(teal.opacity(isDark ? 0.08 : 0.06)))
+            context.stroke(
+                baseLine,
+                with: .color(teal.opacity(0.85)),
+                style: StrokeStyle(lineWidth: 1.8, lineCap: .round, lineJoin: .round, dash: [4.5, 3.5])
+            )
+
+            // 3. Today Cumulative Curve strictly up to nowHourPosition
+            var todayLine = Path()
+            var todayArea = Path()
+            var lastPoint = pointAt(hourX: 0, seconds: 0)
+            todayLine.move(to: lastPoint)
+            todayArea.move(to: CGPoint(x: lastPoint.x, y: top + plotH))
+            todayArea.addLine(to: lastPoint)
+
+            for pt in pace.points where pt.id > 0 {
+                if Double(pt.id) <= pace.nowHourPosition + 0.0001, let cum = pt.todayCumulativeSeconds {
+                    let p = pointAt(hourX: Double(pt.id), seconds: cum)
+                    todayLine.addLine(to: p)
+                    todayArea.addLine(to: p)
+                    lastPoint = p
+                }
+            }
+            if pace.nowHourPosition > floor(pace.nowHourPosition) + 0.001 || pace.nowHourPosition == 0 {
+                let liveP = pointAt(hourX: pace.nowHourPosition, seconds: pace.todayElapsedSeconds)
+                todayLine.addLine(to: liveP)
+                todayArea.addLine(to: liveP)
+                lastPoint = liveP
+            }
+            todayArea.addLine(to: CGPoint(x: lastPoint.x, y: top + plotH))
+            todayArea.closeSubpath()
+
+            context.fill(
+                todayArea,
+                with: .linearGradient(
+                    Gradient(colors: [accent.opacity(isDark ? 0.24 : 0.16), accent.opacity(0.02)]),
+                    startPoint: CGPoint(x: left, y: top),
+                    endPoint: CGPoint(x: left, y: top + plotH)
+                )
+            )
+            context.stroke(
+                todayLine,
+                with: .color(isDark ? accentBright : accent),
+                style: StrokeStyle(lineWidth: 2.6, lineCap: .round, lineJoin: .round)
+            )
+
+            // 4. Live Solar Amber Anchor Bead (<5% warm touch at exact current minute)
+            context.fill(
+                Path(ellipseIn: CGRect(x: lastPoint.x - 8, y: lastPoint.y - 8, width: 16, height: 16)),
+                with: .color(amber.opacity(0.24))
+            )
+            context.fill(
+                Path(ellipseIn: CGRect(x: lastPoint.x - 4.2, y: lastPoint.y - 4.2, width: 8.4, height: 8.4)),
+                with: .color(amber)
+            )
+
+            // 5. Active Scrubber Vertical Reticle & Dual Anchors
+            if let hr = scrubbedHour {
+                let sx = left + CGFloat(min(max(hr / 24.0, 0), 1)) * plotW
+                var ret = Path()
+                ret.move(to: CGPoint(x: sx, y: top))
+                ret.addLine(to: CGPoint(x: sx, y: top + plotH))
+                context.stroke(ret, with: .color(amber.opacity(0.75)), lineWidth: 1.2)
+
+                let bp = pointAt(hourX: hr, seconds: pace.interpolatedBaselineSeconds(atHourPosition: hr))
+                context.fill(
+                    Path(ellipseIn: CGRect(x: bp.x - 3.5, y: bp.y - 3.5, width: 7, height: 7)),
+                    with: .color(teal)
+                )
+                if let tSec = pace.interpolatedTodaySeconds(atHourPosition: hr) {
+                    let tp = pointAt(hourX: hr, seconds: tSec)
+                    context.fill(
+                        Path(ellipseIn: CGRect(x: tp.x - 4, y: tp.y - 4, width: 8, height: 8)),
+                        with: .color(isDark ? accentBright : accent)
+                    )
+                }
+            }
         }
     }
 }

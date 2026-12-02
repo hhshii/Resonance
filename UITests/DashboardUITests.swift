@@ -58,16 +58,27 @@ import XCTest
         XCTAssertTrue(element("overview-total-duration", in: app).waitForExistence(timeout: 8))
         screenshot("02-总览-全部耳机")
 
-        // 2. Top-bar compact time range menu
-        let rangeMenu = app.buttons["top-range-menu"]
-        XCTAssertTrue(rangeMenu.waitForExistence(timeout: 4))
-        rangeMenu.tap()
-        let r30 = app.buttons["inline-range-30"]
-        if r30.waitForExistence(timeout: 3) {
+        // 2. Top-bar unified Filter sheet entry
+        let filterButton = app.buttons["top-filter-button"]
+        XCTAssertTrue(filterButton.waitForExistence(timeout: 4), "顶栏应提供统一筛选入口")
+        XCTAssertFalse(app.buttons["top-range-menu"].exists, "顶栏不应再拆分单独的时间菜单")
+        XCTAssertFalse(app.buttons["top-device-menu"].exists, "顶栏不应再拆分单独的耳机菜单")
+        filterButton.tap()
+        let r30 = app.buttons["filter-range-30"]
+        if r30.waitForExistence(timeout: 4) {
             r30.tap()
-            rangeMenu.tap()
-            let rAll = app.buttons["inline-range-0"]
-            if rAll.waitForExistence(timeout: 3) { rAll.tap() }
+            let doneBtn = app.buttons["filter-done-button"]
+            if doneBtn.waitForExistence(timeout: 2) { doneBtn.tap() }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.35))
+            filterButton.tap()
+            let resetBtn = app.buttons["filter-reset-button"]
+            if resetBtn.waitForExistence(timeout: 3) && resetBtn.isEnabled {
+                resetBtn.tap()
+            } else {
+                let rAll = app.buttons["filter-range-0"]
+                if rAll.waitForExistence(timeout: 2) { rAll.tap() }
+            }
+            if doneBtn.waitForExistence(timeout: 2) { doneBtn.tap() }
         }
 
         // 3. Tap hero button -> jumps directly to Stats -> Clock (360° Chronometer, no redundant hourly sheet!)
@@ -207,6 +218,11 @@ import XCTest
         app.swipeDown()
         app.buttons["hardware-mode-对比"].tap()
         screenshot("11-耳机-100%占比对比")
+        let swapButton = app.buttons["compare-swap-button"]
+        XCTAssertTrue(swapButton.waitForExistence(timeout: 3), "双机对比页应提供一键互换按钮")
+        swapButton.tap()
+        RunLoop.current.run(until: Date().addingTimeInterval(0.35))
+        XCTAssertTrue(swapButton.exists)
     }
 
     func testResonance82DarkAndEnglish() {
@@ -661,6 +677,78 @@ import XCTest
             element("day-detail-device-0", in: app).tap()
             screenshot("DayDetail-02-Filtered")
         }
+    }
+
+    func testPhase1AcousticSanctuaryPaceAndDeviceScope() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = launchSettings + ["-ResonanceUITestSeed"]
+        app.launch()
+
+        // 1. Today tab: Circadian Pace trajectory + 48pt interactive session ribbon & row sync
+        XCTAssertTrue(element("today-total-duration", in: app).waitForExistence(timeout: 15))
+        let paceCard = element("today-pace-card", in: app)
+        XCTAssertTrue(paceCard.waitForExistence(timeout: 6), "今日页应展示实时节奏对照卡")
+        screenshot("Phase1-01-Today-LivePace")
+
+        app.swipeUp()
+        let ribbon = element("today-session-ribbon", in: app)
+        XCTAssertTrue(ribbon.waitForExistence(timeout: 5), "今日页应渲染 48pt 声压分段条")
+        let session0 = app.buttons["today-detail-session-0"]
+        if session0.waitForExistence(timeout: 4) {
+            session0.tap()
+            RunLoop.current.run(until: Date().addingTimeInterval(0.35))
+        }
+        screenshot("Phase1-02-Today-SessionRibbon")
+
+        // 2. Unified Filter Sheet on Overview (combines Time Range + Headphone scope in one panel)
+        tapNativeTab("总览", in: app)
+        XCTAssertTrue(element("overview-total-duration", in: app).waitForExistence(timeout: 8))
+        let filterButton = app.buttons["top-filter-button"]
+        XCTAssertTrue(filterButton.waitForExistence(timeout: 5), "总览页顶栏应提供统一筛选入口")
+        filterButton.tap()
+        XCTAssertTrue(element("filter-range-card", in: app).waitForExistence(timeout: 4))
+        let secondOption = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'filter-device-' AND identifier != 'filter-device-all'")).firstMatch
+        if secondOption.waitForExistence(timeout: 4) {
+            secondOption.tap()
+            let range30 = app.buttons["filter-range-30"]
+            if range30.waitForExistence(timeout: 2) {
+                range30.tap()
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.35))
+            screenshot("Phase1-03a-UnifiedFilterSheet")
+            let doneBtn = app.buttons["filter-done-button"]
+            if doneBtn.waitForExistence(timeout: 2) {
+                doneBtn.tap()
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.55))
+            screenshot("Phase1-03-Overview-ScopedDevice")
+            filterButton.tap()
+            let resetBtn = app.buttons["filter-reset-button"]
+            if resetBtn.waitForExistence(timeout: 3) && resetBtn.isEnabled {
+                resetBtn.tap()
+            } else {
+                let allBtn = app.buttons["filter-device-all"]
+                if allBtn.waitForExistence(timeout: 2) { allBtn.tap() }
+                let allRange = app.buttons["filter-range-0"]
+                if allRange.waitForExistence(timeout: 2) { allRange.tap() }
+            }
+            if doneBtn.waitForExistence(timeout: 2) {
+                doneBtn.tap()
+                RunLoop.current.run(until: Date().addingTimeInterval(0.45))
+            }
+        }
+
+        // 3. Stats -> Pure 24h Clock & removed Sound Pressure section/lens checks
+        tapNativeTab("统计", in: app)
+        let clockTab = element("charts-section-表盘", in: app)
+        XCTAssertTrue(clockTab.waitForExistence(timeout: 8))
+        XCTAssertFalse(element("charts-section-声压", in: app).exists, "统计页不应再包含声压页签")
+        clockTab.tap()
+        XCTAssertTrue(element("chronometer-active-reading", in: app).waitForExistence(timeout: 6))
+        XCTAssertFalse(app.buttons["chronometer-lens-level"].exists, "24h 表盘不应再包含时长/声压切换开关")
+        XCTAssertFalse(app.buttons["matrix-lens-level"].exists, "星期与时段矩阵不应再包含时长/声压切换开关")
+        screenshot("Phase1-04-Clock-UnifiedDuration")
     }
 
     private func tapNativeTab(_ title: String, in app: XCUIApplication) {
