@@ -10,7 +10,7 @@ import type { LocaleCode, LocaleOption, SiteStrings } from "./locales/types";
 import { zhHans } from "./locales/zh-Hans";
 import { zhHant } from "./locales/zh-Hant";
 
-export type { HardwareChapterItem, LocaleCode, LocaleOption, SiteStrings } from "./locales/types";
+export type { LocaleCode, LocaleOption, SiteStrings } from "./locales/types";
 
 export const LOCALE_OPTIONS: LocaleOption[] = [
   { code: "zh-Hans", nativeName: "简体中文", shortLabel: "简中", htmlLang: "zh-CN" },

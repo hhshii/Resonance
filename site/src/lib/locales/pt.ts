@@ -6,6 +6,7 @@ export const pt: SiteStrings = {
   supportPageTitle: "Suporte e FAQ — Resonance",
   brand: "Resonance",
   nav: {
+    menuLabel: "Navegação do site",
     overview: "Visão geral",
     privacy: "Privacidade",
     support: "Suporte",
@@ -20,23 +21,18 @@ export const pt: SiteStrings = {
       "Lê os registros de áudio do Apple Saúde direto no seu dispositivo — anos de reprodução, ritmo de 24 horas, níveis sonoros equivalentes e o arquivo de cada fone.",
     primaryCta: "Baixar",
     secondaryCta: "Arquitetura de privacidade",
+    compatibility: "Requer iOS 18 ou iPadOS 18 ou posterior",
     screenAlt: "Prévia interativa do Resonance",
     mock: {
+      demoLabel: "Dados de exemplo",
+      rangeLabel: "Período",
       ranges: ["Tudo", "30 d", "7 d"],
       totalLabel: "Reprodução total",
-      totalValues: ["861 h 04 m", "48 h 20 m", "11 h 45 m"],
-      daysLabel: "Dias ativos",
-      daysValues: ["562 / 759 d", "27 / 30 d", "7 / 7 d"],
-      avgDbLabel: "Nível médio",
-      safeHint: "95 % abaixo de 80 dB",
-      streakLabel: "Sequência",
-      streakValues: ["8 dias", "6 dias", "7 dias"],
-      topGearLabel: "Principal",
-      heatmapTitle: "Mapa anual de escuta",
-      heatmapLegendLow: "Pouco",
-      heatmapLegendHigh: "Muito",
-      avgLineLabel: "Média 7 dias",
-      minPerDaySuffix: " min/dia",
+      daysLabel: "Dias de reprodução",
+      daysRatio: (recorded, span) => `${recorded} / ${span} dias`,
+      averageLabel: "Média por dia ativo",
+      weekdays: "Seg–dom",
+      topGearLabel: "Fones mais usados",
     },
   },
   scrubLines: [
@@ -49,9 +45,7 @@ export const pt: SiteStrings = {
   highlights: {
     title: "Principais destaques.",
     hint: "Deslize para o lado ou interaja diretamente em cada cartão",
-    prevAria: "Destaque anterior",
-    nextAria: "Próximo destaque",
-    slideAria: (n) => `Ir para destaque ${n}`,
+    features: ["Histórico", "Horários", "Fones", "Pôsteres"],
     slide1Title1: "Anos de escuta.",
     slide1Title2: "Claros de relance.",
     slide1Body:
@@ -59,6 +53,13 @@ export const pt: SiteStrings = {
     slide1Stat1Suffix: " h",
     slide1Stat1Label: "Total demonstrativo em 759 dias",
     slide1Stat2Label: "Tempo abaixo de 80 dB(A)",
+    heatmapTitle: "Mapa anual de escuta",
+    heatmapLegendLow: "Pouco",
+    heatmapLegendHigh: "Muito",
+    minPerDaySuffix: " min/dia",
+    dailyDemoTitle: "Tempo de escuta · exemplo",
+    chooseDay: "Escolha um dia",
+    averageLabel: "Média de 7 dias",
     slide2Title1: "Mostrador 24 horas.",
     slide2Title2: "Seus horários favoritos.",
     slide2Body:
@@ -70,12 +71,11 @@ export const pt: SiteStrings = {
     ],
     noData: "Sem dados",
     ofDay: (pct) => `${pct} % do dia`,
-    slide3Title1: "Cada fone de ouvido.",
-    slide3Title2: "Fiel ao formato real.",
-    slide3Body:
-      "Reconhece mais de 270 modelos com mais de 80 ilustrações transparentes — diferenciando over-ear, in-ear, semi-in-ear e aberto.",
-    shareShort: (pct, db) => `${pct} % · ${db} dB`,
-    gearFooter: (hours, days) => `${hours} · ${days} dias`,
+    gearTitle: "Qual fone você mais usa?",
+    gearBody: "Os quatro modelos estão em ordem de participação no tempo de reprodução da demonstração. Selecione um para ver seu histórico.",
+    gearPeakLabel: "Horário de maior uso",
+    gearLevelLabel: "Nível sonoro equivalente",
+    gearSpanLabel: "Do primeiro ao último registro",
     slide4Title1: "Pôsteres sonoros.",
     slide4Title2: "Seu ano em um quadro.",
     slide4Body:
@@ -84,35 +84,6 @@ export const pt: SiteStrings = {
     themeNames: ["Obsidiana", "Porcelana", "Safira", "Pôr do sol", "Titânio"],
     posterTotal: "861 h 04 m",
     posterTagline: "Ouvinte matinal · Pico 08:00",
-  },
-  hardwareStory: {
-    title: "Cada fone deixa a sua própria assinatura.",
-    subtitle:
-      "A detecção offline por formato calcula separadamente nível equivalente, horário de pico e período de uso.",
-    catalogBadge: "Catálogo offline · 270+ modelos · 80+ imagens transparentes",
-    chapters: [
-      {
-        gearIdx: 0,
-        title: "Over-ear para foco prolongado.",
-        body: "Do trabalho diário a álbuns inteiros, acompanhe o total reproduzido e as faixas de volume mais confortáveis.",
-        metricLabel: "Reprodução · Nível equivalente",
-        metricValue: "572 h · 74 dB(A)",
-      },
-      {
-        gearIdx: 1,
-        title: "Intra-auriculares na rotina de trajeto.",
-        body: "Pausas de até 180 segundos se unem em uma mesma sessão para refletir o ritmo real do dia a dia.",
-        metricLabel: "Participação · Pico",
-        metricValue: "21,4 % · 18:00–19:00",
-      },
-      {
-        gearIdx: 3,
-        title: "Clipes abertos no formato correto.",
-        body: "Separa com rigor modelos abertos, semi-in-ear e intra-auriculares vedados, sem visuais trocados.",
-        metricLabel: "Abaixo de 80 dB · Nível equivalente",
-        metricValue: "99 % · 71 dB(A)",
-      },
-    ],
   },
   privacy: {
     title1: "Seus dados de saúde",
@@ -141,12 +112,10 @@ export const pt: SiteStrings = {
         desc: "Desative a permissão a qualquer momento em Ajustes; apagar o app limpa o cache local.",
       },
     ],
-    readFull: "Ler política de privacidade",
-    openStandalone: "Abrir página de privacidade",
+    readFull: "Ler a política de privacidade completa",
     updatedNote: "Atualizado em: 2026-11-25 · Em conformidade com o Apple HealthKit",
     sheetTitle: "Política de Privacidade — Resonance",
     sheetUpdated: "Vigência e atualização: 2026-11-25",
-    sheetCloseAria: "Fechar política de privacidade",
     sheetIntroLead: "Resonance",
     sheetIntroRest:
       " é um app 100% offline de estatísticas de áudio em fones. Nunca coletamos, enviamos, vendemos ou compartilhamos seus dados pessoais ou de saúde.",
@@ -217,6 +186,8 @@ export const pt: SiteStrings = {
     contactTitle: "Dúvidas ou um modelo de fone para adicionar?",
     contactSubtitle: "Envie um e-mail ao desenvolvedor — resposta usual em até 48 horas.",
     emailBtn: "Enviar e-mail",
+    copyEmail: "Copiar endereço de e-mail",
+    manualCopy: "Copie manualmente o endereço de e-mail acima.",
     copied: "Copiado",
     footnote1:
       "1. O Resonance analisa amostras de reprodução gravadas no Apple Saúde (não tempo passivo de uso). Níveis equivalentes e ≥80 dB(A) não são diagnóstico médico.",
@@ -235,5 +206,4 @@ export const pt: SiteStrings = {
     if (m === 0) return `${h} h`;
     return `${h} h ${m} m`;
   },
-  formatGearHours: (_zhStr, enStr) => enStr,
 };

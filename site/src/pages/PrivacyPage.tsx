@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { Lock } from "lucide-react";
-import { Reveal, SpecularCard } from "@/components/AppleEffects";
+import { Reveal } from "@/components/AppleEffects";
 import { STRINGS, type LocaleCode } from "@/lib/i18n";
 import { CONTACT_EMAIL } from "@/lib/showcase-data";
 
@@ -31,16 +31,16 @@ export function PrivacyPage({ locale }: { locale: LocaleCode }) {
             <p className="mt-4 text-[12px] text-[#86868B]">{t.privacy.updatedNote}</p>
           </div>
 
-          <div className="mt-12 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+          <div className="mt-12 grid grid-cols-2 gap-3 [--entry-opacity:1] sm:gap-4 lg:grid-cols-4">
             {t.privacy.cards.map((item, idx) => (
-              <Reveal key={item.title} delayMs={idx * 60}>
-                <SpecularCard className="h-full rounded-[22px] bg-[#161617] p-5 ring-1 ring-white/[0.08] sm:p-6">
+              <Reveal key={item.title} order={idx}>
+                <div className="h-full rounded-[22px] bg-[#161617] p-5 ring-1 ring-white/[0.08] sm:p-6">
                   <div className="font-num text-[22px] font-semibold tracking-tight text-white sm:text-[28px]">
                     {item.val}
                   </div>
                   <div className="mt-2 text-[14px] font-medium text-[#F5F5F7]">{item.title}</div>
                   <p className="mt-1.5 text-[13px] leading-relaxed text-[#86868B]">{item.desc}</p>
-                </SpecularCard>
+                </div>
               </Reveal>
             ))}
           </div>

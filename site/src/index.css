@@ -9,6 +9,11 @@
   --apple-surface: #f5f5f7;
   --apple-ease: cubic-bezier(0.22, 1, 0.36, 1);
   --apple-spring-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --section-arrival-time: 680ms;
+  --artwork-arrival-time: 840ms;
+  --feature-arrival-time: 1000ms;
+  /* Keep the middle of the movement visible through the second half. */
+  --showcase-ease: cubic-bezier(0.38, 0.16, 0.55, 0.88);
 }
 
 @layer base {
@@ -24,7 +29,6 @@
       sans-serif;
     color: var(--apple-ink);
     background-color: #ffffff;
-    scroll-behavior: smooth;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
@@ -80,6 +84,82 @@
   font-weight: 600;
 }
 
+.reading-wave {
+  position: relative;
+  width: clamp(136px, 20vw, 190px);
+  margin-bottom: 24px;
+  color: #bccadb;
+}
+.reading-wave svg {
+  display: block;
+  width: 100%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.8;
+  stroke-linecap: round;
+}
+.reading-wave-window {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  color: var(--apple-blue);
+}
+
+/* Entry runs on a clock after visibility is confirmed. Only the children move. */
+@keyframes artwork-arrival {
+  from {
+    opacity: var(--entry-opacity, 0.55);
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes waveform-arrival {
+  from { transform: translateX(var(--wave-offset)); }
+  to { transform: translateX(0); }
+}
+
+@media screen and (prefers-reduced-motion: no-preference) {
+  .hero-intro > :nth-child(2) { --entry-delay: 30ms; }
+  .hero-intro > :nth-child(3) { --entry-delay: 60ms; }
+  .hero-intro > :nth-child(4) { --entry-delay: 90ms; }
+
+  .hero-intro[data-entry="waiting"] > *,
+  .reading-passage[data-entry="waiting"] .apple-scrub-copy,
+  .reading-line[data-entry="waiting"] .apple-scrub-copy,
+  .apple-reveal[data-entry="waiting"] > .reveal-content {
+    opacity: var(--entry-opacity, 0.55);
+    transform: translateY(16px);
+  }
+
+  .hero-intro[data-entry="visible"] > *,
+  .reading-passage[data-entry="visible"] .reading-line[data-entry="visible"] .apple-scrub-copy,
+  .apple-reveal[data-entry="visible"] > .reveal-content {
+    animation: artwork-arrival var(--entry-time, var(--section-arrival-time)) var(--showcase-ease)
+      var(--entry-delay, 0ms) backwards;
+  }
+
+  /* Move the window and its artwork equally in opposite directions. The blue
+     bars line up with the grey bars throughout the reveal without repainting the SVG. */
+  .reading-wave-window { --wave-offset: -100%; }
+  .reading-wave-fill { --wave-offset: 100%; }
+  .reading-passage[data-entry="waiting"] :is(.reading-wave-window, .reading-wave-fill) {
+    transform: translateX(var(--wave-offset));
+  }
+  .reading-passage[data-entry="visible"] :is(.reading-wave-window, .reading-wave-fill) {
+    animation: waveform-arrival var(--feature-arrival-time) var(--showcase-ease);
+  }
+
+  .reveal-content:has(:focus-visible),
+  .hero-intro > :has(:focus-visible) {
+    opacity: 1 !important;
+    transform: none !important;
+  }
+}
+
 /* Apple Translucent Local Nav */
 .apple-local-nav {
   background: rgba(255, 255, 255, 0.78);
@@ -99,6 +179,31 @@
     background-color 220ms ease-out;
 }
 
+@media (width < 48rem) {
+  .apple-local-nav,
+  .apple-local-nav-dark {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .apple-local-nav { background: rgb(255 255 255 / 97%); }
+  .apple-local-nav-dark { background: rgb(12 12 14 / 97%); }
+}
+
+.nav-reading-progress {
+  transform: scaleX(0);
+}
+@keyframes nav-reading-progress {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+@supports (animation-timeline: scroll(root block)) and (animation-range: 24px 100%) {
+  .nav-reading-progress {
+    animation: nav-reading-progress auto linear both;
+    animation-timeline: scroll(root block);
+    animation-range: 24px 100%;
+  }
+}
+
 /* Instant pointer-down physical response (Apple Fluid Interfaces §1) */
 .apple-press {
   transition:
@@ -109,11 +214,13 @@
     opacity 180ms ease-out;
 }
 .apple-press:active {
-  transform: scale(0.968);
+  transform: scale(0.975);
+  transition-duration: 70ms;
 }
 
 /* Clean hidden scrollbar for Apple Highlights Horizontal Carousel */
 .apple-carousel {
+  position: relative;
   scrollbar-width: none;
   -ms-overflow-style: none;
   -webkit-overflow-scrolling: touch;
@@ -122,128 +229,10 @@
   display: none;
 }
 
-/* Scroll-triggered gentle Apple reveal */
-.apple-reveal {
-  opacity: 0;
-  transform: translateY(24px) scale(0.988);
-  transition:
-    opacity 620ms var(--apple-ease),
-    transform 700ms var(--apple-ease);
-  will-change: transform, opacity;
-}
-.apple-reveal[data-visible="true"] {
-  opacity: 1;
-  transform: translateY(0) scale(1);
-}
-
-/* Blur-bridged hardware morph (Apple / Emil Kowalski technique) */
-@keyframes apple-morph-in {
-  from {
-    opacity: 0;
-    filter: blur(8px);
-    transform: translateY(14px) scale(0.94);
-  }
-  to {
-    opacity: 1;
-    filter: blur(0px);
-    transform: translateY(0) scale(1);
-  }
-}
-
-.apple-morph-in {
-  animation: apple-morph-in 420ms var(--apple-ease) both;
-}
-
-/* Concentric acoustic wave gentle ambient pulse */
-@keyframes apple-ring-pulse {
-  0%,
-  100% {
-    opacity: var(--ring-min, 0.14);
-  }
-  50% {
-    opacity: var(--ring-max, 0.3);
-  }
-}
-
-.apple-ring-pulse {
-  animation: apple-ring-pulse var(--ring-dur, 6s) ease-in-out var(--ring-delay, 0s) infinite;
-}
-
-/* Sheet / Menu Materialization */
-@keyframes apple-sheet-in {
-  from {
-    opacity: 0;
-    transform: translateY(16px) scale(0.965);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
-@keyframes apple-scrim-in {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
-.apple-sheet {
-  animation: apple-sheet-in 300ms var(--apple-ease) both;
-}
-
-.apple-scrim {
-  animation: apple-scrim-in 200ms ease-out both;
-}
-
-/* Specular rim card sheen on fine pointer desktop */
-.apple-specular {
-  position: relative;
-  overflow: hidden;
-}
-.apple-specular::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  pointer-events: none;
-  opacity: 0;
-  background: radial-gradient(
-    360px circle at var(--spot-x, 50%) var(--spot-y, 50%),
-    rgba(255, 255, 255, 0.13),
-    transparent 65%
-  );
-  transition: opacity 260ms ease-out;
-}
-@media (hover: hover) and (pointer: fine) {
-  .apple-specular:hover::after {
-    opacity: 1;
-  }
-}
-
 /* Reduced Motion & Reduced Transparency (Apple HIG §14) */
 @media (prefers-reduced-motion: reduce) {
-  html {
-    scroll-behavior: auto;
-  }
-  .apple-reveal {
-    opacity: 1;
-    transform: none;
-    transition: opacity 200ms ease;
-  }
-  .apple-morph-in {
-    animation: apple-scrim-in 180ms ease both;
-  }
-  .apple-ring-pulse {
-    animation: none !important;
-  }
   .apple-press:active {
     transform: none !important;
-  }
-  .apple-sheet {
-    animation: apple-scrim-in 180ms ease both;
   }
 }
 

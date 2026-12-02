@@ -6,6 +6,7 @@ export const de: SiteStrings = {
   supportPageTitle: "Support & FAQ — Resonance",
   brand: "Resonance",
   nav: {
+    menuLabel: "Website-Navigation",
     overview: "Überblick",
     privacy: "Datenschutz",
     support: "Support",
@@ -20,23 +21,18 @@ export const de: SiteStrings = {
       "Liest deine vorhandenen Kopfhörer-Audiowerte direkt aus Apple Health auf deinem Gerät — für Wiedergabezeit, 24-Stunden-Rhythmus, äquivalente Lautstärke und dein Kopfhörer-Archiv.",
     primaryCta: "Laden",
     secondaryCta: "Lokale Datenschutz-Architektur",
+    compatibility: "Ab iOS 18 oder iPadOS 18",
     screenAlt: "Interaktive Übersicht von Resonance",
     mock: {
+      demoLabel: "Demodaten",
+      rangeLabel: "Zeitraum",
       ranges: ["Alle", "30 T.", "7 T."],
       totalLabel: "Wiedergabezeit",
-      totalValues: ["861 Std. 4 Min.", "48 Std. 20 Min.", "11 Std. 45 Min."],
-      daysLabel: "Aktive Tage",
-      daysValues: ["562 / 759 T.", "27 / 30 T.", "7 / 7 T."],
-      avgDbLabel: "Ø Pegel",
-      safeHint: "95 % unter 80 dB",
-      streakLabel: "Serie",
-      streakValues: ["8 Tage", "6 Tage", "7 Tage"],
-      topGearLabel: "Favorit",
-      heatmapTitle: "Jahres-Hörprofil",
-      heatmapLegendLow: "Wenig",
-      heatmapLegendHigh: "Viel",
-      avgLineLabel: "7-Tage-Schnitt",
-      minPerDaySuffix: " Min./Tag",
+      daysLabel: "Tage mit Wiedergabe",
+      daysRatio: (recorded, span) => `${recorded} / ${span} T.`,
+      averageLabel: "Pro aktivem Tag",
+      weekdays: "Mo–So",
+      topGearLabel: "Meistgenutzter Kopfhörer",
     },
   },
   scrubLines: [
@@ -49,9 +45,7 @@ export const de: SiteStrings = {
   highlights: {
     title: "Die Highlights.",
     hint: "Wische seitlich oder teste direkt in jeder Karte",
-    prevAria: "Vorheriges Highlight",
-    nextAria: "Nächstes Highlight",
-    slideAria: (n) => `Zu Highlight ${n}`,
+    features: ["Hörprofil", "Tageszeiten", "Kopfhörer", "Poster"],
     slide1Title1: "Jahre voller Klang.",
     slide1Title2: "Sofort im Blick.",
     slide1Body:
@@ -59,6 +53,13 @@ export const de: SiteStrings = {
     slide1Stat1Suffix: " Std.",
     slide1Stat1Label: "Demo-Datensatz über 759 Tage",
     slide1Stat2Label: "Zeit unter 80 dB(A)",
+    heatmapTitle: "Jahres-Hörprofil",
+    heatmapLegendLow: "Wenig",
+    heatmapLegendHigh: "Viel",
+    minPerDaySuffix: " Min./Tag",
+    dailyDemoTitle: "Tägliche Hörzeit · Demo",
+    chooseDay: "Tag auswählen",
+    averageLabel: "7-Tage-Mittel",
     slide2Title1: "360°-Tagesring.",
     slide2Title2: "Deine besten Hörstunden.",
     slide2Body:
@@ -70,12 +71,11 @@ export const de: SiteStrings = {
     ],
     noData: "Keine Daten",
     ofDay: (pct) => `${pct} % des Tages`,
-    slide3Title1: "Jeder Kopfhörer.",
-    slide3Title2: "Passend nach Bauform.",
-    slide3Body:
-      "Erkennt über 270 Kopfhörermodelle mit über 80 transparenten Gerätegrafiken — sauber getrennt nach Over-Ear, In-Ear, Semi-In-Ear und Open-Ear.",
-    shareShort: (pct, db) => `${pct} % · ${db} dB`,
-    gearFooter: (hours, days) => `${hours} · ${days} Tage`,
+    gearTitle: "Welchen Kopfhörer nutzt du am meisten?",
+    gearBody: "Die vier Modelle sind nach ihrem Anteil an der Wiedergabezeit in den Demodaten sortiert. Wähle eines, um seinen Hörverlauf zu sehen.",
+    gearPeakLabel: "Meistgehörte Stunde",
+    gearLevelLabel: "Äquivalenter Schallpegel",
+    gearSpanLabel: "Erster bis letzter Eintrag",
     slide4Title1: "Klangposter.",
     slide4Title2: "Dein Jahr im Bild.",
     slide4Body:
@@ -84,35 +84,6 @@ export const de: SiteStrings = {
     themeNames: ["Obsidian", "Porzellan", "Saphir", "Sonnenuntergang", "Titan"],
     posterTotal: "861 Std. 4 Min.",
     posterTagline: "Morgenhörer · 08:00 Peak",
-  },
-  hardwareStory: {
-    title: "Jeder Kopfhörer hinterlässt seine eigene Spur.",
-    subtitle:
-      "Offline-Erkennung nach realer Bauform ermittelt Schallpegel, Spitzenzeiten und Begleitzeitraum getrennt pro Gerät.",
-    catalogBadge: "Offline-Katalog · 270+ Modelle · 80+ transparente Grafiken",
-    chapters: [
-      {
-        gearIdx: 0,
-        title: "Over-Ear-Fokus für lange Sessions.",
-        body: "Von konzentrierter Arbeit bis zum kompletten Album: sieh Gesamtdauer, Tagesschnitt und angenehme Lautstärkebereiche auf einen Blick.",
-        metricLabel: "Wiedergabe · Äquivalenter Pegel",
-        metricValue: "572 Std. · 74 dB(A)",
-      },
-      {
-        gearIdx: 1,
-        title: "In-Ear-Begleiter für jeden Weg.",
-        body: "Kurze Pausen bis 180 Sekunden werden zu einer Session zusammengefasst, damit dein täglicher Pendelrhythmus echt abgebildet wird.",
-        metricLabel: "Anteil · Spitzenzeit",
-        metricValue: "21,4 % · 18:00–19:00",
-      },
-      {
-        gearIdx: 3,
-        title: "Open-Ear-Clips exakt dargestellt.",
-        body: "Open-Ear-Clips, Semi-In-Ears und klassische In-Ears werden strikt getrennt — ohne falsche Platzhaltergrafiken.",
-        metricLabel: "Unter 80 dB · Äquivalenter Pegel",
-        metricValue: "99 % · 71 dB(A)",
-      },
-    ],
   },
   privacy: {
     title1: "Deine Gesundheitsdaten",
@@ -142,11 +113,9 @@ export const de: SiteStrings = {
       },
     ],
     readFull: "Datenschutzerklärung lesen",
-    openStandalone: "Datenschutz-Seite öffnen",
     updatedNote: "Stand: 2026-11-25 · Gemäß Apple HealthKit-Richtlinien",
     sheetTitle: "Resonance Datenschutzerklärung",
     sheetUpdated: "Stand & Aktualisierung: 2026-11-25",
-    sheetCloseAria: "Datenschutzerklärung schließen",
     sheetIntroLead: "Resonance",
     sheetIntroRest:
       " ist eine 100 % lokal arbeitende App für Kopfhörer-Hörstatistiken. Wir erheben, übertragen, verkaufen oder teilen keinerlei persönliche oder gesundheitsbezogene Daten.",
@@ -217,6 +186,8 @@ export const de: SiteStrings = {
     contactTitle: "Fragen oder ein fehlendes Kopfhörermodell?",
     contactSubtitle: "Schreib dem Entwickler per E-Mail — Antwort meist innerhalb von 48 Stunden.",
     emailBtn: "E-Mail senden",
+    copyEmail: "E-Mail-Adresse kopieren",
+    manualCopy: "Bitte kopiere die oben stehende E-Mail-Adresse manuell.",
     copied: "Kopiert",
     footnote1:
       "1. Resonance wertet ausschließlich aktive Audiowiedergabe-Samples aus Apple Health aus (keine reine Tragezeit). Äquivalente Pegel und Anteile ≥80 dB(A) sind keine medizinische Diagnose.",
@@ -235,5 +206,4 @@ export const de: SiteStrings = {
     if (m === 0) return `${h} Std.`;
     return `${h} Std. ${m} Min.`;
   },
-  formatGearHours: (_zhStr, enStr) => enStr,
 };

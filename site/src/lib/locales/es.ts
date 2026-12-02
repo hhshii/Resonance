@@ -6,6 +6,7 @@ export const es: SiteStrings = {
   supportPageTitle: "Soporte y FAQ — Resonance",
   brand: "Resonance",
   nav: {
+    menuLabel: "Navegación del sitio",
     overview: "Resumen",
     privacy: "Privacidad",
     support: "Soporte",
@@ -20,23 +21,18 @@ export const es: SiteStrings = {
       "Lee directamente los registros de audio de Apple Salud en tu dispositivo: años de reproducción, ritmo de 24 horas, niveles equivalentes y el archivo de cada auricular.",
     primaryCta: "Descargar",
     secondaryCta: "Arquitectura de privacidad",
+    compatibility: "Requiere iOS 18 o iPadOS 18 o posterior",
     screenAlt: "Vista interactiva de Resonance",
     mock: {
+      demoLabel: "Datos de ejemplo",
+      rangeLabel: "Intervalo de fechas",
       ranges: ["Todo", "30 d", "7 d"],
       totalLabel: "Reproducción",
-      totalValues: ["861 h 04 m", "48 h 20 m", "11 h 45 m"],
-      daysLabel: "Días activos",
-      daysValues: ["562 / 759 d", "27 / 30 d", "7 / 7 d"],
-      avgDbLabel: "Nivel medio",
-      safeHint: "95 % bajo 80 dB",
-      streakLabel: "Racha",
-      streakValues: ["8 días", "6 días", "7 días"],
-      topGearLabel: "Principal",
-      heatmapTitle: "Huella anual de escucha",
-      heatmapLegendLow: "Poco",
-      heatmapLegendHigh: "Mucho",
-      avgLineLabel: "Media 7 días",
-      minPerDaySuffix: " min/día",
+      daysLabel: "Días con reproducción",
+      daysRatio: (recorded, span) => `${recorded} / ${span} días`,
+      averageLabel: "Media por día activo",
+      weekdays: "Lun–dom",
+      topGearLabel: "Auriculares más usados",
     },
   },
   scrubLines: [
@@ -49,9 +45,7 @@ export const es: SiteStrings = {
   highlights: {
     title: "Lo más destacado.",
     hint: "Desliza hacia los lados o interactúa dentro de cada tarjeta",
-    prevAria: "Destacado anterior",
-    nextAria: "Siguiente destacado",
-    slideAria: (n) => `Ir al destacado ${n}`,
+    features: ["Huella", "Horarios", "Auriculares", "Pósteres"],
     slide1Title1: "Años de escucha.",
     slide1Title2: "Claros de un vistazo.",
     slide1Body:
@@ -59,6 +53,13 @@ export const es: SiteStrings = {
     slide1Stat1Suffix: " h",
     slide1Stat1Label: "Total de demostración en 759 días",
     slide1Stat2Label: "Tiempo por debajo de 80 dB(A)",
+    heatmapTitle: "Huella anual de escucha",
+    heatmapLegendLow: "Poco",
+    heatmapLegendHigh: "Mucho",
+    minPerDaySuffix: " min/día",
+    dailyDemoTitle: "Escucha diaria · demo",
+    chooseDay: "Elige un día",
+    averageLabel: "Media de 7 días",
     slide2Title1: "Dial de 24 horas.",
     slide2Title2: "Tus horas doradas.",
     slide2Body:
@@ -70,12 +71,11 @@ export const es: SiteStrings = {
     ],
     noData: "Sin datos",
     ofDay: (pct) => `${pct} % del día`,
-    slide3Title1: "Cada auricular.",
-    slide3Title2: "Fiel a su formato.",
-    slide3Body:
-      "Reconoce más de 270 modelos con más de 80 gráficos transparentes, diferenciando diadema, in-ear, semi-in-ear y formato abierto con comparativas.",
-    shareShort: (pct, db) => `${pct} % · ${db} dB`,
-    gearFooter: (hours, days) => `${hours} · ${days} días`,
+    gearTitle: "¿Qué auriculares usas más?",
+    gearBody: "Estos cuatro modelos están ordenados por su porcentaje del tiempo de reproducción en la demo. Elige uno para ver su historial.",
+    gearPeakLabel: "Hora de mayor uso",
+    gearLevelLabel: "Nivel sonoro equivalente",
+    gearSpanLabel: "Del primer al último registro",
     slide4Title1: "Pósteres sonoros.",
     slide4Title2: "Tu año en una imagen.",
     slide4Body:
@@ -84,35 +84,6 @@ export const es: SiteStrings = {
     themeNames: ["Obsidiana", "Porcelana", "Zafiro", "Atardecer", "Titanio"],
     posterTotal: "861 h 04 m",
     posterTagline: "Oyente matutino · Pico 08:00",
-  },
-  hardwareStory: {
-    title: "Cada auricular deja su propia huella.",
-    subtitle:
-      "La identificación local por formato calcula de forma independiente nivel equivalente, pico horario y días de uso.",
-    catalogBadge: "Catálogo local · 270+ modelos · 80+ gráficos transparentes",
-    chapters: [
-      {
-        gearIdx: 0,
-        title: "Diadema para largas sesiones de enfoque.",
-        body: "Del trabajo diario a discos completos: consulta horas acumuladas y franjas de volumen cómodas.",
-        metricLabel: "Reproducción · Nivel equivalente",
-        metricValue: "572 h · 74 dB(A)",
-      },
-      {
-        gearIdx: 1,
-        title: "Intraurales para el pulso diario.",
-        body: "Las pausas de hasta 180 segundos se agrupan en una sola sesión para reflejar tu rutina real de desplazamientos.",
-        metricLabel: "Cuota · Franja pico",
-        metricValue: "21,4 % · 18:00–19:00",
-      },
-      {
-        gearIdx: 3,
-        title: "Clips abiertos con su forma real.",
-        body: "Distingue con rigor entre formato abierto, semi-in-ear e in-ear sellado, sin gráficos genéricos equivocados.",
-        metricLabel: "Bajo 80 dB · Nivel equivalente",
-        metricValue: "99 % · 71 dB(A)",
-      },
-    ],
   },
   privacy: {
     title1: "Tus datos de salud",
@@ -141,12 +112,10 @@ export const es: SiteStrings = {
         desc: "Revoca el permiso en cualquier momento desde Ajustes; borrar la app elimina la caché local.",
       },
     ],
-    readFull: "Leer política de privacidad",
-    openStandalone: "Abrir página de privacidad",
+    readFull: "Leer la política de privacidad completa",
     updatedNote: "Actualizado: 2026-11-25 · Cumple con las directrices de Apple HealthKit",
     sheetTitle: "Política de privacidad de Resonance",
     sheetUpdated: "Vigente y actualizada: 2026-11-25",
-    sheetCloseAria: "Cerrar política de privacidad",
     sheetIntroLead: "Resonance",
     sheetIntroRest:
       " es una aplicación 100 % sin conexión para estadísticas de escucha con auriculares. Nunca recopilamos, enviamos, vendemos ni compartimos tus datos personales o de salud.",
@@ -217,6 +186,8 @@ export const es: SiteStrings = {
     contactTitle: "¿Dudas o un modelo de auricular por añadir?",
     contactSubtitle: "Escribe al desarrollador por correo; respuesta habitual en 48 horas.",
     emailBtn: "Enviar correo",
+    copyEmail: "Copiar dirección de correo",
+    manualCopy: "Copia manualmente la dirección de correo de arriba.",
     copied: "Copiado",
     footnote1:
       "1. Resonance analiza muestras de reproducción registradas en Apple Salud (no tiempo de uso pasivo). Los niveles equivalentes y ≥80 dB(A) no constituyen consejo médico.",
@@ -235,5 +206,4 @@ export const es: SiteStrings = {
     if (m === 0) return `${h} h`;
     return `${h} h ${m} m`;
   },
-  formatGearHours: (_zhStr, enStr) => enStr,
 };

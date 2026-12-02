@@ -6,6 +6,7 @@ export const fr: SiteStrings = {
   supportPageTitle: "Assistance & FAQ — Resonance",
   brand: "Resonance",
   nav: {
+    menuLabel: "Navigation du site",
     overview: "Aperçu",
     privacy: "Confidentialité",
     support: "Assistance",
@@ -20,23 +21,18 @@ export const fr: SiteStrings = {
       "Lit directement vos données audio Apple Santé sur votre appareil — temps d’écoute sur plusieurs années, rythme sur 24 heures, niveau équivalent et archives de chaque casque.",
     primaryCta: "Télécharger",
     secondaryCta: "Architecture de confidentialité",
+    compatibility: "Nécessite iOS 18 ou iPadOS 18, ou une version ultérieure",
     screenAlt: "Aperçu interactif de Resonance",
     mock: {
+      demoLabel: "Données fictives",
+      rangeLabel: "Période",
       ranges: ["Tout", "30 j", "7 j"],
       totalLabel: "Lecture totale",
-      totalValues: ["861 h 04", "48 h 20", "11 h 45"],
-      daysLabel: "Jours actifs",
-      daysValues: ["562 / 759 j", "27 / 30 j", "7 / 7 j"],
-      avgDbLabel: "Niveau moy.",
-      safeHint: "95 % sous 80 dB",
-      streakLabel: "Série",
-      streakValues: ["8 jours", "6 jours", "7 jours"],
-      topGearLabel: "Favori",
-      heatmapTitle: "Empreinte annuelle",
-      heatmapLegendLow: "Faible",
-      heatmapLegendHigh: "Élevé",
-      avgLineLabel: "Moy. 7 jours",
-      minPerDaySuffix: " min/j",
+      daysLabel: "Jours d’écoute",
+      daysRatio: (recorded, span) => `${recorded} / ${span} j`,
+      averageLabel: "Par jour d’écoute",
+      weekdays: "Lun–dim",
+      topGearLabel: "Casque le plus utilisé",
     },
   },
   scrubLines: [
@@ -49,9 +45,7 @@ export const fr: SiteStrings = {
   highlights: {
     title: "Les points forts.",
     hint: "Faites glisser ou interagissez directement dans chaque carte",
-    prevAria: "Point fort précédent",
-    nextAria: "Point fort suivant",
-    slideAria: (n) => `Aller au point fort ${n}`,
+    features: ["Empreinte", "Horaires", "Casques", "Affiches"],
     slide1Title1: "Des années d’écoute.",
     slide1Title2: "Claires en un clin d’œil.",
     slide1Body:
@@ -59,6 +53,13 @@ export const fr: SiteStrings = {
     slide1Stat1Suffix: " h",
     slide1Stat1Label: "Total de démonstration sur 759 jours",
     slide1Stat2Label: "Temps sous 80 dB(A)",
+    heatmapTitle: "Empreinte annuelle",
+    heatmapLegendLow: "Faible",
+    heatmapLegendHigh: "Élevé",
+    minPerDaySuffix: " min/j",
+    dailyDemoTitle: "Écoute quotidienne · démo",
+    chooseDay: "Choisir un jour",
+    averageLabel: "Moy. sur 7 jours",
     slide2Title1: "Cadran 24 heures.",
     slide2Title2: "Vos heures privilégiées.",
     slide2Body:
@@ -70,12 +71,11 @@ export const fr: SiteStrings = {
     ],
     noData: "Aucune donnée",
     ofDay: (pct) => `${pct} % du jour`,
-    slide3Title1: "Chaque casque.",
-    slide3Title2: "Fidèle à sa forme.",
-    slide3Body:
-      "Reconnaît plus de 270 modèles avec plus de 80 visuels transparents — distinguant circum-auriculaire, intra-auriculaire, semi-intra et format ouvert.",
-    shareShort: (pct, db) => `${pct} % · ${db} dB`,
-    gearFooter: (hours, days) => `${hours} · sur ${days} jours`,
+    gearTitle: "Quel casque utilisez-vous le plus ?",
+    gearBody: "Ces quatre modèles sont classés par part du temps d’écoute dans la démo. Choisissez-en un pour consulter son historique.",
+    gearPeakLabel: "Heure la plus écoutée",
+    gearLevelLabel: "Niveau sonore équivalent",
+    gearSpanLabel: "Du premier au dernier relevé",
     slide4Title1: "Affiches sonores.",
     slide4Title2: "Votre année en image.",
     slide4Body:
@@ -84,35 +84,6 @@ export const fr: SiteStrings = {
     themeNames: ["Obsidienne", "Porcelaine", "Saphir", "Coucher de soleil", "Titane"],
     posterTotal: "861 h 04",
     posterTagline: "Écoute matinale · Pic 08:00",
-  },
-  hardwareStory: {
-    title: "Chaque paire laisse sa propre signature.",
-    subtitle:
-      "La reconnaissance hors ligne par format matériel calcule séparément niveau équivalent, heures phares et durée d’accompagnement.",
-    catalogBadge: "Catalogue hors ligne · 270+ modèles · 80+ visuels transparents",
-    chapters: [
-      {
-        gearIdx: 0,
-        title: "Immersion casque pour les longues sessions.",
-        body: "Du travail au bureau aux albums complets, suivez votre durée cumulée et vos plages de volume les plus sereines.",
-        metricLabel: "Lecture cumulée · Niveau équivalent",
-        metricValue: "572 h · 74 dB(A)",
-      },
-      {
-        gearIdx: 1,
-        title: "Intra-auriculaires pour le rythme quotidien.",
-        body: "Les pauses de moins de 180 secondes fusionnent en une seule session pour refléter fidèlement vos trajets.",
-        metricLabel: "Part · Heure de pic",
-        metricValue: "21,4 % · 18:00–19:00",
-      },
-      {
-        gearIdx: 3,
-        title: "Écouteurs ouverts, représentés avec justesse.",
-        body: "Séparation stricte entre clips ouverts, semi-intra et intra avec embouts — chaque format garde son identité.",
-        metricLabel: "Sous 80 dB · Niveau équivalent",
-        metricValue: "99 % · 71 dB(A)",
-      },
-    ],
   },
   privacy: {
     title1: "Vos données de santé",
@@ -141,12 +112,10 @@ export const fr: SiteStrings = {
         desc: "Révoquez l’accès à tout moment dans Réglages ; supprimer l’app efface les caches locaux.",
       },
     ],
-    readFull: "Lire la politique complète",
-    openStandalone: "Ouvrir la page Confidentialité",
+    readFull: "Lire la politique de confidentialité",
     updatedNote: "Mise à jour : 2026-11-25 · Conforme aux règles Apple HealthKit",
     sheetTitle: "Politique de confidentialité — Resonance",
     sheetUpdated: "Entrée en vigueur : 2026-11-25",
-    sheetCloseAria: "Fermer la politique de confidentialité",
     sheetIntroLead: "Resonance",
     sheetIntroRest:
       " est une application 100 % hors ligne dédiée aux statistiques d’écoute au casque. Nous ne collectons, ne transmettons, ne vendons ni ne partageons aucune donnée personnelle ou de santé.",
@@ -217,6 +186,8 @@ export const fr: SiteStrings = {
     contactTitle: "Une question ou un modèle de casque à ajouter ?",
     contactSubtitle: "Écrivez au développeur par e-mail — réponse habituelle sous 48 h.",
     emailBtn: "Envoyer un e-mail",
+    copyEmail: "Copier l’adresse e-mail",
+    manualCopy: "Copiez manuellement l’adresse e-mail ci-dessus.",
     copied: "Copié",
     footnote1:
       "1. Resonance mesure la lecture audio enregistrée dans Apple Santé (non le simple port). Les niveaux équivalents et parts ≥80 dB(A) ne constituent pas un diagnostic médical.",
@@ -235,5 +206,4 @@ export const fr: SiteStrings = {
     if (m === 0) return `${h} h`;
     return `${h} h ${String(m).padStart(2, "0")}`;
   },
-  formatGearHours: (_zhStr, enStr) => enStr,
 };

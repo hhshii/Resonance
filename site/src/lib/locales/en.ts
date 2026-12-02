@@ -6,6 +6,7 @@ export const en: SiteStrings = {
   supportPageTitle: "Support & FAQ — Resonance",
   brand: "Resonance",
   nav: {
+    menuLabel: "Site navigation",
     overview: "Overview",
     privacy: "Privacy",
     support: "Support",
@@ -20,23 +21,18 @@ export const en: SiteStrings = {
       "Reads Apple Health’s existing headphone audio records directly on your device — turning years of playback into calm 24-hour profiles, equivalent sound levels, and headphone archives.",
     primaryCta: "Download",
     secondaryCta: "Explore privacy architecture",
+    compatibility: "Requires iOS 18 or iPadOS 18 or later",
     screenAlt: "Resonance interactive overview preview",
     mock: {
+      demoLabel: "Demo data",
+      rangeLabel: "Date range",
       ranges: ["All", "30D", "7D"],
       totalLabel: "Total Playback",
-      totalValues: ["861h 04m", "48h 20m", "11h 45m"],
-      daysLabel: "Active Days",
-      daysValues: ["562 / 759d", "27 / 30d", "7 / 7d"],
-      avgDbLabel: "Avg Level",
-      safeHint: "95% under 80 dB",
-      streakLabel: "Streak",
-      streakValues: ["8 days", "6 days", "7 days"],
-      topGearLabel: "Top Gear",
-      heatmapTitle: "Annual Listening Footprint",
-      heatmapLegendLow: "Low",
-      heatmapLegendHigh: "High",
-      avgLineLabel: "7-day avg",
-      minPerDaySuffix: " min/day",
+      daysLabel: "Days with playback",
+      daysRatio: (recorded, span) => `${recorded} / ${span} days`,
+      averageLabel: "Per active day",
+      weekdays: "Mon–Sun",
+      topGearLabel: "Most-used headphones",
     },
   },
   scrubLines: [
@@ -49,9 +45,7 @@ export const en: SiteStrings = {
   highlights: {
     title: "Get the highlights.",
     hint: "Swipe through, or interact directly inside each card",
-    prevAria: "Previous highlight",
-    nextAria: "Next highlight",
-    slideAria: (n) => `Go to highlight ${n}`,
+    features: ["Footprint", "By hour", "Headphones", "Posters"],
     slide1Title1: "Years of playback.",
     slide1Title2: "Clear at a glance.",
     slide1Body:
@@ -59,6 +53,13 @@ export const en: SiteStrings = {
     slide1Stat1Suffix: " hrs",
     slide1Stat1Label: "759-day demo dataset total",
     slide1Stat2Label: "Time below 80 dB(A)",
+    heatmapTitle: "Annual Listening Footprint",
+    heatmapLegendLow: "Low",
+    heatmapLegendHigh: "High",
+    minPerDaySuffix: " min/day",
+    dailyDemoTitle: "Daily playback · demo",
+    chooseDay: "Select a day",
+    averageLabel: "7-day avg",
     slide2Title1: "360° circadian dial.",
     slide2Title2: "Find your golden hours.",
     slide2Body:
@@ -70,12 +71,11 @@ export const en: SiteStrings = {
     ],
     noData: "No records",
     ofDay: (pct) => `${pct}% of day`,
-    slide3Title1: "Every pair of headphones.",
-    slide3Title2: "Matched to true form.",
-    slide3Body:
-      "Recognizes 270+ headphone models across 80+ transparent hardware renders — distinguishing over-ear, in-ear, semi-in-ear, and open-ear forms with side-by-side comparisons.",
-    shareShort: (pct, db) => `${pct}% share · ${db} dB`,
-    gearFooter: (hours, days) => `${hours} · ${days}-day span`,
+    gearTitle: "Which headphones do you use most?",
+    gearBody: "These four pairs are ranked by their share of playback time in the demo. Choose one to see its listening history.",
+    gearPeakLabel: "Busiest hour",
+    gearLevelLabel: "Equivalent sound level",
+    gearSpanLabel: "First to last record",
     slide4Title1: "Acoustic posters.",
     slide4Title2: "Frame your year in sound.",
     slide4Body:
@@ -84,35 +84,6 @@ export const en: SiteStrings = {
     themeNames: ["Obsidian", "Porcelain", "Sapphire", "Sunset", "Titanium"],
     posterTotal: "861h 04m",
     posterTagline: "Morning Listener · 08:00 Peak",
-  },
-  hardwareStory: {
-    title: "Whichever pair you reach for, its story stays.",
-    subtitle:
-      "Offline form-matched recognition calculates independent sound levels, peak hours, and companionship span for each headphone.",
-    catalogBadge: "Offline Catalog · 270+ Models · 80+ Transparent Renders",
-    chapters: [
-      {
-        gearIdx: 0,
-        title: "Over-ear immersion for long focus.",
-        body: "From deep work to full albums, see total playback, daily pace, and comfortable sound-level ranges for your flagship pair.",
-        metricLabel: "Total Playback · Equivalent Level",
-        metricValue: "572 hrs · 74 dB(A)",
-      },
-      {
-        gearIdx: 1,
-        title: "In-ear companions built for every commute.",
-        body: "Short pauses under 180 seconds merge naturally into one session, capturing the real cadence of daily transit.",
-        metricLabel: "Device Share · Peak Window",
-        metricValue: "21.4% · 18:00–19:00",
-      },
-      {
-        gearIdx: 3,
-        title: "Open-ear clips, faithfully represented.",
-        body: "Never swaps open-ear clips or semi-in-ear buds with sealed silhouettes — every form factor gets its own crisp hardware artwork.",
-        metricLabel: "Below 80 dB · Equivalent Level",
-        metricValue: "99% · 71 dB(A)",
-      },
-    ],
   },
   privacy: {
     title1: "Your health data",
@@ -141,12 +112,10 @@ export const en: SiteStrings = {
         desc: "Turn off access anytime in Settings; deleting the app immediately clears local caches.",
       },
     ],
-    readFull: "Quick-read Privacy Policy",
-    openStandalone: "Open Privacy Page",
+    readFull: "Read the full privacy policy",
     updatedNote: "Last updated: 2026-11-25 · Aligned with Apple HealthKit guidelines",
     sheetTitle: "Resonance Privacy Policy",
     sheetUpdated: "Effective & Last Updated: 2026-11-25",
-    sheetCloseAria: "Close Privacy Policy",
     sheetIntroLead: "Resonance",
     sheetIntroRest:
       " is a 100% offline headphone listening statistics app. We never collect, transmit, sell, or share any of your personal or health data.",
@@ -217,6 +186,8 @@ export const en: SiteStrings = {
     contactTitle: "Questions or a headphone model to add?",
     contactSubtitle: "Email the developer directly — usually replies within 48 hours.",
     emailBtn: "Email Developer",
+    copyEmail: "Copy email address",
+    manualCopy: "Copy the email address above manually.",
     copied: "Email Copied",
     footnote1:
       "1. Resonance analyzes recorded audio playback samples from Apple Health (not passive wear time). Equivalent sound levels and ≥80 dB(A) shares are for personal reference only and are not medical advice.",
@@ -235,5 +206,4 @@ export const en: SiteStrings = {
     if (m === 0) return `${h}h`;
     return `${h}h ${String(m).padStart(2, "0")}m`;
   },
-  formatGearHours: (_zhStr, enStr) => enStr,
 };
