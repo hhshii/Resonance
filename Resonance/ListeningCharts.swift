@@ -1748,77 +1748,26 @@ struct AcousticProgressBar: View {
     }
 }
 
-/// Tactile Pill Segmented Control (supports native Liquid Glass when floating above ScrollView)
 struct TactileSegmentedBar<Option: Hashable & Identifiable>: View {
     let title: String
     let options: [Option]
     @Binding var selection: Option
-    var usesGlass: Bool = false
-    var compactHeight: Bool = false
-    var accessibilityId: String? = nil
+    var usesGlass = false
+    var compactHeight = false
+    let accessibilityId: String
     let label: (Option) -> String
-    var optionId: ((Option) -> String)? = nil
-
-    @Namespace private var pillNS
-    @Environment(\.colorScheme) private var scheme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.appThemeColor) private var themeColor
+    let optionId: (Option) -> String
 
     var body: some View {
-        let _ = themeColor
-        let bar = HStack(spacing: 3) {
+        Picker(title, selection: $selection) {
             ForEach(options) { option in
-                let active = option == selection
-                Button {
-                    guard selection != option else { return }
-                    TactileEngine.shared.faderDetent()
-                    withAnimation(reduceMotion ? nil : Motion.fluid) {
-                        selection = option
-                    }
-                } label: {
-                    Text(label(option))
-                        .font((compactHeight ? Font.caption : Font.subheadline).weight(active ? .semibold : .medium))
-                        .foregroundStyle(active ? Color.primary : Palette.muted)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.85)
-                        .frame(maxWidth: .infinity, minHeight: compactHeight ? 32 : 38)
-                        .background {
-                            if active {
-                                Capsule()
-                                    .fill(usesGlass
-                                          ? (scheme == .dark ? Color.white.opacity(0.18) : Color.white.opacity(0.92))
-                                          : Palette.surface)
-                                    .shadow(color: Color.black.opacity(scheme == .dark ? 0.25 : 0.08),
-                                            radius: 5, x: 0, y: 2)
-                                    .matchedGeometryEffect(id: "tactile-seg-pill", in: pillNS)
-                            }
-                        }
-                        .contentShape(Capsule())
-                }
-                .buttonStyle(.plain)
-                .hoverEffect(.highlight)
-                .accessibilityAddTraits(active ? .isSelected : [])
-                .modifier(OptionalAccessibilityIdentifier(id: optionId?(option)))
+                Text(label(option)).tag(option).accessibilityIdentifier(optionId(option))
             }
         }
-        .padding(compactHeight ? 3 : 4)
-
-        if usesGlass {
-            bar
-                .adaptiveGlassSurface(in: .capsule)
-                .modifier(OptionalAccessibilityIdentifier(id: optionId == nil ? accessibilityId : nil))
-        } else {
-            bar
-                .background(Palette.innerWell, in: Capsule())
-                .modifier(OptionalAccessibilityIdentifier(id: optionId == nil ? accessibilityId : nil))
-        }
-    }
-}
-
-private struct OptionalAccessibilityIdentifier: ViewModifier {
-    let id: String?
-    func body(content: Content) -> some View {
-        if let id { content.accessibilityIdentifier(id) } else { content }
+        .pickerStyle(.segmented)
+        .controlSize(compactHeight ? .small : .regular)
+        .frame(minHeight: usesGlass ? nil : 44)
+        .accessibilityIdentifier(accessibilityId)
     }
 }
 

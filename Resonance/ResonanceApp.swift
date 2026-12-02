@@ -366,13 +366,13 @@ struct ListeningView: View {
             applyPendingLaunchRoutes()
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
+            guard scenePhase == .active else { return }
             let start = calendar.startOfDay(for: .now)
             if start != todayStart { todayStart = start }
-            // Avoid querying encrypted HealthKit store while locked/backgrounded (e.g. midnight rollover).
-            guard scenePhase == .active else { return }
             Task { await store.refreshWhenActive() }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.protectedDataDidBecomeAvailableNotification)) { _ in
+            guard scenePhase == .active else { return }
             Task { await store.refreshWhenProtectedDataAvailable() }
         }
         .onOpenURL { url in

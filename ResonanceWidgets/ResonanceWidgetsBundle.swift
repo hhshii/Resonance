@@ -42,8 +42,8 @@ struct ResonanceTimelineProvider: TimelineProvider {
             entries.append(ResonanceWidgetEntry(date: tomorrow, snapshot: snapshot, isPreview: false))
         }
 
-        // App calls WidgetCenter.shared.reloadAllTimelines() on live updates; midnight entry handles day rollover cleanly.
-        completion(Timeline(entries: entries, policy: .atEnd))
+        // The app reloads timelines when the snapshot changes. Retry if the shared file was unavailable.
+        completion(Timeline(entries: entries, policy: snapshot == nil ? .atEnd : .never))
     }
 }
 
