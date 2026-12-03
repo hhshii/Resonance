@@ -163,6 +163,33 @@ struct TimingExplorer: View {
         let _ = locale
         let _ = themeColor
         let palette = tierPalette
+
+        Group {
+            switch layoutMode {
+            case .combined:
+                VStack(alignment: .leading, spacing: 16) {
+                    matrixCardView(palette: palette)
+                    comparison
+                }
+            case .matrixOnly:
+                matrixCardView(palette: palette)
+            case .comparisonOnly:
+                comparison
+            }
+        }
+        .sheet(item: $openDay) { item in
+            TimingDayDetailSheet(
+                day: item.day,
+                report: report,
+                peakColor: palette.peak,
+                calendar: calendar,
+                duration: duration
+            )
+        }
+    }
+
+    @ViewBuilder
+    private func matrixCardView(palette: (light: Color, normal: Color, high: Color, peak: Color)) -> some View {
         let shownDay = activeDay
         let shownHour = activeHour
         let shownSec = distribution.seconds(day: shownDay, hour: shownHour)
@@ -171,7 +198,7 @@ struct TimingExplorer: View {
         let dayName = L10n.weekdayShort(shownDay, calendar: calendar)
         let clockRange = String(format: "%02d:00–%02d:00", shownHour, shownHour + 1)
 
-        let matrixCard = SculptedBentoCard(padding: 20, cornerRadius: 28, spacing: 14, fillsHeight: fillsHeight) {
+        SculptedBentoCard(padding: 20, cornerRadius: 28, spacing: 14, fillsHeight: fillsHeight) {
             // Header + Contextual 24h Day Detail Button
             let showDayDetail = selectedDay != nil
             let detailDay = selectedDay ?? lastSelectedDay ?? shownDay
@@ -264,57 +291,32 @@ struct TimingExplorer: View {
                 if isInspecting { resetSelection() }
             }
 
-            let matrixDescriptor: StudioAudioGraphDescriptor = {
-                let dayLabels = (0..<7).map { L10n.weekdayShort($0, calendar: calendar) }
-                let pts = (0..<7).map { day in
-                    let total = distribution.dayTotals.indices.contains(day) ? distribution.dayTotals[day] : 0
-                    return StudioAudioGraphPoint(label: dayLabels[day], value: total / 60.0)
-                }
-                return .duration(
-                    StudioDurationSeriesAudioGraph(
-                        title: L10n.tr("matrix.title"),
-                        summary: nil,
-                        xAxisTitle: L10n.tr("matrix.title"),
-                        seriesName: L10n.tr("lens.duration"),
-                        points: pts,
-                        isContinuous: false
-                    )
-                )
-            }()
-
             if typeSize.isAccessibilitySize {
                 accessibleGrid
             } else {
                 verticalScheduleChart(palette: palette)
-                    .studioAudioGraph(matrixDescriptor)
+                    .studioAudioGraph(lazy: {
+                        let dayLabels = (0..<7).map { L10n.weekdayShort($0, calendar: calendar) }
+                        let pts = (0..<7).map { day in
+                            let total = distribution.dayTotals.indices.contains(day) ? distribution.dayTotals[day] : 0
+                            return StudioAudioGraphPoint(label: dayLabels[day], value: total / 60.0)
+                        }
+                        return .duration(
+                            StudioDurationSeriesAudioGraph(
+                                title: L10n.tr("matrix.title"),
+                                summary: nil,
+                                xAxisTitle: L10n.tr("matrix.title"),
+                                seriesName: L10n.tr("lens.duration"),
+                                points: pts,
+                                isContinuous: false
+                            )
+                        )
+                    })
             }
 
             if fillsHeight {
                 Spacer(minLength: 0)
             }
-        }
-
-        Group {
-            switch layoutMode {
-            case .combined:
-                VStack(alignment: .leading, spacing: 16) {
-                    matrixCard
-                    comparison
-                }
-            case .matrixOnly:
-                matrixCard
-            case .comparisonOnly:
-                comparison
-            }
-        }
-        .sheet(item: $openDay) { item in
-            TimingDayDetailSheet(
-                day: item.day,
-                report: report,
-                peakColor: palette.peak,
-                calendar: calendar,
-                duration: duration
-            )
         }
     }
 
@@ -442,15 +444,16 @@ struct TimingExplorer: View {
             }
         } else {
             let changed = (selectedDay != day || selectedHour != rawHour || began)
+            guard changed || !isScrubbing else { return }
             if changed {
                 let sec = distribution.seconds(day: day, hour: rawHour)
                 let norm: Float = distribution.maxHour > 0 ? Float(min(max(sec / distribution.maxHour, 0.2), 1.0)) : 0.25
                 TactileEngine.shared.dialTick(intensityNormalized: norm)
             }
-            isScrubbing = true
-            lastSelectedDay = day
-            selectedDay = day
-            selectedHour = rawHour
+            if !isScrubbing { isScrubbing = true }
+            if lastSelectedDay != day { lastSelectedDay = day }
+            if selectedDay != day { selectedDay = day }
+            if selectedHour != rawHour { selectedHour = rawHour }
         }
     }
 
@@ -790,7 +793,9 @@ private struct WeekdayScheduleCanvas: View, Animatable {
                         }
                     }
 
-                    context.drawLayer { layer in
+                    // Zero-offscreen direct clip & opacity (eliminates 10–21 render-target switches per frame!)
+                    do {
+                        var layer = context
                         layer.opacity = colOpacity * easedP
                         layer.clip(to: capPath)
 

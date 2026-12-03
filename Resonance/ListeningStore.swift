@@ -12,7 +12,7 @@ struct CachedTodayDetail: Codable, Sendable {
 }
 
 struct CachedLaunchSnapshot: Codable, Sendable {
-    static let currentSchemaVersion = 11
+    static let currentSchemaVersion = 12
 
     let schemaVersion: Int
     let rangeRawValue: Int
@@ -49,13 +49,14 @@ private enum LocalLaunchCache {
             "resonance_launch_snapshot_v7.json",
             "resonance_launch_snapshot_v8.json",
             "resonance_launch_snapshot_v9.json",
-            "resonance_launch_snapshot_v10.json"
+            "resonance_launch_snapshot_v10.json",
+            "resonance_launch_snapshot_v11.json"
         ].map { dir.appendingPathComponent($0) }
     }
 
     private static var fileURL: URL? {
         FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
-            .appendingPathComponent("resonance_launch_snapshot_v11.json")
+            .appendingPathComponent("resonance_launch_snapshot_v12.json")
     }
 
     static func load() -> CachedLaunchSnapshot? {
@@ -662,7 +663,7 @@ private enum LocalLaunchCache {
             deferredRefreshUntilUnlock = true
             return
         }
-        error = nil
+        if error != nil { error = nil }
         lastAttempt = .now
         let previousSamples: [ListeningSample]? = hasLoadedLiveLibrary ? rawSamples : nil
         let previousHeadphones: [Headphones]? = hasLoadedLiveLibrary ? rawHeadphones : nil
@@ -823,6 +824,7 @@ private struct ListeningLibrary: Sendable {
         var samples: [ListeningSample] = []
         samples.reserveCapacity(rows.count)
         var knownDevices: [HKDevice: Headphones] = [:]
+        var knownMetadataDevices: [String: Headphones?] = [:]
         var catalog: [String: Headphones] = [:]
         let unknown = Headphones(
             id: "unknown",
@@ -847,8 +849,21 @@ private struct ListeningLibrary: Sendable {
                     headphones = identify(device, metadata: row.metadata) ?? unknown
                     knownDevices[device] = headphones
                 }
-            } else if let metadataHit = identifyFromMetadata(row.metadata) {
-                headphones = metadataHit
+            } else if let metadata = row.metadata {
+                let metaName = metadata[HKMetadataKeyDeviceName] as? String
+                let metaMaker = metadata[HKMetadataKeyDeviceManufacturerName] as? String
+                if (metaName?.isEmpty == false) || (metaMaker?.isEmpty == false) {
+                    let metaKey = "\(metaName ?? "")\u{1F}\(metaMaker ?? "")"
+                    if let cached = knownMetadataDevices[metaKey] {
+                        headphones = cached ?? unknown
+                    } else {
+                        let resolved = identifyFromMetadata(metadata)
+                        knownMetadataDevices[metaKey] = resolved
+                        headphones = resolved ?? unknown
+                    }
+                } else {
+                    headphones = unknown
+                }
             } else {
                 headphones = unknown
             }

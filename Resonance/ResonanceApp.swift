@@ -2,7 +2,7 @@ import Observation
 import SwiftUI
 import WidgetKit
 
-enum ResonanceSpace: Hashable {
+enum ResonanceSpace: Hashable, Sendable {
     case today, overview, charts, headphones
 
     var title: String {
@@ -93,12 +93,9 @@ struct ListeningView: View {
     @Namespace private var glassToolbarNamespace
     @Namespace private var deviceZoomNS
     @Environment(\.scenePhase) private var scenePhase
-    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.colorScheme) private var scheme
     @Environment(\.openURL) private var openURL
     @Environment(\.calendar) private var calendar
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
 
     @State private var todayStart = Calendar.current.startOfDay(for: .now)
@@ -164,6 +161,7 @@ struct ListeningView: View {
 
     @State private var inspectedPresentation: InspectedDevicePresentation?
     @State private var inspectedDeviceReport: ListeningReport?
+    @State private var deviceReportCache: [ReportKey: ListeningReport] = [:]
     @State private var lastBriefingSyncKey: String?
     @State private var onboardingRevealed = false
     @State private var isRetryingHealth = false
@@ -239,124 +237,130 @@ struct ListeningView: View {
                 StudioAtmosphereBackdrop()
                 appleStudioOnboarding
             } else {
-                TabView(selection: $space) {
-                    Tab(L10n.tr("hero.switch.tab.today"), systemImage: "sun.max.fill", value: ResonanceSpace.today) {
-                        tabCanvas(for: .today, expectedKey: allKey, snapshot: displayedAllSnapshot, spotlight: nil, allowEmptyDeviceReport: true) { snapshot in
-                            let detailsLoading = isTodayDetailsLoading(for: snapshot)
-                            ScrollView(showsIndicators: false) {
-                                TodayFullScreenStage(
-                                    summary: detailsLoading && !snapshot.today.hasRecord
-                                        ? .empty(
-                                            for: snapshot.today.date,
-                                            referenceAverageSeconds: snapshot.today.referenceAverageSeconds,
-                                            pace: snapshot.today.pace
-                                        )
-                                        : snapshot.today,
-                                    allHeadphones: store.headphones,
-                                    allDevices: snapshot.devices,
+                NavigationStack {
+                    TabView(selection: $space) {
+                        Tab(L10n.tr("hero.switch.tab.today"), systemImage: "sun.max.fill", value: ResonanceSpace.today) {
+                            tabCanvas(for: .today, expectedKey: allKey, snapshot: displayedAllSnapshot, spotlight: nil, allowEmptyDeviceReport: true) { snapshot in
+                                let detailsLoading = isTodayDetailsLoading(for: snapshot)
+                                ScrollView(showsIndicators: false) {
+                                    TodayFullScreenStage(
+                                        summary: detailsLoading && !snapshot.today.hasRecord
+                                            ? .empty(
+                                                for: snapshot.today.date,
+                                                referenceAverageSeconds: snapshot.today.referenceAverageSeconds,
+                                                pace: snapshot.today.pace
+                                            )
+                                            : snapshot.today,
+                                        allHeadphones: store.headphones,
+                                        allDevices: snapshot.devices,
+                                        deviceZoomNamespace: deviceZoomNS,
+                                        calendar: calendar,
+                                        duration: L10n.duration,
+                                        isDetailsLoading: detailsLoading,
+                                        isSyncingLive: isTodaySyncingLive,
+                                        onInspectDevice: { device, origin in
+                                            openDeviceDetail(device, origin: origin)
+                                        }
+                                    )
+                                    .padding(.top, 4)
+                                    .padding(.bottom, 34)
+                                }
+                                .trackStudioScrollHeader()
+                                .refreshable { await store.pullToRefresh() }
+                            }
+                        }
+
+                        Tab(L10n.tr("tab.overview"), systemImage: "waveform", value: ResonanceSpace.overview) {
+                            tabCanvas(
+                                for: .overview,
+                                expectedKey: overviewKey,
+                                snapshot: displayedOverviewSnapshot,
+                                spotlight: activeHeadphone?.visualKind
+                            ) { snapshot in
+                                OverviewStage(
+                                    report: snapshot.report,
+                                    signature: snapshot.signature,
+                                    persona: snapshot.persona,
+                                    devices: snapshot.devices,
+                                    selectedHeadphone: store.selectedDevice == "all" ? nil : activeHeadphone,
                                     deviceZoomNamespace: deviceZoomNS,
-                                    calendar: calendar,
                                     duration: L10n.duration,
-                                    isDetailsLoading: detailsLoading,
-                                    isSyncingLive: isTodaySyncingLive,
                                     onInspectDevice: { device, origin in
                                         openDeviceDetail(device, origin: origin)
-                                    }
+                                    },
+                                    onRefresh: { await store.pullToRefresh() }
                                 )
-                                .padding(.top, 4)
-                                .padding(.bottom, 34)
                             }
-                            .trackStudioScrollHeader()
-                            .refreshable { await store.pullToRefresh() }
                         }
-                    }
 
-                    Tab(L10n.tr("tab.overview"), systemImage: "waveform", value: ResonanceSpace.overview) {
-                        tabCanvas(
-                            for: .overview,
-                            expectedKey: overviewKey,
-                            snapshot: displayedOverviewSnapshot,
-                            spotlight: activeHeadphone?.visualKind
-                        ) { snapshot in
-                            OverviewStage(
-                                report: snapshot.report,
-                                signature: snapshot.signature,
-                                persona: snapshot.persona,
-                                devices: snapshot.devices,
-                                selectedHeadphone: store.selectedDevice == "all" ? nil : activeHeadphone,
-                                deviceZoomNamespace: deviceZoomNS,
-                                duration: L10n.duration,
-                                onInspectDevice: { device, origin in
-                                    openDeviceDetail(device, origin: origin)
-                                },
-                                onRefresh: { await store.pullToRefresh() }
-                            )
+                        Tab(L10n.tr("tab.rhythm"), systemImage: "clock.fill", value: ResonanceSpace.charts) {
+                            tabCanvas(
+                                for: .charts,
+                                expectedKey: overviewKey,
+                                snapshot: displayedOverviewSnapshot,
+                                spotlight: activeHeadphone?.visualKind
+                            ) { snapshot in
+                                ChartsStudioStage(
+                                    section: $chartSection,
+                                    chosenCalendarDate: $chosenCalendarDate,
+                                    report: snapshot.report,
+                                    signature: snapshot.signature,
+                                    highlights: snapshot.highlights,
+                                    devices: snapshot.devices,
+                                    allHeadphones: store.headphones,
+                                    deviceZoomNamespace: deviceZoomNS,
+                                    duration: L10n.duration,
+                                    onInspectDay: { day in
+                                        inspectedDay = day
+                                    },
+                                    onOpenMonthJump: { month in
+                                        monthJumpAnchor = month
+                                        modal = .monthJump
+                                    },
+                                    onInspectDevice: { device, origin in
+                                        openDeviceDetail(device, origin: origin)
+                                    },
+                                    onRefresh: { await store.pullToRefresh() }
+                                )
+                            }
                         }
-                    }
 
-                    Tab(L10n.tr("tab.rhythm"), systemImage: "clock.fill", value: ResonanceSpace.charts) {
-                        tabCanvas(
-                            for: .charts,
-                            expectedKey: overviewKey,
-                            snapshot: displayedOverviewSnapshot,
-                            spotlight: activeHeadphone?.visualKind
-                        ) { snapshot in
-                            ChartsStudioStage(
-                                section: $chartSection,
-                                chosenCalendarDate: $chosenCalendarDate,
-                                report: snapshot.report,
-                                signature: snapshot.signature,
-                                highlights: snapshot.highlights,
-                                devices: snapshot.devices,
-                                allHeadphones: store.headphones,
-                                deviceZoomNamespace: deviceZoomNS,
-                                duration: L10n.duration,
-                                onInspectDay: { day in
-                                    inspectedDay = day
-                                },
-                                onOpenMonthJump: { month in
-                                    monthJumpAnchor = month
-                                    modal = .monthJump
-                                },
-                                onInspectDevice: { device, origin in
-                                    openDeviceDetail(device, origin: origin)
-                                },
-                                onRefresh: { await store.pullToRefresh() }
-                            )
+                        Tab(L10n.tr("tab.headphones"), systemImage: "airpodspro", value: ResonanceSpace.headphones) {
+                            tabCanvas(for: .headphones, expectedKey: allKey, snapshot: displayedAllSnapshot, spotlight: nil, allowEmptyDeviceReport: true) { snapshot in
+                                HeadphonesStudioStage(
+                                    mode: $hardwareMode,
+                                    devices: snapshot.devices,
+                                    awards: snapshot.highlights.awards,
+                                    allHeadphones: store.headphones,
+                                    deviceZoomNamespace: deviceZoomNS,
+                                    duration: L10n.duration,
+                                    onInspectDevice: { device, origin in
+                                        openDeviceDetail(device, origin: origin)
+                                    },
+                                    onRefresh: { await store.pullToRefresh() }
+                                )
+                            }
                         }
                     }
-
-                    Tab(L10n.tr("tab.headphones"), systemImage: "airpodspro", value: ResonanceSpace.headphones) {
-                        tabCanvas(for: .headphones, expectedKey: allKey, snapshot: displayedAllSnapshot, spotlight: nil, allowEmptyDeviceReport: true) { snapshot in
-                            HeadphonesStudioStage(
-                                mode: $hardwareMode,
-                                devices: snapshot.devices,
-                                awards: snapshot.highlights.awards,
-                                allHeadphones: store.headphones,
-                                deviceZoomNamespace: deviceZoomNS,
-                                duration: L10n.duration,
-                                onInspectDevice: { device, origin in
-                                    openDeviceDetail(device, origin: origin)
-                                },
-                                onRefresh: { await store.pullToRefresh() }
-                            )
+                    .tabViewStyle(.tabBarOnly)
+                    .adaptiveTabBarMinimizeOnScrollDown()
+                    .toolbarVisibility(.hidden, for: .navigationBar)
+                    .navigationDestination(item: $inspectedPresentation) { presentation in
+                        headphoneDetailDestination(for: presentation)
+                    }
+                    .background {
+                        // Native iPadOS / hardware keyboard shortcuts (⌘1–⌘4 tabs, ⌘, settings, ⌘R refresh)
+                        Group {
+                            Button("") { space = .today }.keyboardShortcut("1", modifiers: .command)
+                            Button("") { space = .overview }.keyboardShortcut("2", modifiers: .command)
+                            Button("") { space = .charts }.keyboardShortcut("3", modifiers: .command)
+                            Button("") { space = .headphones }.keyboardShortcut("4", modifiers: .command)
+                            Button("") { modal = .settings }.keyboardShortcut(",", modifiers: .command)
+                            Button("") { Task { await store.pullToRefresh() } }.keyboardShortcut("r", modifiers: .command)
                         }
+                        .hidden()
+                        .accessibilityHidden(true)
                     }
-                }
-                .tabViewStyle(.tabBarOnly)
-                .adaptiveTabBarMinimizeOnScrollDown()
-                .background {
-                    // Native iPadOS / hardware keyboard shortcuts (⌘1–⌘4 tabs, ⌘, settings, ⌘R refresh)
-                    Group {
-                        Button("") { space = .today }.keyboardShortcut("1", modifiers: .command)
-                        Button("") { space = .overview }.keyboardShortcut("2", modifiers: .command)
-                        Button("") { space = .charts }.keyboardShortcut("3", modifiers: .command)
-                        Button("") { space = .headphones }.keyboardShortcut("4", modifiers: .command)
-                        Button("") { modal = .settings }.keyboardShortcut(",", modifiers: .command)
-                        Button("") { Task { await store.pullToRefresh() } }.keyboardShortcut("r", modifiers: .command)
-                    }
-                    .hidden()
-                    .accessibilityHidden(true)
                 }
             }
         }
@@ -412,43 +416,25 @@ struct ListeningView: View {
         .onOpenURL { url in
             handleWidgetDeepLink(url)
         }
-        .sheet(item: $inspectedPresentation, onDismiss: {
-            inspectedDeviceReport = nil
-        }) { presentation in
-            let inspected = presentation.device
-            let allDevices = displayedAllSnapshot?.devices ?? [inspected]
-            let liveDevice = allDevices.first(where: { $0.id == inspected.id }) ?? inspected
-            let allSec = allDevices.reduce(0) { $0 + $1.seconds }
-            HeadphoneDetailOverlay(
-                device: liveDevice,
-                totalAllDevicesSeconds: allSec,
-                deviceReport: inspectedDeviceReport,
-                allDevices: allDevices,
-                allHeadphones: store.headphones,
-                samples: store.samples,
-                currentRange: store.range,
-                customStart: customStart,
-                customEnd: customEnd,
-                periodLabel: inspectedDeviceReport.map { period($0) } ?? store.range.label,
-                duration: L10n.duration,
-                currentOverride: store.override(for: liveDevice.id),
-                onSaveOverride: { override in
-                    store.setHeadphoneOverride(override, for: liveDevice.id)
-                },
-                onDismiss: {
-                    inspectedPresentation = nil
-                }
-            )
-            .modifier(DeviceDetailZoomModifier(
-                origin: presentation.origin,
-                namespace: deviceZoomNS,
-                reduceMotion: reduceMotion
-            ))
-        }
         .sheet(item: $inspectedDay) { day in
-            let liveDay = displayedAllSnapshot?.report.days.first(where: {
-                calendar.isDate($0.date, inSameDayAs: day.date)
-            }) ?? day
+            let liveDay: ListeningDay = {
+                guard let days = displayedAllSnapshot?.report.days, !days.isEmpty else { return day }
+                let targetDay = calendar.startOfDay(for: day.date)
+                var lo = 0
+                var hi = days.count - 1
+                while lo <= hi {
+                    let mid = (lo + hi) >> 1
+                    let d = days[mid].date
+                    if calendar.isDate(d, inSameDayAs: targetDay) {
+                        return days[mid]
+                    } else if d < targetDay {
+                        lo = mid + 1
+                    } else {
+                        hi = mid - 1
+                    }
+                }
+                return day
+            }()
             TimelineDaySheet(
                 day: liveDay,
                 averageDaySeconds: displayedAllSnapshot?.report.insights.activeDayAverage ?? 0,
@@ -606,6 +592,52 @@ struct ListeningView: View {
         }
     }
 
+    @ViewBuilder
+    private func headphoneDetailDestination(for presentation: InspectedDevicePresentation) -> some View {
+        let inspected = presentation.device
+        let allDevices = displayedAllSnapshot?.devices ?? [inspected]
+        let liveDevice = allDevices.first(where: { $0.id == inspected.id }) ?? inspected
+        let allSec = allDevices.reduce(0) { $0 + $1.seconds }
+        let deviceKey = ReportKey(
+            revision: store.revision,
+            range: store.range,
+            device: liveDevice.id,
+            custom: normalizedCustomRange,
+            day: todayStart,
+            calendar: calendar
+        )
+        let resolvedReport = deviceReportCache[deviceKey]
+            ?? snapshotCache[deviceKey]?.report
+            ?? (inspectedPresentation?.device.id == liveDevice.id ? inspectedDeviceReport : nil)
+
+        HeadphoneDetailOverlay(
+            device: liveDevice,
+            totalAllDevicesSeconds: allSec,
+            deviceReport: resolvedReport,
+            allDevices: allDevices,
+            allHeadphones: store.headphones,
+            samples: store.samples,
+            currentRange: store.range,
+            customStart: customStart,
+            customEnd: customEnd,
+            periodLabel: resolvedReport.map { period($0) } ?? store.range.label,
+            duration: L10n.duration,
+            currentOverride: store.override(for: liveDevice.id),
+            onSaveOverride: { override in
+                store.setHeadphoneOverride(override, for: liveDevice.id)
+            },
+            onDismiss: {
+                inspectedPresentation = nil
+            }
+        )
+        .toolbarVisibility(.hidden, for: .navigationBar)
+        .modifier(DeviceDetailZoomModifier(
+            origin: presentation.origin,
+            namespace: deviceZoomNS,
+            reduceMotion: reduceMotion
+        ))
+    }
+
     private func shortRangeLabel(_ item: ListeningRange) -> String {
         switch item {
         case .week: L10n.tr("range.short.7")
@@ -690,7 +722,7 @@ struct ListeningView: View {
                                 .frame(minHeight: 44)
                                 .contentShape(Rectangle())
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(TactileCardPressStyle(reduceMotion: reduceMotion, scale: 0.94))
                             .hoverEffect(.highlight)
                             .layoutPriority(1)
                             .accessibilityLabel(L10n.tr("filter.title"))
@@ -712,7 +744,7 @@ struct ListeningView: View {
                                 .frame(minWidth: 44, minHeight: 44)
                                 .contentShape(Circle())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(TactileCardPressStyle(reduceMotion: reduceMotion, scale: 0.94))
                         .hoverEffect(.highlight)
                         .disabled(!hasData)
                         .accessibilityLabel(L10n.tr("menu.poster"))
@@ -731,7 +763,7 @@ struct ListeningView: View {
                                 .frame(minWidth: 44, minHeight: 44)
                                 .contentShape(Circle())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(TactileCardPressStyle(reduceMotion: reduceMotion, scale: 0.94))
                         .hoverEffect(.highlight)
                         .accessibilityLabel(L10n.tr("settings.title"))
                         .accessibilityIdentifier("open-settings-button")
@@ -770,9 +802,21 @@ struct ListeningView: View {
     }
 
     private func openDeviceDetail(_ device: DeviceListeningTotal, origin: DeviceZoomOrigin? = nil) {
+        let targetKey = ReportKey(
+            revision: store.revision,
+            range: store.range,
+            device: device.id,
+            custom: normalizedCustomRange,
+            day: todayStart,
+            calendar: calendar
+        )
+        if let cached = deviceReportCache[targetKey] ?? snapshotCache[targetKey]?.report {
+            inspectedDeviceReport = cached
+        }
         inspectedPresentation = InspectedDevicePresentation(
             device: device,
-            origin: origin ?? .carousel(device.id)
+            origin: origin ?? .carousel(device.id),
+            space: space
         )
     }
 
@@ -1276,6 +1320,9 @@ struct ListeningView: View {
             return
         }
         let headphones = store.headphones
+        let existingToday: TodayOverviewSummary? = (!isAll && lastAllSnapshot?.today.date == expected.day)
+            ? lastAllSnapshot?.today
+            : nil
         let task = Task.detached(priority: .userInitiated) { () -> (ReportSnapshot, [String: Double]) in
             let result = ListeningReport.analyze(samples, range: expected.range, device: expected.device,
                 today: expected.day, calendar: expected.calendar, custom: expected.custom)
@@ -1308,7 +1355,50 @@ struct ListeningView: View {
                 calendar: expected.calendar,
                 duration: L10n.duration
             )
+            // Skip redundant full-library Today + Breakdown + Baseline + Pace builds when computing
+            // single-headphone overview snapshots (Today tab strictly reads `displayedAllSnapshot`).
             let todaySummary: TodayOverviewSummary = {
+                if !isAll {
+                    if let reused = existingToday {
+                        return reused
+                    }
+                    let emptyDay = ListeningDay(
+                        date: expected.day,
+                        seconds: 0,
+                        decibels: nil,
+                        loudShare: 0,
+                        byVolume: VolumeBand.zeroDurations
+                    )
+                    return TodayOverviewSummary(
+                        date: expected.day,
+                        day: emptyDay,
+                        seconds: 0,
+                        decibels: nil,
+                        loudShare: 0,
+                        sessions: 0,
+                        hourlySeconds: Array(repeating: 0.0, count: 24),
+                        topDeviceName: nil,
+                        referenceAverageSeconds: result.report.insights.activeDayAverage,
+                        breakdown: nil,
+                        pace: TodayPaceComparison(
+                            date: expected.day,
+                            nowHourPosition: 0,
+                            nowMinuteOfDay: 0,
+                            todayElapsedSeconds: 0,
+                            baselineAtNowSeconds: 0,
+                            baselineLowAtNowSeconds: 0,
+                            baselineHighAtNowSeconds: 0,
+                            baselineFullDaySeconds: 0,
+                            baselineFullDayLowSeconds: 0,
+                            baselineFullDayHighSeconds: 0,
+                            baselineKind: .none,
+                            baselineDaysCount: 0,
+                            baselineIsRecent: false,
+                            state: .noBaseline,
+                            points: []
+                        )
+                    )
+                }
                 let todayRep = ListeningReport.make(
                     samples,
                     range: .custom,
@@ -1563,11 +1653,13 @@ struct ListeningView: View {
 
     private func buildInspectedDeviceReport() async {
         guard let target = inspectedPresentation?.device, let targetKey = inspectedDeviceKey else {
-            inspectedDeviceReport = nil
             return
         }
-        if let cached = snapshotCache[targetKey] {
-            inspectedDeviceReport = cached.report
+        if deviceReportCache.keys.contains(where: { $0.revision != targetKey.revision }) {
+            deviceReportCache = deviceReportCache.filter { $0.key.revision == targetKey.revision }
+        }
+        if let cached = deviceReportCache[targetKey] ?? snapshotCache[targetKey]?.report {
+            inspectedDeviceReport = cached
             return
         }
         let samples = store.samples
@@ -1583,8 +1675,11 @@ struct ListeningView: View {
             ListeningReport.make(samples, range: range, device: target.id, today: day, calendar: cal, custom: custom)
         }
         let report = await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
-        guard !Task.isCancelled, inspectedDeviceKey == targetKey else { return }
-        inspectedDeviceReport = report
+        guard !Task.isCancelled else { return }
+        deviceReportCache[targetKey] = report
+        if inspectedDeviceKey == targetKey {
+            inspectedDeviceReport = report
+        }
     }
 
     private func period(_ report: ListeningReport) -> String {

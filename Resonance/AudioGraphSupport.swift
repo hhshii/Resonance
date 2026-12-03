@@ -166,6 +166,16 @@ extension View {
     func studioAudioGraph(_ descriptor: StudioAudioGraphDescriptor?) -> some View {
         modifier(StudioAudioGraphModifier(descriptor: descriptor))
     }
+
+    /// Attaches a lazily-evaluated VoiceOver Audio Graph.
+    /// The builder closure is ONLY invoked when VoiceOver / Audio Graphs actually requests
+    /// `makeChartDescriptor()`, keeping 60–120Hz scrolling and scrubbing completely zero-allocation.
+    func studioAudioGraph(
+        enabled: Bool = true,
+        lazy builder: @escaping () -> StudioAudioGraphDescriptor
+    ) -> some View {
+        modifier(LazyStudioAudioGraphModifier(enabled: enabled, builder: builder))
+    }
 }
 
 private struct StudioAudioGraphModifier: ViewModifier {
@@ -174,6 +184,27 @@ private struct StudioAudioGraphModifier: ViewModifier {
     func body(content: Content) -> some View {
         if let descriptor {
             content.accessibilityChartDescriptor(descriptor)
+        } else {
+            content
+        }
+    }
+}
+
+private struct LazyStudioAudioGraphRepresentable: AXChartDescriptorRepresentable {
+    let builder: () -> StudioAudioGraphDescriptor
+
+    func makeChartDescriptor() -> AXChartDescriptor {
+        builder().makeChartDescriptor()
+    }
+}
+
+private struct LazyStudioAudioGraphModifier: ViewModifier {
+    let enabled: Bool
+    let builder: () -> StudioAudioGraphDescriptor
+
+    func body(content: Content) -> some View {
+        if enabled {
+            content.accessibilityChartDescriptor(LazyStudioAudioGraphRepresentable(builder: builder))
         } else {
             content
         }

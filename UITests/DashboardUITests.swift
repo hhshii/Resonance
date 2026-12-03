@@ -485,7 +485,9 @@ import XCTest
         // 4. Verify Gear tab reflects only the 2 remaining headphones cleanly
         tapNativeTab("耳机", in: app)
         XCTAssertTrue(app.buttons["device-inspect-0"].waitForExistence(timeout: 8))
-        XCTAssertTrue(app.staticTexts["共 2 副耳机"].waitForExistence(timeout: 5), "耳机页应仅显示剩余 2 副耳机")
+        XCTAssertTrue(element("gear-list-row-0", in: app).waitForExistence(timeout: 5), "耳机页应显示剩余第 1 副耳机")
+        XCTAssertTrue(element("gear-list-row-1", in: app).exists, "耳机页应显示剩余第 2 副耳机")
+        XCTAssertFalse(element("gear-list-row-2", in: app).exists, "耳机页应仅显示剩余 2 副耳机")
         screenshot("Manage-03-Gear-Filtered")
 
         // 5. Reopen Settings -> 管理耳机 and tap 全部计入统计

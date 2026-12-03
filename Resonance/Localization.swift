@@ -20,9 +20,11 @@ enum L10n {
         let intervalMD: Date.IntervalFormatStyle
         let weekdaySymbols: [String]
         let shortWeekdaySymbols: [String]
+        let shortMonthLabels: [String]
 
         init(locale: Locale) {
-            monthShort = Date.FormatStyle().month(.abbreviated).locale(locale)
+            let monthShortFmt = Date.FormatStyle().month(.abbreviated).locale(locale)
+            monthShort = monthShortFmt
             dateYMD = Date.FormatStyle().year().month().day().locale(locale)
             dateYMAbbrD = Date.FormatStyle().year().month(.abbreviated).day().locale(locale)
             dateYMDWeekday = Date.FormatStyle().year().month().day().weekday(.abbreviated).locale(locale)
@@ -42,6 +44,12 @@ enum L10n {
             cal.locale = locale
             weekdaySymbols = cal.weekdaySymbols
             shortWeekdaySymbols = cal.shortWeekdaySymbols
+            shortMonthLabels = (1...12).map { m in
+                if let d = cal.date(from: DateComponents(year: 2024, month: m, day: 1)) {
+                    return d.formatted(monthShortFmt)
+                }
+                return "\(m)"
+            }
         }
     }
 
@@ -51,6 +59,7 @@ enum L10n {
         let locale: Locale
         let prefix: String
         let formatters: Formatters
+        let hourAxisLabels: [String]
     }
 
     private struct CacheStorage {
@@ -66,12 +75,10 @@ enum L10n {
     }
 
     private static func resolvedState() -> ResolvedState {
-        let shouldInstallObserver = lock.withLock { storage -> Bool in
-            if !storage.observerInstalled {
-                storage.observerInstalled = true
-                return true
-            }
-            return false
+        let (hit, shouldInstallObserver) = lock.withLock { storage -> (ResolvedState?, Bool) in
+            let install = !storage.observerInstalled
+            if install { storage.observerInstalled = true }
+            return (storage.state, install)
         }
         if shouldInstallObserver {
             NotificationCenter.default.addObserver(
@@ -82,20 +89,24 @@ enum L10n {
                 invalidateCache()
             }
         }
-
-        if let hit = lock.withLock({ $0.state }) {
+        if let hit {
             return hit
         }
 
         let code = Bundle.main.preferredLocalizations.first
         let locale = Locale.autoupdatingCurrent
         let prefix = (code ?? Locale.preferredLanguages.first ?? "zh-Hans").lowercased()
+        let hourFmt = Bundle.main.localizedString(forKey: "axis.hour_fmt", value: nil, table: nil)
+        let hourLabels: [String] = (0...24).map { hr in
+            String(format: hourFmt, locale: locale, String(format: "%02d", hr))
+        }
         let fresh = ResolvedState(
             code: code,
             bundle: .main,
             locale: locale,
             prefix: prefix,
-            formatters: Formatters(locale: locale)
+            formatters: Formatters(locale: locale),
+            hourAxisLabels: hourLabels
         )
         lock.withLock { $0.state = fresh }
         return fresh
@@ -260,6 +271,10 @@ enum L10n {
 
     static func hourAxis(_ hour: Int) -> String {
         let display = hour == 23 ? 24 : hour
+        let labels = resolvedState().hourAxisLabels
+        if display >= 0 && display < labels.count {
+            return labels[display]
+        }
         return fmt("axis.hour_fmt", String(format: "%02d", display))
     }
 
@@ -268,6 +283,10 @@ enum L10n {
     }
 
     static func monthNumber(_ month: Int, year: Int, calendar: Calendar = .current) -> String {
+        let labels = resolvedState().formatters.shortMonthLabels
+        if month >= 1 && month <= labels.count {
+            return labels[month - 1]
+        }
         guard let date = calendar.date(from: DateComponents(year: year, month: month, day: 1)) else {
             return "\(month)"
         }

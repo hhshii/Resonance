@@ -890,6 +890,75 @@ import Foundation
         let dstPace = TodayPaceComparison.make(now: dst0400, report: dstRep, todaySamples: dstSamples, calendar: nyCal)
         precondition(abs(dstPace.todayElapsedSeconds - 5400) < 0.01 && dstPace.nowHourPosition == 4.0)
 
+        // TodayPaceComparison recent-window P25-P75 range band:
+        // Distant low-usage history (120-160 days ago) must NOT pull down a recent consistent habit;
+        // varied recent weekdays produce monotonic P25 <= P50 <= P75 bands with range-aware state & deltaFromRangeSeconds.
+        var recentHabitSamples: [ListeningSample] = []
+        for offset in 120...160 {
+            let day = calendar.date(byAdding: .day, value: -offset, to: targetMondayStart)!
+            let s = calendar.date(bySettingHour: 9, minute: 0, second: 0, of: day)!
+            recentHabitSamples.append(.init(start: s, end: s.addingTimeInterval(600), decibels: 64, device: "d1", name: "D1"))
+        }
+        // Recent 5 weekdays with varied durations by 12:00: 1h, 2h, 3h, 4h, 5h -> P25=2h, P50=3h, P75=4h
+        let recentWeekdayDurations: [Double] = [3600, 7200, 10800, 14400, 18000]
+        var wdInserted = 0
+        for offset in 1...14 {
+            let day = calendar.date(byAdding: .day, value: -offset, to: targetMondayStart)!
+            let wd = (calendar.component(.weekday, from: day) + 5) % 7
+            if wd < 5 && wdInserted < recentWeekdayDurations.count {
+                let dur = recentWeekdayDurations[wdInserted]
+                wdInserted += 1
+                let s = calendar.date(bySettingHour: 7, minute: 0, second: 0, of: day)!
+                recentHabitSamples.append(.init(start: s, end: s.addingTimeInterval(dur), decibels: 66, device: "d1", name: "D1"))
+            }
+        }
+        // Include an incidental 20s connect on a recent weekday (should be ignored because >=2 meaningful days exist)
+        for offset in 15...25 {
+            let day = calendar.date(byAdding: .day, value: -offset, to: targetMondayStart)!
+            let wd = (calendar.component(.weekday, from: day) + 5) % 7
+            if wd < 5 {
+                let s = calendar.date(bySettingHour: 8, minute: 0, second: 0, of: day)!
+                recentHabitSamples.append(.init(start: s, end: s.addingTimeInterval(20), decibels: 60, device: "d1", name: "D1"))
+                break
+            }
+        }
+        let mondayNoon = calendar.date(bySettingHour: 12, minute: 0, second: 0, of: targetMondayStart)!
+        let monday7am = calendar.date(bySettingHour: 7, minute: 0, second: 0, of: targetMondayStart)!
+        let recentReport = ListeningReport.make(recentHabitSamples, range: .all, device: "all", today: targetMondayStart, calendar: calendar)
+        // Listening 3.5h by noon (inside P25=2h .. P75=4h) -> .steady with deltaFromRangeSeconds == 0 (old 10m history ignored!)
+        let inRangeToday = recentHabitSamples + [
+            .init(start: monday7am, end: monday7am.addingTimeInterval(12600), decibels: 66, device: "d1", name: "D1")
+        ]
+        let inRangePace = TodayPaceComparison.make(now: mondayNoon, report: recentReport, todaySamples: inRangeToday, calendar: calendar)
+        precondition(inRangePace.baselineKind == .weekday && inRangePace.baselineIsRecent && inRangePace.baselineDaysCount == 5)
+        precondition(abs(inRangePace.baselineLowAtNowSeconds - 7200) < 1.0)
+        precondition(abs(inRangePace.baselineAtNowSeconds - 10800) < 1.0)
+        precondition(abs(inRangePace.baselineHighAtNowSeconds - 14400) < 1.0)
+        precondition(inRangePace.state == .steady && abs(inRangePace.deltaFromRangeSeconds) < 0.01)
+        for h in 0..<25 {
+            let pt = inRangePace.points[h]
+            precondition(pt.baselineLowCumulativeSeconds <= pt.baselineCumulativeSeconds + 0.001)
+            precondition(pt.baselineCumulativeSeconds <= pt.baselineHighCumulativeSeconds + 0.001)
+            if h > 0 {
+                let prev = inRangePace.points[h - 1]
+                precondition(pt.baselineLowCumulativeSeconds >= prev.baselineLowCumulativeSeconds - 0.001)
+                precondition(pt.baselineCumulativeSeconds >= prev.baselineCumulativeSeconds - 0.001)
+                precondition(pt.baselineHighCumulativeSeconds >= prev.baselineHighCumulativeSeconds - 0.001)
+            }
+        }
+        // Listening 4.5h by noon (30m above P75=4h) -> .busier with deltaFromRangeSeconds == +1800
+        let aboveRangeToday = recentHabitSamples + [
+            .init(start: monday7am, end: monday7am.addingTimeInterval(16200), decibels: 66, device: "d1", name: "D1")
+        ]
+        let abovePace = TodayPaceComparison.make(now: mondayNoon, report: recentReport, todaySamples: aboveRangeToday, calendar: calendar)
+        precondition(abovePace.state == .busier && abs(abovePace.deltaFromRangeSeconds - 1800) < 1.0)
+        // Listening 1h by noon (1h below P25=2h) -> .quieter with deltaFromRangeSeconds == -3600
+        let belowRangeToday = recentHabitSamples + [
+            .init(start: monday7am, end: monday7am.addingTimeInterval(3600), decibels: 66, device: "d1", name: "D1")
+        ]
+        let belowPace = TodayPaceComparison.make(now: mondayNoon, report: recentReport, todaySamples: belowRangeToday, calendar: calendar)
+        precondition(belowPace.state == .quieter && abs(belowPace.deltaFromRangeSeconds + 3600) < 1.0)
+
         // VolumeExposureSummary & +3 dB exchange headroom + per-device soundDose/hourDecibels/sessionBucketCounts & pre-v11 JSON compatibility
         precondition(abs(VolumeExposureSummary.remainingWeeklyHours(atDecibels: 80, consumedDose: 0) - 40.0) < 0.001)
         precondition(abs(VolumeExposureSummary.remainingWeeklyHours(atDecibels: 83, consumedDose: 0) - 20.0) < 0.001)

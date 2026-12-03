@@ -3064,8 +3064,34 @@ struct HeadphoneCatalog {
         return map
     }()
 
+    private static let canonicalSpecTable: [String: Spec] = {
+        var map: [String: Spec] = [:]
+        map.reserveCapacity(allSpecs.count)
+        for spec in allSpecs {
+            map[spec.canonicalKey] = spec
+        }
+        return map
+    }()
+
+    private static let searchableSpecs: [(spec: Spec, haystack: String)] = {
+        allSpecs.map { spec in
+            var parts: [String] = [spec.productName, spec.family.rawValue, spec.brandKey]
+            parts.append(contentsOf: spec.modelCodes)
+            parts.append(contentsOf: spec.matchAliases)
+            return (spec, parts.joined(separator: "\u{1F}").lowercased())
+        }
+    }()
+
     static func spec(forCanonicalKey key: String) -> Spec? {
-        allSpecs.first { $0.canonicalKey == key }
+        canonicalSpecTable[key]
+    }
+
+    static func searchSpecs(matching rawQuery: String) -> [Spec] {
+        let q = rawQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if q.isEmpty { return allSpecs }
+        return searchableSpecs.compactMap { entry in
+            entry.haystack.contains(q) ? entry.spec : nil
+        }
     }
 
     static func resolve(
@@ -3333,6 +3359,23 @@ struct HeadphoneCatalog {
         return out
     }
 
+    private struct CompiledWorldBrandEntry: Sendable {
+        let entry: WorldBrandEntry
+        let compiledKeywords: [(norm: String, isPrefix: Bool)]
+    }
+
+    private static let compiledWorldBrandEntries: [CompiledWorldBrandEntry] = {
+        worldBrandRegistry.map { entry in
+            let kws: [(String, Bool)] = entry.keywords.compactMap { kw in
+                let isPrefix = kw.hasSuffix("*")
+                let rawKW = isPrefix ? String(kw.dropLast()) : kw
+                let normKW = normalizeMatchText(rawKW)
+                return normKW.isEmpty ? nil : (normKW, isPrefix)
+            }
+            return CompiledWorldBrandEntry(entry: entry, compiledKeywords: kws)
+        }
+    }()
+
     private static func inferWorldBrand(
         vid: UInt16?,
         name: String,
@@ -3342,13 +3385,10 @@ struct HeadphoneCatalog {
     ) -> WorldBrandEntry? {
         let joined = normalizeMatchText([name, manufacturer, model, hardware].joined(separator: " "))
         if !joined.isEmpty {
-            for entry in worldBrandRegistry {
-                for kw in entry.keywords {
-                    let isPrefix = kw.hasSuffix("*")
-                    let rawKW = isPrefix ? String(kw.dropLast()) : kw
-                    let normKW = normalizeMatchText(rawKW)
-                    if !normKW.isEmpty && containsWholeAlias(normKW, in: joined, requireTrailingBoundary: !isPrefix) {
-                        return entry
+            for compiled in compiledWorldBrandEntries {
+                for kw in compiled.compiledKeywords {
+                    if containsWholeAlias(kw.norm, in: joined, requireTrailingBoundary: !kw.isPrefix) {
+                        return compiled.entry
                     }
                 }
             }

@@ -3034,6 +3034,70 @@
         }
       }
     },
+    "chart.hourly_block_unit_fmt": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ / Block"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ / block"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ / bloque"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ / bloc"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1マス %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "칸당 %@"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ / bloco"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ / блок"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每格 %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每格 %@"
+          }
+        }
+      }
+    },
     "chart.hourly_detail_btn": {
       "extractionState": "manual",
       "localizations": {
@@ -5031,40 +5095,16 @@
     "compare.swap_headphones": {
       "extractionState": "manual",
       "localizations": {
-        "zh-Hans": {
+        "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "对调耳机"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "對調耳機"
+            "value": "Kopfhörer tauschen"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Swap Headphones"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ヘッドホンを入れ替え"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "헤드폰 바꾸기"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kopfhörer tauschen"
           }
         },
         "es": {
@@ -5079,6 +5119,18 @@
             "value": "Inverser les écouteurs"
           }
         },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ヘッドホンを入れ替え"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "헤드폰 바꾸기"
+          }
+        },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
@@ -5089,6 +5141,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Поменять наушники"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "对调耳机"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "對調耳機"
           }
         }
       }
@@ -6317,40 +6381,16 @@
     "duration.compact_hm_fmt": {
       "extractionState": "manual",
       "localizations": {
-        "zh-Hans": {
+        "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@小时%d分"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@小時%d分"
+            "value": "%@ Std. %d Min."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "%@h %dm"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@時間%d分"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@시간 %d분"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ Std. %d Min."
           }
         },
         "es": {
@@ -6365,6 +6405,18 @@
             "value": "%@ h %d min"
           }
         },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@時間%d分"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@시간 %d분"
+          }
+        },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
@@ -6376,46 +6428,34 @@
             "state": "translated",
             "value": "%@ ч %d м"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@小时%d分"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@小時%d分"
+          }
         }
       }
     },
     "duration.compact_m_fmt": {
       "extractionState": "manual",
       "localizations": {
-        "zh-Hans": {
+        "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%d分"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%d分"
+            "value": "%d Min."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "%dm"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%d分"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%d분"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%d Min."
           }
         },
         "es": {
@@ -6430,6 +6470,18 @@
             "value": "%d min"
           }
         },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d分"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d분"
+          }
+        },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
@@ -6441,46 +6493,34 @@
             "state": "translated",
             "value": "%d м"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d分"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d分"
+          }
         }
       }
     },
     "duration.compact_sub_minute": {
       "extractionState": "manual",
       "localizations": {
-        "zh-Hans": {
+        "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "<1分"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "<1分"
+            "value": "<1 Min."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "<1m"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "<1分"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "<1분"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "<1 Min."
           }
         },
         "es": {
@@ -6495,6 +6535,18 @@
             "value": "<1 min"
           }
         },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<1分"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<1분"
+          }
+        },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
@@ -6506,46 +6558,34 @@
             "state": "translated",
             "value": "<1 м"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<1分"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<1分"
+          }
         }
       }
     },
     "duration.compact_zero": {
       "extractionState": "manual",
       "localizations": {
-        "zh-Hans": {
+        "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "0分"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "0分"
+            "value": "0 Min."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "0m"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "0分"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "0분"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "0 Min."
           }
         },
         "es": {
@@ -6560,6 +6600,18 @@
             "value": "0 min"
           }
         },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "0分"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "0분"
+          }
+        },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
@@ -6571,46 +6623,34 @@
             "state": "translated",
             "value": "0 м"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "0分"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "0分"
+          }
         }
       }
     },
     "duration.decimal_hours_fmt": {
       "extractionState": "manual",
       "localizations": {
-        "zh-Hans": {
+        "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@小时"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@小時"
+            "value": "%@ Std."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "%@h"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@時間"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@시간"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ Std."
           }
         },
         "es": {
@@ -6625,6 +6665,18 @@
             "value": "%@ h"
           }
         },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@時間"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@시간"
+          }
+        },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
@@ -6635,6 +6687,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ ч"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@小时"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@小時"
           }
         }
       }
@@ -9789,34 +9853,16 @@
     "gear.calibrate.action": {
       "extractionState": "manual",
       "localizations": {
-        "zh-Hans": {
+        "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "校准型号"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "校準型號"
+            "value": "Modell korrigieren"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Calibrate Model"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "モデルを調整"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "모델 보정"
           }
         },
         "es": {
@@ -9831,10 +9877,16 @@
             "value": "Calibrer le modèle"
           }
         },
-        "de": {
+        "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Modell korrigieren"
+            "value": "モデルを調整"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "모델 보정"
           }
         },
         "pt-BR": {
@@ -9848,40 +9900,34 @@
             "state": "translated",
             "value": "Уточнить модель"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "校准型号"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "校準型號"
+          }
         }
       }
     },
     "gear.calibrate.apply_custom": {
       "extractionState": "manual",
       "localizations": {
-        "zh-Hans": {
+        "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "应用自定义外观"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "套用自訂外觀"
+            "value": "Übernehmen"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Apply Custom Profile"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "カスタム設定を適用"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "사용자 지정 적용"
           }
         },
         "es": {
@@ -9896,10 +9942,16 @@
             "value": "Appliquer le profil"
           }
         },
-        "de": {
+        "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Übernehmen"
+            "value": "カスタム設定を適用"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "사용자 지정 적용"
           }
         },
         "pt-BR": {
@@ -9913,40 +9965,34 @@
             "state": "translated",
             "value": "Применить"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "应用自定义外观"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "套用自訂外觀"
+          }
         }
       }
     },
     "gear.calibrate.catalog_section": {
       "extractionState": "manual",
       "localizations": {
-        "zh-Hans": {
+        "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "型号库"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "型號庫"
+            "value": "Modellkatalog"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Model Catalog"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "モデルカタログ"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "모델 카탈로그"
           }
         },
         "es": {
@@ -9961,10 +10007,16 @@
             "value": "Catalogue de modèles"
           }
         },
-        "de": {
+        "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Modellkatalog"
+            "value": "モデルカタログ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "모델 카탈로그"
           }
         },
         "pt-BR": {
@@ -9978,40 +10030,34 @@
             "state": "translated",
             "value": "Каталог моделей"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "型号库"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "型號庫"
+          }
         }
       }
     },
     "gear.calibrate.custom_maker": {
       "extractionState": "manual",
       "localizations": {
-        "zh-Hans": {
+        "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "品牌（可选）"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "品牌（可選）"
+            "value": "Marke (optional)"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Brand (Optional)"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ブランド（任意）"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "브랜드(선택)"
           }
         },
         "es": {
@@ -10026,10 +10072,16 @@
             "value": "Marque (facultatif)"
           }
         },
-        "de": {
+        "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Marke (optional)"
+            "value": "ブランド（任意）"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "브랜드(선택)"
           }
         },
         "pt-BR": {
@@ -10043,40 +10095,34 @@
             "state": "translated",
             "value": "Бренд (необязательно)"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "品牌（可选）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "品牌（可選）"
+          }
         }
       }
     },
     "gear.calibrate.custom_name": {
       "extractionState": "manual",
       "localizations": {
-        "zh-Hans": {
+        "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "耳机名称"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "耳機名稱"
+            "value": "Kopfhörername"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Headphone Name"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ヘッドフォン名"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "헤드폰 이름"
           }
         },
         "es": {
@@ -10091,10 +10137,16 @@
             "value": "Nom du casque"
           }
         },
-        "de": {
+        "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kopfhörername"
+            "value": "ヘッドフォン名"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "헤드폰 이름"
           }
         },
         "pt-BR": {
@@ -10108,40 +10160,34 @@
             "state": "translated",
             "value": "Название наушников"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "耳机名称"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "耳機名稱"
+          }
         }
       }
     },
     "gear.calibrate.custom_section": {
       "extractionState": "manual",
       "localizations": {
-        "zh-Hans": {
+        "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "自定义名称与外观"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "自訂名稱與外觀"
+            "value": "Eigener Name & Bauform"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Custom Name & Form Factor"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "カスタム名と形状"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "사용자 지정 이름 및 형태"
           }
         },
         "es": {
@@ -10156,10 +10202,16 @@
             "value": "Nom et format personnalisés"
           }
         },
-        "de": {
+        "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Eigener Name & Bauform"
+            "value": "カスタム名と形状"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "사용자 지정 이름 및 형태"
           }
         },
         "pt-BR": {
@@ -10173,40 +10225,34 @@
             "state": "translated",
             "value": "Своё название и форм-фактор"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自定义名称与外观"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自訂名稱與外觀"
+          }
         }
       }
     },
     "gear.calibrate.form_factor": {
       "extractionState": "manual",
       "localizations": {
-        "zh-Hans": {
+        "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "外观形态"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "外觀形態"
+            "value": "Bauform"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Form Factor"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "形状"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "형태"
           }
         },
         "es": {
@@ -10221,10 +10267,16 @@
             "value": "Format"
           }
         },
-        "de": {
+        "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bauform"
+            "value": "形状"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "형태"
           }
         },
         "pt-BR": {
@@ -10238,40 +10290,34 @@
             "state": "translated",
             "value": "Форм-фактор"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "外观形态"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "外觀形態"
+          }
         }
       }
     },
     "gear.calibrate.form_in_ear": {
       "extractionState": "manual",
       "localizations": {
-        "zh-Hans": {
+        "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "入耳式"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "入耳式"
+            "value": "In-Ear"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "In-Ear"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "インイヤー"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "인이어"
           }
         },
         "es": {
@@ -10286,10 +10332,16 @@
             "value": "Intra-auriculaires"
           }
         },
-        "de": {
+        "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "In-Ear"
+            "value": "インイヤー"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "인이어"
           }
         },
         "pt-BR": {
@@ -10303,40 +10355,34 @@
             "state": "translated",
             "value": "Внутриканальные"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "入耳式"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "入耳式"
+          }
         }
       }
     },
     "gear.calibrate.form_open_ear": {
       "extractionState": "manual",
       "localizations": {
-        "zh-Hans": {
+        "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "开放式"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "開放式"
+            "value": "Open-Ear"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Open-Ear"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "オープンイヤー"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "오픈형"
           }
         },
         "es": {
@@ -10351,10 +10397,16 @@
             "value": "Ouverts"
           }
         },
-        "de": {
+        "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Open-Ear"
+            "value": "オープンイヤー"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "오픈형"
           }
         },
         "pt-BR": {
@@ -10368,40 +10420,34 @@
             "state": "translated",
             "value": "Открытые"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开放式"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "開放式"
+          }
         }
       }
     },
     "gear.calibrate.form_over_ear": {
       "extractionState": "manual",
       "localizations": {
-        "zh-Hans": {
+        "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "头戴式"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "頭戴式"
+            "value": "Over-Ear"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Over-Ear"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "オーバーイヤー"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "헤드폰"
           }
         },
         "es": {
@@ -10416,10 +10462,16 @@
             "value": "Casque"
           }
         },
-        "de": {
+        "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Over-Ear"
+            "value": "オーバーイヤー"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "헤드폰"
           }
         },
         "pt-BR": {
@@ -10433,40 +10485,34 @@
             "state": "translated",
             "value": "Полноразмерные"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "头戴式"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "頭戴式"
+          }
         }
       }
     },
     "gear.calibrate.hint": {
       "extractionState": "manual",
       "localizations": {
-        "zh-Hans": {
+        "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "仅在本机生效，不修改 Apple 健康原始记录。"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "僅在本機生效，不修改 Apple 健康原始紀錄。"
+            "value": "Gilt nur lokal auf diesem Gerät und ändert keine Apple Health-Daten."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Applies locally on this device without modifying Apple Health records."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "このデバイス上のみで適用され、Apple ヘルスケアの元データは変更されません。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "이 기기에서만 적용되며 Apple 건강 원본 기록은 변경되지 않습니다."
           }
         },
         "es": {
@@ -10481,10 +10527,16 @@
             "value": "S'applique uniquement localement sans modifier les données Apple Santé."
           }
         },
-        "de": {
+        "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Gilt nur lokal auf diesem Gerät und ändert keine Apple Health-Daten."
+            "value": "このデバイス上のみで適用され、Apple ヘルスケアの元データは変更されません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 기기에서만 적용되며 Apple 건강 원본 기록은 변경되지 않습니다."
           }
         },
         "pt-BR": {
@@ -10498,40 +10550,34 @@
             "state": "translated",
             "value": "Применяется локально на устройстве и не изменяет записи Apple Здоровье."
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅在本机生效，不修改 Apple 健康原始记录。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "僅在本機生效，不修改 Apple 健康原始紀錄。"
+          }
         }
       }
     },
     "gear.calibrate.reset": {
       "extractionState": "manual",
       "localizations": {
-        "zh-Hans": {
+        "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "恢复自动识别"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "恢復自動識別"
+            "value": "Automatische Erkennung wiederherstellen"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Reset to Auto-Detection"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "自動認識に戻す"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "자동 인식으로 복원"
           }
         },
         "es": {
@@ -10546,10 +10592,16 @@
             "value": "Rétablir la détection auto"
           }
         },
-        "de": {
+        "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Automatische Erkennung wiederherstellen"
+            "value": "自動認識に戻す"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "자동 인식으로 복원"
           }
         },
         "pt-BR": {
@@ -10563,40 +10615,34 @@
             "state": "translated",
             "value": "Сбросить к автоопределению"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "恢复自动识别"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "恢復自動識別"
+          }
         }
       }
     },
     "gear.calibrate.search_prompt": {
       "extractionState": "manual",
       "localizations": {
-        "zh-Hans": {
+        "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "搜索品牌、型号或型号码"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "搜尋品牌、型號或型號碼"
+            "value": "Marke, Modell oder Code suchen"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Search brand, model, or code"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ブランド・モデル・型番を検索"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "브랜드, 모델 또는 코드 검색"
           }
         },
         "es": {
@@ -10611,10 +10657,16 @@
             "value": "Rechercher marque, modèle ou code"
           }
         },
-        "de": {
+        "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Marke, Modell oder Code suchen"
+            "value": "ブランド・モデル・型番を検索"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "브랜드, 모델 또는 코드 검색"
           }
         },
         "pt-BR": {
@@ -10628,40 +10680,34 @@
             "state": "translated",
             "value": "Поиск бренда, модели или кода"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "搜索品牌、型号或型号码"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "搜尋品牌、型號或型號碼"
+          }
         }
       }
     },
     "gear.calibrate.title": {
       "extractionState": "manual",
       "localizations": {
-        "zh-Hans": {
+        "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "校准耳机型号"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "校準耳機型號"
+            "value": "Kopfhörer korrigieren"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Calibrate Headphone"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ヘッドフォンモデルを調整"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "헤드폰 모델 보정"
           }
         },
         "es": {
@@ -10676,10 +10722,16 @@
             "value": "Calibrer les écouteurs"
           }
         },
-        "de": {
+        "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kopfhörer korrigieren"
+            "value": "ヘッドフォンモデルを調整"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "헤드폰 모델 보정"
           }
         },
         "pt-BR": {
@@ -10692,6 +10744,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Уточнить наушники"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "校准耳机型号"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "校準耳機型號"
           }
         }
       }
@@ -22487,34 +22551,16 @@
     "method.footer.note": {
       "extractionState": "manual",
       "localizations": {
-        "zh-Hans": {
+        "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "无样本记录不代表权限被拒；若数据为空，请检查系统「健康」中的记录与读取授权。"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "無樣本記錄不代表權限被拒；若資料為空，請檢查系統「健康」中的記錄與讀取授權。"
+            "value": "Keine Einträge bedeuten nicht automatisch fehlende Berechtigung. Prüfe bei leerer Ansicht die Daten und Leserechte in Apple Health."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Empty records do not necessarily mean denied permission. If nothing appears, check Apple Health records and read access."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "記録が空でも権限拒否とは限りません。表示されない場合は Apple ヘルスケアの記録と読み取り許可を確認してください。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "기록이 비어 있다고 해서 권한이 거부된 것은 아닙니다. 데이터가 보이지 않으면 Apple 건강의 기록과 읽기 권한을 확인하세요."
           }
         },
         "es": {
@@ -22529,10 +22575,16 @@
             "value": "L’absence de relevés ne signifie pas que l’accès est refusé. Si rien n’apparaît, vérifiez vos données et autorisations dans Santé."
           }
         },
-        "de": {
+        "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Keine Einträge bedeuten nicht automatisch fehlende Berechtigung. Prüfe bei leerer Ansicht die Daten und Leserechte in Apple Health."
+            "value": "記録が空でも権限拒否とは限りません。表示されない場合は Apple ヘルスケアの記録と読み取り許可を確認してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기록이 비어 있다고 해서 권한이 거부된 것은 아닙니다. 데이터가 보이지 않으면 Apple 건강의 기록과 읽기 권한을 확인하세요."
           }
         },
         "pt-BR": {
@@ -22546,40 +22598,34 @@
             "state": "translated",
             "value": "Отсутствие записей не означает отказ в доступе. Если данных нет, проверьте записи и права чтения в приложении «Здоровье»."
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无样本记录不代表权限被拒；若数据为空，请检查系统「健康」中的记录与读取授权。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無樣本記錄不代表權限被拒；若資料為空，請檢查系統「健康」中的記錄與讀取授權。"
+          }
         }
       }
     },
     "method.pillar.health.sub": {
       "extractionState": "manual",
       "localizations": {
-        "zh-Hans": {
+        "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Apple 健康"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Apple 健康"
+            "value": "Apple Health"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Apple Health"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Apple ヘルスケア"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Apple 건강"
           }
         },
         "es": {
@@ -22594,10 +22640,16 @@
             "value": "Santé Apple"
           }
         },
-        "de": {
+        "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Apple Health"
+            "value": "Apple ヘルスケア"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple 건강"
           }
         },
         "pt-BR": {
@@ -22611,40 +22663,34 @@
             "state": "translated",
             "value": "Apple Здоровье"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple 健康"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple 健康"
+          }
         }
       }
     },
     "method.pillar.health.title": {
       "extractionState": "manual",
       "localizations": {
-        "zh-Hans": {
+        "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "只读健康"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "唯讀健康"
+            "value": "Nur Lesen"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Read-Only"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "読み取り専用"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "읽기 전용"
           }
         },
         "es": {
@@ -22659,10 +22705,16 @@
             "value": "Lecture seule"
           }
         },
-        "de": {
+        "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nur Lesen"
+            "value": "読み取り専用"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "읽기 전용"
           }
         },
         "pt-BR": {
@@ -22676,40 +22728,34 @@
             "state": "translated",
             "value": "Только чтение"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只读健康"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "唯讀健康"
+          }
         }
       }
     },
     "method.pillar.history.sub": {
       "extractionState": "manual",
       "localizations": {
-        "zh-Hans": {
+        "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "从最早样本起"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "從最早樣本起"
+            "value": "Ab erstem Wert"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Earliest sample"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "最古の記録から"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "최초 샘플부터"
           }
         },
         "es": {
@@ -22724,10 +22770,16 @@
             "value": "Premier relevé"
           }
         },
-        "de": {
+        "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ab erstem Wert"
+            "value": "最古の記録から"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "최초 샘플부터"
           }
         },
         "pt-BR": {
@@ -22741,40 +22793,34 @@
             "state": "translated",
             "value": "С первой записи"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从最早样本起"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "從最早樣本起"
+          }
         }
       }
     },
     "method.pillar.history.title": {
       "extractionState": "manual",
       "localizations": {
-        "zh-Hans": {
+        "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "全部历史"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "全部歷史"
+            "value": "Gesamtverlauf"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Full History"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "全履歴対応"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "전체 기록"
           }
         },
         "es": {
@@ -22789,10 +22835,16 @@
             "value": "Tout l’historique"
           }
         },
-        "de": {
+        "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Gesamtverlauf"
+            "value": "全履歴対応"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "전체 기록"
           }
         },
         "pt-BR": {
@@ -22806,40 +22858,34 @@
             "state": "translated",
             "value": "Вся история"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全部历史"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全部歷史"
+          }
         }
       }
     },
     "method.pillar.offline.sub": {
       "extractionState": "manual",
       "localizations": {
-        "zh-Hans": {
+        "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "无账号 · 零上传"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "無帳號 · 零上傳"
+            "value": "Kein Konto"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "No account"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "アップロードなし"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "계정 없음"
           }
         },
         "es": {
@@ -22854,10 +22900,16 @@
             "value": "Sans compte"
           }
         },
-        "de": {
+        "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kein Konto"
+            "value": "アップロードなし"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "계정 없음"
           }
         },
         "pt-BR": {
@@ -22871,40 +22923,34 @@
             "state": "translated",
             "value": "Без аккаунта"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无账号 · 零上传"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無帳號 · 零上傳"
+          }
         }
       }
     },
     "method.pillar.offline.title": {
       "extractionState": "manual",
       "localizations": {
-        "zh-Hans": {
+        "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "完全离线"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "完全離線"
+            "value": "Lokal"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "On-Device"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "完全オフライン"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "완전 오프라인"
           }
         },
         "es": {
@@ -22919,10 +22965,16 @@
             "value": "Hors ligne"
           }
         },
-        "de": {
+        "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lokal"
+            "value": "完全オフライン"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "완전 오프라인"
           }
         },
         "pt-BR": {
@@ -22936,40 +22988,34 @@
             "state": "translated",
             "value": "Офлайн"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "完全离线"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "完全離線"
+          }
         }
       }
     },
     "method.rule.average.body": {
       "extractionState": "manual",
       "localizations": {
-        "zh-Hans": {
+        "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "使用日均只除以有记录天数；7 日均线包含无记录日；日期与时段均以本机时区切分。"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "使用日均只除以有記錄天數；7 日均線包含無記錄日；日期與時段均以本機時區切分。"
+            "value": "Der Tagesdurchschnitt teilt nur durch aktive Tage; der 7-Tage-Schnitt enthält Tage ohne Wiedergabe. Alles nutzt die lokale Zeitzone."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Active-day average divides only by days with playback; the 7-day rolling average includes zero-record days. All dates use your local timezone."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "使用日平均は記録がある日のみで算出します。7 日移動平均には無記録日も含み、日付と時間帯は端末のタイムゾーン基準です。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "사용 일평균은 기록이 있는 날만 나누며, 7일 이동평균은 무기록일도 포함합니다. 모든 날짜는 기기 시간대 기준입니다."
           }
         },
         "es": {
@@ -22984,10 +23030,16 @@
             "value": "La moyenne quotidienne ne divise que par les jours actifs ; la moyenne sur 7 jours inclut les jours sans écoute, selon votre fuseau local."
           }
         },
-        "de": {
+        "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Der Tagesdurchschnitt teilt nur durch aktive Tage; der 7-Tage-Schnitt enthält Tage ohne Wiedergabe. Alles nutzt die lokale Zeitzone."
+            "value": "使用日平均は記録がある日のみで算出します。7 日移動平均には無記録日も含み、日付と時間帯は端末のタイムゾーン基準です。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "사용 일평균은 기록이 있는 날만 나누며, 7일 이동평균은 무기록일도 포함합니다. 모든 날짜는 기기 시간대 기준입니다."
           }
         },
         "pt-BR": {
@@ -23001,40 +23053,34 @@
             "state": "translated",
             "value": "Среднее за день делится только на активные дни; 7-дневная средняя включает дни без записей. Даты строятся по местному времени."
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用日均只除以有记录天数；7 日均线包含无记录日；日期与时段均以本机时区切分。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用日均只除以有記錄天數；7 日均線包含無記錄日；日期與時段均以本機時區切分。"
+          }
         }
       }
     },
     "method.rule.average.title": {
       "extractionState": "manual",
       "localizations": {
-        "zh-Hans": {
+        "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "日均与均线"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "日均與均線"
+            "value": "Durchschnitte"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Averages & Timezone"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "日平均と移動平均"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "일평균 및 이동평균"
           }
         },
         "es": {
@@ -23049,10 +23095,16 @@
             "value": "Moyennes et fuseau"
           }
         },
-        "de": {
+        "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Durchschnitte"
+            "value": "日平均と移動平均"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "일평균 및 이동평균"
           }
         },
         "pt-BR": {
@@ -23066,40 +23118,34 @@
             "state": "translated",
             "value": "Средние и часовой пояс"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "日均与均线"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "日均與均線"
+          }
         }
       }
     },
     "method.rule.device.body": {
       "extractionState": "manual",
       "localizations": {
-        "zh-Hans": {
+        "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "依据型号码与蓝牙信息识别各品牌耳机并自动合并左右耳，缺失信息归入「未知耳机」；「全部耳机」跨设备去重，占比按各耳机去重时长之和计算。"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "依據型號碼與藍牙資訊識別各品牌耳機並自動合併左右耳，缺失資訊歸入「未知耳機」；「全部耳機」跨裝置去重，佔比按各耳機去重時長之和計算。"
+            "value": "Erkennt Modelle über Metadaten und Bluetooth und führt links/rechts zusammen (sonst Unbekannt). Alle Kopfhörer bereinigt geräteübergreifend; Anteile nutzen die Summe der bereinigten Zeiten je Gerät."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Identifies headphone models from Health metadata and Bluetooth info, merging left/right buds automatically (missing info groups under Unknown Headphones). All Headphones deduplicates across devices; per-device shares use the sum of each device’s deduplicated time."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "型番や Bluetooth 情報から各ブランド機種を識別し左右を統合します（情報欠損時は「不明なヘッドホン」）。「すべて」は機種横断で重複除外し、割合は各機種の重複除外時間の合計を分母にします。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "모델 코드와 블루투스 정보로 브랜드별 기기를 식별하고 좌우를 통합합니다(정보 누락 시 알 수 없는 헤드폰). 전체 보기는 기기 간 중복을 제거하며 비중은 각 기기 중복 제거 시간의 합을 기준으로 계산합니다."
           }
         },
         "es": {
@@ -23114,10 +23160,16 @@
             "value": "Identifie les modèles via les métadonnées et le Bluetooth en fusionnant gauche et droite (sinon Casque inconnu). Tous les casques déduplique entre appareils ; la part utilise la somme des durées dédupliquées par appareil."
           }
         },
-        "de": {
+        "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Erkennt Modelle über Metadaten und Bluetooth und führt links/rechts zusammen (sonst Unbekannt). Alle Kopfhörer bereinigt geräteübergreifend; Anteile nutzen die Summe der bereinigten Zeiten je Gerät."
+            "value": "型番や Bluetooth 情報から各ブランド機種を識別し左右を統合します（情報欠損時は「不明なヘッドホン」）。「すべて」は機種横断で重複除外し、割合は各機種の重複除外時間の合計を分母にします。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "모델 코드와 블루투스 정보로 브랜드별 기기를 식별하고 좌우를 통합합니다(정보 누락 시 알 수 없는 헤드폰). 전체 보기는 기기 간 중복을 제거하며 비중은 각 기기 중복 제거 시간의 합을 기준으로 계산합니다."
           }
         },
         "pt-BR": {
@@ -23131,40 +23183,34 @@
             "state": "translated",
             "value": "Определяет модели по метаданным и Bluetooth, объединяя левый и правый наушники (иначе Неизвестные наушники). «Все наушники» удаляет пересечения между устройствами; доли считаются от суммы очищенного времени каждого устройства."
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "依据型号码与蓝牙信息识别各品牌耳机并自动合并左右耳，缺失信息归入「未知耳机」；「全部耳机」跨设备去重，占比按各耳机去重时长之和计算。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "依據型號碼與藍牙資訊識別各品牌耳機並自動合併左右耳，缺失資訊歸入「未知耳機」；「全部耳機」跨裝置去重，佔比按各耳機去重時長之和計算。"
+          }
         }
       }
     },
     "method.rule.device.title": {
       "extractionState": "manual",
       "localizations": {
-        "zh-Hans": {
+        "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "耳机识别与占比"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "耳機識別與佔比"
+            "value": "Geräte & Anteile"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Headphones & Share"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "機種識別と割合"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "헤드폰 식별 및 비중"
           }
         },
         "es": {
@@ -23179,10 +23225,16 @@
             "value": "Casques et répartition"
           }
         },
-        "de": {
+        "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Geräte & Anteile"
+            "value": "機種識別と割合"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "헤드폰 식별 및 비중"
           }
         },
         "pt-BR": {
@@ -23196,40 +23248,34 @@
             "state": "translated",
             "value": "Наушники и доли"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "耳机识别与占比"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "耳機識別與佔比"
+          }
         }
       }
     },
     "method.rule.playback.body": {
       "extractionState": "manual",
       "localizations": {
-        "zh-Hans": {
+        "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "仅统计有记录的音频播放（非佩戴时长），重叠记录自动去重，静音间隙不计入。"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "僅統計有記錄的音訊播放（非配戴時長），重疊記錄自動去重，靜音間隙不計入。"
+            "value": "Zählt nur aufgezeichnete Audiowiedergabe (keine Tragezeit). Überlappungen werden bereinigt und Pausen ausgeschlossen."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Counts recorded audio playback only (not wear time). Overlapping samples are deduplicated and silent gaps are excluded."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "記録された音声再生のみを集計します（装着時間ではありません）。重複サンプルは除外し、無音の間隔は含めません。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "기록된 오디오 재생 시간만 집계하며(착용 시간 아님) 겹치는 샘플은 중복 제거되고 무음 구간은 제외됩니다."
           }
         },
         "es": {
@@ -23244,10 +23290,16 @@
             "value": "Compte uniquement la lecture audio enregistrée (pas le temps de port). Les chevauchements sont dédupliqués et les silences exclus."
           }
         },
-        "de": {
+        "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zählt nur aufgezeichnete Audiowiedergabe (keine Tragezeit). Überlappungen werden bereinigt und Pausen ausgeschlossen."
+            "value": "記録された音声再生のみを集計します（装着時間ではありません）。重複サンプルは除外し、無音の間隔は含めません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기록된 오디오 재생 시간만 집계하며(착용 시간 아님) 겹치는 샘플은 중복 제거되고 무음 구간은 제외됩니다."
           }
         },
         "pt-BR": {
@@ -23261,40 +23313,34 @@
             "state": "translated",
             "value": "Учитывается только записанное воспроизведение аудио (не время ношения). Перекрытия удаляются, паузы не считаются."
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅统计有记录的音频播放（非佩戴时长），重叠记录自动去重，静音间隙不计入。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "僅統計有記錄的音訊播放（非配戴時長），重疊記錄自動去重，靜音間隙不計入。"
+          }
         }
       }
     },
     "method.rule.playback.title": {
       "extractionState": "manual",
       "localizations": {
-        "zh-Hans": {
+        "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "播放时长"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "播放時長"
+            "value": "Wiedergabezeit"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Playback Time"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "再生時間"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "재생 시간"
           }
         },
         "es": {
@@ -23309,10 +23355,16 @@
             "value": "Temps d’écoute"
           }
         },
-        "de": {
+        "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wiedergabezeit"
+            "value": "再生時間"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "재생 시간"
           }
         },
         "pt-BR": {
@@ -23326,40 +23378,34 @@
             "state": "translated",
             "value": "Время воспроизведения"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "播放时长"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "播放時長"
+          }
         }
       }
     },
     "method.rule.session.body": {
       "extractionState": "manual",
       "localizations": {
-        "zh-Hans": {
+        "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "两段播放间隔 ≤ 3 分钟合并为同一次；存在满 1 分钟会话时，总次数仅统计这些会话。"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "兩段播放間隔 ≤ 3 分鐘合併為同一次；存在滿 1 分鐘記錄時，總次數僅統計這些場次。"
+            "value": "Abschnitte mit ≤ 3 Min. Pause werden zu einer Sitzung zusammengefasst. Gibt es Sitzungen ≥ 1 Min., zählen nur diese."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Playback segments ≤ 3 min apart merge into one session. When sessions ≥ 1 min exist, only those count toward session totals."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "間隔が 3 分以内の再生は 1 セッションに統合します。1 分以上のセッションがある場合、回数にはそれらのみを計上します。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "재생 간격이 3분 이하이면 한 번의 세션으로 합칩니다. 1분 이상인 세션이 있으면 해당 세션만 횟수에 집계합니다."
           }
         },
         "es": {
@@ -23374,10 +23420,16 @@
             "value": "Les écoutes séparées de ≤ 3 min forment une même session. S’il existe des sessions de ≥ 1 min, seules celles-ci sont comptées."
           }
         },
-        "de": {
+        "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Abschnitte mit ≤ 3 Min. Pause werden zu einer Sitzung zusammengefasst. Gibt es Sitzungen ≥ 1 Min., zählen nur diese."
+            "value": "間隔が 3 分以内の再生は 1 セッションに統合します。1 分以上のセッションがある場合、回数にはそれらのみを計上します。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "재생 간격이 3분 이하이면 한 번의 세션으로 합칩니다. 1분 이상인 세션이 있으면 해당 세션만 횟수에 집계합니다."
           }
         },
         "pt-BR": {
@@ -23391,40 +23443,34 @@
             "state": "translated",
             "value": "Отрезки с паузой ≤ 3 мин объединяются в одну сессию. При наличии сессий ≥ 1 мин учитываются только они."
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "两段播放间隔 ≤ 3 分钟合并为同一次；存在满 1 分钟会话时，总次数仅统计这些会话。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "兩段播放間隔 ≤ 3 分鐘合併為同一次；存在滿 1 分鐘記錄時，總次數僅統計這些場次。"
+          }
         }
       }
     },
     "method.rule.session.title": {
       "extractionState": "manual",
       "localizations": {
-        "zh-Hans": {
+        "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "会话合并"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "工作階段合併"
+            "value": "Sitzungs-Logik"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Session Merging"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "セッション統合"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "세션 병합"
           }
         },
         "es": {
@@ -23439,10 +23485,16 @@
             "value": "Fusion des sessions"
           }
         },
-        "de": {
+        "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sitzungs-Logik"
+            "value": "セッション統合"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "세션 병합"
           }
         },
         "pt-BR": {
@@ -23456,40 +23508,34 @@
             "state": "translated",
             "value": "Объединение сессий"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "会话合并"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工作階段合併"
+          }
         }
       }
     },
     "method.rule.volume.body": {
       "extractionState": "manual",
       "localizations": {
-        "zh-Hans": {
+        "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "平均音量按秒能量加权等效声级计算，非简单算术平均；≥ 80 dB(A) 占比按实际时长统计，仅作日常参考。"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "平均音量按秒能量加權等效聲級計算，非簡單算術平均；≥ 80 dB(A) 佔比按實際時長統計，僅作日常參考。"
+            "value": "Die Durchschnittslautstärke nutzt den energiegewichteten äquivalenten Schallpegel (kein einfacher dB-Schnitt). Der Anteil ≥ 80 dB(A) basiert auf realer Wiedergabezeit und dient nur zur Orientierung."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Average volume uses duration-weighted equivalent sound level (Leq), not a plain dB mean. The ≥ 80 dB(A) share is calculated by actual playback time and is for everyday reference only."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "平均音量は単純平均ではなく、秒単位のエネルギー加重等価騒音レベルで算出します。80 dB(A) 以上の割合は再生時間ベースで、日常の目安です。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "평균 음량은 단순 평균이 아닌 초 단위 에너지 가중 등가 소음도(Leq)로 계산됩니다. 80 dB(A) 이상 비중은 실제 재생 시간 기준이며 일상 참고용입니다."
           }
         },
         "es": {
@@ -23504,10 +23550,16 @@
             "value": "Le volume moyen utilise le niveau sonore équivalent pondéré par énergie et durée (pas une moyenne simple en dB). La part ≥ 80 dB(A) repose sur la durée réelle, à titre indicatif."
           }
         },
-        "de": {
+        "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Durchschnittslautstärke nutzt den energiegewichteten äquivalenten Schallpegel (kein einfacher dB-Schnitt). Der Anteil ≥ 80 dB(A) basiert auf realer Wiedergabezeit und dient nur zur Orientierung."
+            "value": "平均音量は単純平均ではなく、秒単位のエネルギー加重等価騒音レベルで算出します。80 dB(A) 以上の割合は再生時間ベースで、日常の目安です。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "평균 음량은 단순 평균이 아닌 초 단위 에너지 가중 등가 소음도(Leq)로 계산됩니다. 80 dB(A) 이상 비중은 실제 재생 시간 기준이며 일상 참고용입니다."
           }
         },
         "pt-BR": {
@@ -23521,40 +23573,34 @@
             "state": "translated",
             "value": "Средняя громкость рассчитывается как взвешенный по энергии и времени эквивалентный уровень (Leq), а не простое среднее dB. Доля ≥ 80 dB(A) считается по фактическому времени и носит справочный характер."
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "平均音量按秒能量加权等效声级计算，非简单算术平均；≥ 80 dB(A) 占比按实际时长统计，仅作日常参考。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "平均音量按秒能量加權等效聲級計算，非簡單算術平均；≥ 80 dB(A) 佔比按實際時長統計，僅作日常參考。"
+          }
         }
       }
     },
     "method.rule.volume.title": {
       "extractionState": "manual",
       "localizations": {
-        "zh-Hans": {
+        "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "等效音量"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "等效音量"
+            "value": "Äquivalente Lautstärke"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Equivalent Volume"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "等価音量"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "등가 음량"
           }
         },
         "es": {
@@ -23569,10 +23615,16 @@
             "value": "Volume équivalent"
           }
         },
-        "de": {
+        "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Äquivalente Lautstärke"
+            "value": "等価音量"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "등가 음량"
           }
         },
         "pt-BR": {
@@ -23585,6 +23637,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Эквивалентная громкость"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等效音量"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等效音量"
           }
         }
       }
@@ -34634,34 +34698,16 @@
     "poster.scope_meta_a11y": {
       "extractionState": "manual",
       "localizations": {
-        "zh-Hans": {
+        "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "显示时间范围与所选耳机"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "顯示時間範圍與所選耳機"
+            "value": "Zeitraum und ausgewählte Kopfhörer anzeigen"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Show date range and selected headphones"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "期間と選択したヘッドホンを表示"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "기간 및 선택한 헤드폰 표시"
           }
         },
         "es": {
@@ -34676,10 +34722,16 @@
             "value": "Afficher la période et le casque sélectionné"
           }
         },
-        "de": {
+        "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zeitraum und ausgewählte Kopfhörer anzeigen"
+            "value": "期間と選択したヘッドホンを表示"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기간 및 선택한 헤드폰 표시"
           }
         },
         "pt-BR": {
@@ -34693,40 +34745,34 @@
             "state": "translated",
             "value": "Показывать период и выбранные наушники"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显示时间范围与所选耳机"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "顯示時間範圍與所選耳機"
+          }
         }
       }
     },
     "poster.scope_meta_toggle": {
       "extractionState": "manual",
       "localizations": {
-        "zh-Hans": {
+        "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "时间与耳机"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "時間與耳機"
+            "value": "Zeit & Gerät"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Date & Gear"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "期間と機種"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "기간·기기"
           }
         },
         "es": {
@@ -34741,10 +34787,16 @@
             "value": "Date et casque"
           }
         },
-        "de": {
+        "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zeit & Gerät"
+            "value": "期間と機種"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기간·기기"
           }
         },
         "pt-BR": {
@@ -34757,6 +34809,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Дата и устр."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "时间与耳机"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "時間與耳機"
           }
         }
       }
@@ -38849,34 +38913,16 @@
     "settings.faq.a1": {
       "extractionState": "manual",
       "localizations": {
-        "zh-Hans": {
+        "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "不需要后台运行，也不用手动导出数据。「耳机回声」直接读取系统 Apple「健康」中已记录的「耳机音频音量」样本，全部历史记录开箱即看，范围从设备上最早保留的有效样本开始。"
+            "value": "Weder Hintergrundbetrieb noch manueller Export sind nötig. Resonance liest direkt die bereits in Apple Health gespeicherten Kopfhörergeräuschpegel-Daten ab dem ältesten gültigen Eintrag auf deinem Gerät."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "No background tracking or manual export is needed. Resonance reads the Headphone Audio Exposure samples already recorded in Apple Health, starting from the earliest valid sample stored on your device."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "不需要在背景執行，也不用手動匯出資料。「耳機回聲」直接讀取系統 Apple「健康」中已記錄的「耳機音量」樣本，全部歷史紀錄開箱即看，從裝置上最早保留的有效樣本開始。"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "バックグラウンド起動や手動エクスポートは不要です。Apple ヘルスケアに記録済みの「ヘッドフォン音量」サンプルを直接読み取り、端末に保存されている最も古い有効な記録から集計します。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "백그라운드 실행이나 수동 내보내기가 필요 없습니다. Apple 건강에 이미 기록된 '헤드폰 오디오 음량' 샘플을 직접 읽어 기기에 남아 있는 가장 오래된 유효 기록부터 보여줍니다."
           }
         },
         "es": {
@@ -38891,10 +38937,16 @@
             "value": "Aucune exécution en arrière-plan ni exportation manuelle n'est requise. Resonance lit directement les échantillons d'exposition audio au casque déjà enregistrés dans Apple Santé, à partir du plus ancien échantillon valide présent sur votre appareil."
           }
         },
-        "de": {
+        "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Weder Hintergrundbetrieb noch manueller Export sind nötig. Resonance liest direkt die bereits in Apple Health gespeicherten Kopfhörergeräuschpegel-Daten ab dem ältesten gültigen Eintrag auf deinem Gerät."
+            "value": "バックグラウンド起動や手動エクスポートは不要です。Apple ヘルスケアに記録済みの「ヘッドフォン音量」サンプルを直接読み取り、端末に保存されている最も古い有効な記録から集計します。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "백그라운드 실행이나 수동 내보내기가 필요 없습니다. Apple 건강에 이미 기록된 '헤드폰 오디오 음량' 샘플을 직접 읽어 기기에 남아 있는 가장 오래된 유효 기록부터 보여줍니다."
           }
         },
         "pt-BR": {
@@ -38908,40 +38960,34 @@
             "state": "translated",
             "value": "Фоновая работа и ручной экспорт не требуются. Resonance напрямую читает записи «Громкость наушников», уже сохранённые в Apple «Здоровье», начиная с самой ранней доступной корректной записи на устройстве."
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不需要后台运行，也不用手动导出数据。「耳机回声」直接读取系统 Apple「健康」中已记录的「耳机音频音量」样本，全部历史记录开箱即看，范围从设备上最早保留的有效样本开始。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不需要在背景執行，也不用手動匯出資料。「耳機回聲」直接讀取系統 Apple「健康」中已記錄的「耳機音量」樣本，全部歷史紀錄開箱即看，從裝置上最早保留的有效樣本開始。"
+          }
         }
       }
     },
     "settings.faq.a2": {
       "extractionState": "manual",
       "localizations": {
-        "zh-Hans": {
+        "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "仅统计能写入 Apple「健康」的设备（iPhone、Apple Watch，及开启 iCloud 健康同步的 iPad）。Mac、Windows 等设备不写入健康数据，因此无法统计；iPhone 与 iPad 间通过 iCloud 同步，可能存在短暂延迟。"
+            "value": "Nur Geräte, die in Apple Health schreiben, werden gezählt (iPhone, Apple Watch und iPad mit iCloud-Sync). Mac oder Windows schreiben nicht in Health und fehlen daher; der iCloud-Abgleich zwischen iPhone und iPad kann leicht verzögert sein."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Only devices that write to Apple Health are counted (iPhone, Apple Watch, and iPad with iCloud Health sync). Mac, Windows, and consoles don’t log to Health, so they aren’t included. iCloud sync between iPhone and iPad may have a short delay."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "僅統計能寫入 Apple「健康」的裝置（iPhone、Apple Watch，及開啟 iCloud 健康同步的 iPad）。Mac、Windows 等裝置不會寫入健康資料，因此無法統計；iPhone 與 iPad 間透過 iCloud 同步，可能會有短暫延遲。"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Apple「ヘルスケア」に記録できるデバイス（iPhone、Apple Watch、iCloud 同期がオンの iPad）のみ集計されます。Mac や Windows は記録されないため対象外です。iPhone と iPad 間の iCloud 同期には多少の遅延が生じることがあります。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Apple 건강에 기록되는 기기(iPhone, Apple Watch 및 iCloud 건강 동기화가 켜진 iPad)만 집계됩니다. Mac이나 Windows 등은 건강 데이터를 기록하지 않아 제외되며, iPhone과 iPad 간 iCloud 동기화에는 약간의 지연이 있을 수 있습니다."
           }
         },
         "es": {
@@ -38956,10 +39002,16 @@
             "value": "Seuls les appareils enregistrant dans Santé Apple sont comptés (iPhone, Apple Watch et iPad avec synchronisation iCloud). Les Mac et PC n’y écrivent pas et sont donc exclus ; la synchronisation iCloud entre iPhone et iPad peut présenter un léger délai."
           }
         },
-        "de": {
+        "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nur Geräte, die in Apple Health schreiben, werden gezählt (iPhone, Apple Watch und iPad mit iCloud-Sync). Mac oder Windows schreiben nicht in Health und fehlen daher; der iCloud-Abgleich zwischen iPhone und iPad kann leicht verzögert sein."
+            "value": "Apple「ヘルスケア」に記録できるデバイス（iPhone、Apple Watch、iCloud 同期がオンの iPad）のみ集計されます。Mac や Windows は記録されないため対象外です。iPhone と iPad 間の iCloud 同期には多少の遅延が生じることがあります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple 건강에 기록되는 기기(iPhone, Apple Watch 및 iCloud 건강 동기화가 켜진 iPad)만 집계됩니다. Mac이나 Windows 등은 건강 데이터를 기록하지 않아 제외되며, iPhone과 iPad 간 iCloud 동기화에는 약간의 지연이 있을 수 있습니다."
           }
         },
         "pt-BR": {
@@ -38973,40 +39025,34 @@
             "state": "translated",
             "value": "Учитываются только устройства, записывающие данные в Apple «Здоровье» (iPhone, Apple Watch и iPad с синхронизацией iCloud). Mac и Windows туда не пишут и не попадают в статистику; синхронизация iCloud между iPhone и iPad может происходить с небольшой задержкой."
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅统计能写入 Apple「健康」的设备（iPhone、Apple Watch，及开启 iCloud 健康同步的 iPad）。Mac、Windows 等设备不写入健康数据，因此无法统计；iPhone 与 iPad 间通过 iCloud 同步，可能存在短暂延迟。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "僅統計能寫入 Apple「健康」的裝置（iPhone、Apple Watch，及開啟 iCloud 健康同步的 iPad）。Mac、Windows 等裝置不會寫入健康資料，因此無法統計；iPhone 與 iPad 間透過 iCloud 同步，可能會有短暫延遲。"
+          }
         }
       }
     },
     "settings.faq.a3": {
       "extractionState": "manual",
       "localizations": {
-        "zh-Hans": {
+        "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Apple「健康」记录的是有音频播放的时长，而不是耳机佩戴时长。仅戴着耳机开启降噪、待机休息或暂停播放的间隙不会产生记录，因此不会计入总时长。"
+            "value": "Apple Health misst nur aktive Audiowiedergabe, nicht die reine Tragedauer. Tragen mit Geräuschunterdrückung ohne Ton oder Pausen erzeugen keine Einträge und werden nicht mitgezählt."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Apple Health measures active audio playback rather than total wearing time. Quiet wear, active noise cancellation without audio, or paused gaps do not create samples and are not counted."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Apple「健康」記錄的是有音訊播放的時長，而不是耳機配戴時長。僅戴著耳機開啟降噪、待機休息或暫停播放的空檔不會產生紀錄，因此不會計入總時長。"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Apple ヘルスケアが記録するのは「音声再生中の時間」であり、装着時間ではありません。無音でノイズキャンセリングを使っている時間や一時停止中の隙間は集計されません。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Apple 건강은 착용 시간이 아니라 실제 오디오가 재생된 시간만 기록합니다. 소리 없이 노이즈 캔슬링만 켜 두거나 일시 정지된 구간은 기록되지 않아 총 시간에 포함되지 않습니다."
           }
         },
         "es": {
@@ -39021,10 +39067,16 @@
             "value": "Apple Santé enregistre uniquement la durée de lecture audio active, pas le temps de port. Porter ses écouteurs avec réduction de bruit sans son ou pendant une pause ne crée pas d'enregistrement et n'est donc pas compté."
           }
         },
-        "de": {
+        "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Apple Health misst nur aktive Audiowiedergabe, nicht die reine Tragedauer. Tragen mit Geräuschunterdrückung ohne Ton oder Pausen erzeugen keine Einträge und werden nicht mitgezählt."
+            "value": "Apple ヘルスケアが記録するのは「音声再生中の時間」であり、装着時間ではありません。無音でノイズキャンセリングを使っている時間や一時停止中の隙間は集計されません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple 건강은 착용 시간이 아니라 실제 오디오가 재생된 시간만 기록합니다. 소리 없이 노이즈 캔슬링만 켜 두거나 일시 정지된 구간은 기록되지 않아 총 시간에 포함되지 않습니다."
           }
         },
         "pt-BR": {
@@ -39038,40 +39090,34 @@
             "state": "translated",
             "value": "Apple «Здоровье» фиксирует только время активного воспроизведения звука, а не ношения наушников. Ношение с шумоподавлением в тишине или паузы не создают записей и не входят в итог."
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple「健康」记录的是有音频播放的时长，而不是耳机佩戴时长。仅戴着耳机开启降噪、待机休息或暂停播放的间隙不会产生记录，因此不会计入总时长。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple「健康」記錄的是有音訊播放的時長，而不是耳機配戴時長。僅戴著耳機開啟降噪、待機休息或暫停播放的空檔不會產生紀錄，因此不會計入總時長。"
+          }
         }
       }
     },
     "settings.faq.a4": {
       "extractionState": "manual",
       "localizations": {
-        "zh-Hans": {
+        "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "不会。「耳机回声」只申请 Apple「健康」的只读权限，不会修改或写入健康数据；所有统计计算、耳机校准与分享海报均在本机离线完成，没有账号系统，也不会上传任何数据。"
+            "value": "Nein. Resonance fordert ausschließlich Lesezugriff auf Apple Health an und ändert niemals deine Daten. Alle Auswertungen, Modellkalibrierungen und Poster werden vollständig offline auf deinem Gerät berechnet — ohne Konto und ohne Server-Upload."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "No. Resonance requests read-only access to Apple Health and never writes or modifies your Health records. All analytics, model calibration, and poster rendering run 100% offline on your device with no account or server uploads."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "不會。「耳機回聲」只申請 Apple「健康」的唯讀權限，不會修改或寫入健康資料；所有統計計算、耳機校準與分享海報均在本機離線完成，沒有帳號系統，也不會上傳任何資料。"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "いいえ。「ヘッドフォン残響」は Apple ヘルスケアの読み取り専用権限のみを使用し、データの変更や書き込みは行いません。すべての集計・モデル校正・ポスター生成は端末内で完全オフライン処理され、アカウント登録も外部送信も一切ありません。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "아니요. 앱은 Apple 건강의 읽기 전용 권한만 요청하며 건강 데이터를 수정하거나 쓰지 않습니다. 모든 통계 계산, 모델 보정, 포스터 생성은 기기에서 100% 오프라인으로 처리되며 계정이나 서버 전송이 전혀 없습니다."
           }
         },
         "es": {
@@ -39086,10 +39132,16 @@
             "value": "Non. Resonance demande uniquement un accès en lecture seule à Apple Santé et ne modifie jamais vos données. Tous les calculs, calibrages et affiches sont traités 100 % hors ligne sur votre appareil, sans compte ni envoi vers un serveur."
           }
         },
-        "de": {
+        "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nein. Resonance fordert ausschließlich Lesezugriff auf Apple Health an und ändert niemals deine Daten. Alle Auswertungen, Modellkalibrierungen und Poster werden vollständig offline auf deinem Gerät berechnet — ohne Konto und ohne Server-Upload."
+            "value": "いいえ。「ヘッドフォン残響」は Apple ヘルスケアの読み取り専用権限のみを使用し、データの変更や書き込みは行いません。すべての集計・モデル校正・ポスター生成は端末内で完全オフライン処理され、アカウント登録も外部送信も一切ありません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "아니요. 앱은 Apple 건강의 읽기 전용 권한만 요청하며 건강 데이터를 수정하거나 쓰지 않습니다. 모든 통계 계산, 모델 보정, 포스터 생성은 기기에서 100% 오프라인으로 처리되며 계정이나 서버 전송이 전혀 없습니다."
           }
         },
         "pt-BR": {
@@ -39103,40 +39155,34 @@
             "state": "translated",
             "value": "Нет. Приложение запрашивает доступ к Apple «Здоровье» только для чтения и ничего не изменяет. Все расчёты, калибровка моделей и создание постеров выполняются полностью офлайн на устройстве, без аккаунтов и отправки данных на серверы."
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不会。「耳机回声」只申请 Apple「健康」的只读权限，不会修改或写入健康数据；所有统计计算、耳机校准与分享海报均在本机离线完成，没有账号系统，也不会上传任何数据。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不會。「耳機回聲」只申請 Apple「健康」的唯讀權限，不會修改或寫入健康資料；所有統計計算、耳機校準與分享海報均在本機離線完成，沒有帳號系統，也不會上傳任何資料。"
+          }
         }
       }
     },
     "settings.faq.q1": {
       "extractionState": "manual",
       "localizations": {
-        "zh-Hans": {
+        "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "数据是怎么来的？需要一直开着 App 吗？"
+            "value": "Woher stammen die Daten? Muss die App im Hintergrund laufen?"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Where does the data come from? Does the app need to stay open?"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "資料是怎麼來的？需要一直開著 App 嗎？"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "データはどこから来ますか？アプリを開いたままにする必要がありますか？"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "데이터는 어디서 가져오나요? 앱을 계속 켜두어야 하나요?"
           }
         },
         "es": {
@@ -39151,10 +39197,16 @@
             "value": "D'où viennent les données ? L'app doit-elle rester ouverte ?"
           }
         },
-        "de": {
+        "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Woher stammen die Daten? Muss die App im Hintergrund laufen?"
+            "value": "データはどこから来ますか？アプリを開いたままにする必要がありますか？"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "데이터는 어디서 가져오나요? 앱을 계속 켜두어야 하나요?"
           }
         },
         "pt-BR": {
@@ -39168,40 +39220,34 @@
             "state": "translated",
             "value": "Откуда берутся данные? Нужно ли держать приложение открытым?"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "数据是怎么来的？需要一直开着 App 吗？"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "資料是怎麼來的？需要一直開著 App 嗎？"
+          }
         }
       }
     },
     "settings.faq.q2": {
       "extractionState": "manual",
       "localizations": {
-        "zh-Hans": {
+        "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "哪些设备的聆听记录会被统计？"
+            "value": "Welche Geräte werden erfasst?"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Which devices are counted?"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "哪些裝置的聆聽紀錄會被統計？"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "どのデバイスの再生記録が集計されますか？"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "어떤 기기의 청취 기록이 집계되나요?"
           }
         },
         "es": {
@@ -39216,10 +39262,16 @@
             "value": "Quels appareils sont pris en compte ?"
           }
         },
-        "de": {
+        "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Welche Geräte werden erfasst?"
+            "value": "どのデバイスの再生記録が集計されますか？"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "어떤 기기의 청취 기록이 집계되나요?"
           }
         },
         "pt-BR": {
@@ -39233,40 +39285,34 @@
             "state": "translated",
             "value": "Какие устройства учитываются в статистике?"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "哪些设备的聆听记录会被统计？"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "哪些裝置的聆聽紀錄會被統計？"
+          }
         }
       }
     },
     "settings.faq.q3": {
       "extractionState": "manual",
       "localizations": {
-        "zh-Hans": {
+        "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "为什么统计时长比实际戴耳机的时间短？"
+            "value": "Warum ist die erfasste Hörzeit kürzer als die tatsächliche Tragedauer?"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Why is the recorded time shorter than how long I wore my headphones?"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "為什麼統計時長比實際戴耳機的時間短？"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "集計時間が実際にイヤホンを着けていた時間より短いのはなぜですか？"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "집계 시간이 실제로 이어폰을 착용한 시간보다 짧은 이유는 무엇인가요?"
           }
         },
         "es": {
@@ -39281,10 +39327,16 @@
             "value": "Pourquoi la durée affichée est-elle plus courte que le temps de port du casque ?"
           }
         },
-        "de": {
+        "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Warum ist die erfasste Hörzeit kürzer als die tatsächliche Tragedauer?"
+            "value": "集計時間が実際にイヤホンを着けていた時間より短いのはなぜですか？"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "집계 시간이 실제로 이어폰을 착용한 시간보다 짧은 이유는 무엇인가요?"
           }
         },
         "pt-BR": {
@@ -39298,40 +39350,34 @@
             "state": "translated",
             "value": "Почему учтённое время меньше времени ношения наушников?"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "为什么统计时长比实际戴耳机的时间短？"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "為什麼統計時長比實際戴耳機的時間短？"
+          }
         }
       }
     },
     "settings.faq.q4": {
       "extractionState": "manual",
       "localizations": {
-        "zh-Hans": {
+        "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "我的聆听记录会上传服务器吗？"
+            "value": "Werden meine Hördaten auf einen Server hochgeladen?"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Is my listening history uploaded to any server?"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "我的聆聽紀錄會上傳伺服器嗎？"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "リスニング記録はサーバーにアップロードされますか？"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "내 청취 기록이 서버로 업로드되나요?"
           }
         },
         "es": {
@@ -39346,10 +39392,16 @@
             "value": "Mon historique d'écoute est-il envoyé vers un serveur ?"
           }
         },
-        "de": {
+        "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Werden meine Hördaten auf einen Server hochgeladen?"
+            "value": "リスニング記録はサーバーにアップロードされますか？"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "내 청취 기록이 서버로 업로드되나요?"
           }
         },
         "pt-BR": {
@@ -39363,40 +39415,34 @@
             "state": "translated",
             "value": "Загружается ли моя история прослушивания на серверы?"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "我的聆听记录会上传服务器吗？"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "我的聆聽紀錄會上傳伺服器嗎？"
+          }
         }
       }
     },
     "settings.faq.subtitle": {
       "extractionState": "manual",
       "localizations": {
-        "zh-Hans": {
+        "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "关于数据来源、统计范围与隐私的说明"
+            "value": "Herkunft, Erfassungsbereich und Datenschutz deiner Hördaten"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "How listening data is collected, counted, and kept private"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "關於資料來源、統計範圍與隱私的說明"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "データの取得元・集計範囲・プライバシーについて"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "데이터 출처, 집계 범위 및 개인정보 보호 안내"
           }
         },
         "es": {
@@ -39411,10 +39457,16 @@
             "value": "Provenance des données, périmètre et confidentialité"
           }
         },
-        "de": {
+        "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Herkunft, Erfassungsbereich und Datenschutz deiner Hördaten"
+            "value": "データの取得元・集計範囲・プライバシーについて"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "데이터 출처, 집계 범위 및 개인정보 보호 안내"
           }
         },
         "pt-BR": {
@@ -39428,40 +39480,34 @@
             "state": "translated",
             "value": "Откуда берутся данные, что учитывается и как защищена приватность"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关于数据来源、统计范围与隐私的说明"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "關於資料來源、統計範圍與隱私的說明"
+          }
         }
       }
     },
     "settings.faq.title": {
       "extractionState": "manual",
       "localizations": {
-        "zh-Hans": {
+        "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "常见问题"
+            "value": "Häufige Fragen"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "FAQ"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "常見問題"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "よくある質問"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "자주 묻는 질문"
           }
         },
         "es": {
@@ -39476,10 +39522,16 @@
             "value": "Questions fréquentes"
           }
         },
-        "de": {
+        "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Häufige Fragen"
+            "value": "よくある質問"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "자주 묻는 질문"
           }
         },
         "pt-BR": {
@@ -39492,6 +39544,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Частые вопросы"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "常见问题"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "常見問題"
           }
         }
       }
@@ -45596,61 +45660,61 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Verglichen mit aktiven Tagen"
+            "value": "Vergleich mit letzten aktiven Tagen (Band = üblich)"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Compared to active-day pace"
+            "value": "Compared to recent active days (band shows usual range)"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Frente al ritmo de días activos"
+            "value": "Frente a días activos recientes (banda = habitual)"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Par rapport aux jours actifs"
+            "value": "Par rapport aux jours actifs récents (bande = habituel)"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "アクティブ日の平均ペースとの比較"
+            "value": "最近のアクティブ日と比較（帯は普段の目安）"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "활동일 누적 평균과 비교"
+            "value": "최근 활동일 동시간대와 비교 (띠는 평소 구간)"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Comparado aos dias ativos"
+            "value": "Frente aos dias ativos recentes (faixa = habitual)"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "К среднему за активные дни"
+            "value": "Сравнение с недавними днями (полоса — обычно)"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "对比活跃日同时段累计曲线"
+            "value": "对比近期活跃日同时段（色带为平时区间）"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "對比活躍日同時段累計曲線"
+            "value": "對比近期活躍日同時段（色帶為平時區間）"
           }
         }
       }
@@ -45724,61 +45788,61 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Verglichen mit üblichen Werktagen"
+            "value": "Vergleich mit letzten Werktagen (Band = üblich)"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Compared to your typical weekday pace"
+            "value": "Compared to recent weekdays (band shows usual range)"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Frente a tu ritmo habitual en días laborables"
+            "value": "Frente a días laborables recientes (banda = habitual)"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Par rapport à votre rythme en semaine"
+            "value": "Par rapport aux jours ouvrés récents (bande = habituel)"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "過去の平日平均ペースとの比較"
+            "value": "最近の平日同時間帯と比較（帯は普段の目安）"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "기존 주중 동시간 누적 평균과 비교"
+            "value": "최근 주중 동시간대와 비교 (띠는 평소 구간)"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Comparado aos seus dias úteis típicos"
+            "value": "Frente aos dias úteis recentes (faixa = habitual)"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "В сравнении с обычными буднями"
+            "value": "Сравнение с недавними буднями (полоса — обычно)"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "对比既往工作日同时段累计曲线"
+            "value": "对比近期工作日同时段（色带为平时区间）"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "對比既往工作日同時段累計曲線"
+            "value": "對比近期工作日同時段（色帶為平時區間）"
           }
         }
       }
@@ -45788,61 +45852,61 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Verglichen mit üblichen Wochenenden"
+            "value": "Vergleich mit letzten Wochenenden (Band = üblich)"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Compared to your typical weekend pace"
+            "value": "Compared to recent weekends (band shows usual range)"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Frente a tu ritmo habitual en fines de semana"
+            "value": "Frente a fines de semana recientes (banda = habitual)"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Par rapport à votre rythme le week-end"
+            "value": "Par rapport aux week-ends récents (bande = habituel)"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "過去の週末平均ペースとの比較"
+            "value": "最近の週末同時間帯と比較（帯は普段の目安）"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "기존 주말 동시간 누적 평균과 비교"
+            "value": "최근 주말 동시간대와 비교 (띠는 평소 구간)"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Comparado aos seus fins de semana típicos"
+            "value": "Frente aos fins de semana recentes (faixa = habitual)"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "В сравнении с обычными выходными"
+            "value": "Сравнение с недавними выходными (полоса — обычно)"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "对比既往周末同时段累计曲线"
+            "value": "对比近期周末同时段（色带为平时区间）"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "對比既往週末同時段累計曲線"
+            "value": "對比近期週末同時段（色帶為平時區間）"
           }
         }
       }
@@ -45911,66 +45975,130 @@
         }
       }
     },
-    "today.pace.metric_label": {
+    "today.pace.in_range": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "vs. übliches Tempo"
+            "value": "Wie üblich"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "vs Typical Pace"
+            "value": "Like Usual"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "vs ritmo habitual"
+            "value": "Como siempre"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "vs rythme habituel"
+            "value": "Comme d'hab."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "いつものペース比"
+            "value": "普段どおり"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "평소 동시간 대비"
+            "value": "평소와 비슷"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "vs ritmo habitual"
+            "value": "Como sempre"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "к обычному темпу"
+            "value": "Как обычно"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "对比平时此时"
+            "value": "与平时相当"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "對比平時此時"
+            "value": "與平時相當"
+          }
+        }
+      }
+    },
+    "today.pace.metric_label": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "vs. üblich"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "vs Usual"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "vs habitual"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "vs habituel"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "普段との比較"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "평소 대비"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "vs habitual"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "к обычному"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "对比平时"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "對比平時"
           }
         }
       }
@@ -45980,31 +46108,31 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Intensiver"
+            "value": "Mehr als üblich"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ahead of Pace"
+            "value": "More Than Usual"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Más intenso"
+            "value": "Más de lo habitual"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Plus soutenu"
+            "value": "Plus que d'hab."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "多め"
+            "value": "普段より多め"
           }
         },
         "ko": {
@@ -46016,25 +46144,25 @@
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Acima do ritmo"
+            "value": "Mais que o habitual"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Активнее"
+            "value": "Больше обычного"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "较平时更活跃"
+            "value": "比平时多"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "較平時更活躍"
+            "value": "比平時多"
           }
         }
       }
@@ -46044,31 +46172,31 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ruhiger"
+            "value": "Weniger als üblich"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Quieter Today"
+            "value": "Less Than Usual"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Más tranquilo"
+            "value": "Menos de lo habitual"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Plus calme"
+            "value": "Moins que d'hab."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "控えめ"
+            "value": "普段より少なめ"
           }
         },
         "ko": {
@@ -46080,25 +46208,25 @@
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mais calmo"
+            "value": "Menos que o habitual"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Тише"
+            "value": "Меньше обычного"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "较平时更克制"
+            "value": "比平时少"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "較平時更克制"
+            "value": "比平時少"
           }
         }
       }
@@ -46108,49 +46236,49 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Im Schnitt"
+            "value": "Wie üblich"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "On Pace"
+            "value": "Like Usual"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "En ritmo"
+            "value": "Como siempre"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dans le rythme"
+            "value": "Comme d'hab."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "平均的"
+            "value": "普段どおり"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "평소 수준"
+            "value": "평소와 비슷"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "No ritmo"
+            "value": "Como sempre"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "В темпе"
+            "value": "Как обычно"
           }
         },
         "zh-Hans": {
@@ -46295,6 +46423,70 @@
         }
       }
     },
+    "today.pace.typical_range": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Üblich"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usually"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lo habitual"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "D'habitude"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "普段の目安"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "평소 보통"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Costuma ser"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Обычно"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "平时一般"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "平時一般"
+          }
+        }
+      }
+    },
     "today.pace.usual_cum": {
       "localizations": {
         "de": {
@@ -46429,61 +46621,61 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zum Erkunden über die Zeitleiste streichen"
+            "value": "Auf einen Block tippen zum Hervorheben, daneben zum Aufheben"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Scrub across the ribbon to inspect any session"
+            "value": "Tap a session block to highlight it, or tap elsewhere to clear"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Desliza sobre la barra para inspeccionar sesiones"
+            "value": "Toca un bloque para resaltarlo o fuera para cancelar"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Glissez sur le ruban pour explorer les sessions"
+            "value": "Touchez un bloc pour le sélectionner ou ailleurs pour annuler"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "左右にドラッグして各セッションを確認"
+            "value": "ブロックをタップして該当記録を表示、他の場所をタップで解除"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "좌우로 드래그해 구간별 세션을 확인"
+            "value": "구간 블록을 탭해 해당 기록을 확인하고, 다른 곳을 탭해 해제"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Deslize na faixa para ver cada sessão"
+            "value": "Toque em um bloco para destacar ou fora para limpar"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Проведите по ленте для выбора сессии"
+            "value": "Нажмите на блок для выделения или вне его для сброса"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "左右拖动时间条回看每一段音量强度"
+            "value": "点按时段色块查看对应记录，点按空白处取消"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "左右拖動時間條回看每段音量強度"
+            "value": "點按時段色塊查看對應記錄，點按空白處取消"
           }
         }
       }

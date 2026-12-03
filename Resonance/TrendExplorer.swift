@@ -44,7 +44,6 @@ struct ChartsStudioStage: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var scheme
     @Environment(\.calendar) private var calendar
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.locale) private var locale
     @Environment(\.appThemeColor) private var themeColor
 
@@ -89,10 +88,12 @@ struct ChartsStudioStage: View {
                         fillsHeight: false,
                         accessibilityPrefix: "charts-trend"
                     )
+                    .transition(.opacity)
                     .dashboardColumn(ctx.isWideUnfolded ? .fullWidth : .leading)
 
                     let factsCols = typeSize.isAccessibilitySize ? 1 : (ctx.tier == .expanded ? 3 : (ctx.isWideUnfolded ? 2 : 1))
                     listeningFactsSection(columnCount: factsCols)
+                        .transition(.opacity)
                         .dashboardColumn(ctx.isWideUnfolded ? .fullWidth : .trailing)
 
                 case .clock:
@@ -108,6 +109,7 @@ struct ChartsStudioStage: View {
                             fillsHeight: true,
                             focusedHour: hourBinding
                         )
+                        .transition(.opacity)
                         .dashboardColumn(.rowLeading)
 
                         TimingExplorer(
@@ -116,6 +118,7 @@ struct ChartsStudioStage: View {
                             layoutMode: .matrixOnly,
                             fillsHeight: true
                         )
+                        .transition(.opacity)
                         .dashboardColumn(.rowTrailing)
 
                         CircadianChronometerSection(
@@ -125,6 +128,7 @@ struct ChartsStudioStage: View {
                             fillsHeight: true,
                             focusedHour: hourBinding
                         )
+                        .transition(.opacity)
                         .dashboardColumn(.rowLeading)
 
                         TimingExplorer(
@@ -133,6 +137,7 @@ struct ChartsStudioStage: View {
                             layoutMode: .comparisonOnly,
                             fillsHeight: true
                         )
+                        .transition(.opacity)
                         .dashboardColumn(.rowTrailing)
                     } else {
                         CircadianChronometerSection(
@@ -140,9 +145,11 @@ struct ChartsStudioStage: View {
                             duration: duration,
                             focusedHour: hourBinding
                         )
+                        .transition(.opacity)
                         .dashboardColumn(.leading)
 
                         TimingExplorer(report: report, duration: duration)
+                            .transition(.opacity)
                             .dashboardColumn(.trailing)
                     }
 
@@ -159,15 +166,19 @@ struct ChartsStudioStage: View {
                                 if day.seconds > 0 { onInspectDay(day) }
                             }
                         )
+                        .transition(.opacity)
                         .dashboardColumn(ctx.isWideUnfolded ? .fullWidth : .leading)
                     }
                     if ctx.isWideUnfolded {
                         monthlyCalendarCard(ctx: monthCtx, fillsHeight: true, hideSelectedBanner: true)
+                            .transition(.opacity)
                             .dashboardColumn(.rowLeading)
                         selectedDaySpotlightCard(ctx: monthCtx, fillsHeight: true)
+                            .transition(.opacity)
                             .dashboardColumn(.rowTrailing)
                     } else {
                         monthlyCalendarCard(ctx: monthCtx, fillsHeight: false, hideSelectedBanner: false)
+                            .transition(.opacity)
                             .dashboardColumn(typeSize.isAccessibilitySize || report.days.count < 7 ? .fullWidth : .trailing)
                     }
                 }
@@ -1007,37 +1018,31 @@ private struct GitHubListeningHeatmap: View {
                         }
                     }
 
-                    // Single-Pass Metal Canvas with batched level paths (5 fills + 1 stroke instead of 730 draw calls!)
+                    // Single-Pass Metal Canvas with batched level paths (isolated from `selectedDate` so scrubbing never rebuilds 730 rects!)
                     let gridWidth = CGFloat(weekCount) * colStep - cellGap
                     let gridHeight = 7.0 * colStep - cellGap
-                    Canvas { ctx, _ in
-                        let strokeColor = scheme == .dark ? Color.white.opacity(0.05) : Color.black.opacity(0.04)
-                        let pickedID = selectedDate
-                        var bucketPaths = Array(repeating: Path(), count: 5)
-                        var allBorders = Path()
-                        var pickedPath: Path?
-
-                        for week in 0..<weekCount {
-                            let x = CGFloat(week) * colStep
-                            for row in 0..<7 {
-                                let idx = week * 7 + row
-                                guard padded.indices.contains(idx), let day = padded[idx] else { continue }
-                                let lvl = Int(levels[idx])
-                                let rect = CGRect(x: x, y: CGFloat(row) * colStep, width: cellSize, height: cellSize)
-                                bucketPaths[lvl].addRoundedRect(in: rect, cornerSize: CGSize(width: 3.2, height: 3.2))
-                                if day.id == pickedID {
-                                    pickedPath = Path(roundedRect: rect.insetBy(dx: 0.75, dy: 0.75), cornerRadius: 2.6)
-                                } else {
-                                    allBorders.addRoundedRect(in: rect, cornerSize: CGSize(width: 3.2, height: 3.2))
-                                }
-                            }
-                        }
-                        for lvl in 0..<5 where !bucketPaths[lvl].isEmpty {
-                            ctx.fill(bucketPaths[lvl], with: .color(paletteColors[lvl]))
-                        }
-                        ctx.stroke(allBorders, with: .color(strokeColor), lineWidth: 0.5)
-                        if let pickedPath {
-                            ctx.stroke(pickedPath, with: .color(Color.primary), lineWidth: 1.5)
+                    HeatmapBatchedCellsCanvas(
+                        weekCount: weekCount,
+                        padded: padded,
+                        levels: levels,
+                        colStep: colStep,
+                        cellSize: cellSize,
+                        paletteColors: paletteColors,
+                        isDark: scheme == .dark
+                    )
+                    .overlay {
+                        if let pickedID = selectedDate,
+                           let idx = padded.firstIndex(where: { $0?.id == pickedID }) {
+                            let week = idx / 7
+                            let row = idx % 7
+                            RoundedRectangle(cornerRadius: 2.6, style: .continuous)
+                                .strokeBorder(Color.primary, lineWidth: 1.5)
+                                .frame(width: cellSize - 1.5, height: cellSize - 1.5)
+                                .position(
+                                    x: CGFloat(week) * colStep + cellSize * 0.5,
+                                    y: CGFloat(row) * colStep + cellSize * 0.5
+                                )
+                                .allowsHitTesting(false)
                         }
                     }
                     .frame(width: max(cellSize, gridWidth), height: gridHeight)
@@ -1079,7 +1084,7 @@ private struct GitHubListeningHeatmap: View {
                     }
                     try? await Task.sleep(for: .milliseconds(70))
                     guard !Task.isCancelled else { return }
-                    withAnimation(.timingCurve(0.22, 0.85, 0.32, 1.0, duration: 1.15)) {
+                    withAnimation(.timingCurve(0.22, 0.85, 0.32, 1.0, duration: 0.88)) {
                         revealProgress = 1.0
                     }
                 }
@@ -1123,6 +1128,40 @@ private struct GitHubListeningHeatmap: View {
         TactileEngine.shared.dialTick(intensityNormalized: lvl > 0 ? 0.55 : 0.2, decibels: day.decibels)
         withAnimation(reduceMotion ? nil : Motion.snappy) {
             selectedDate = day.id
+        }
+    }
+}
+
+private struct HeatmapBatchedCellsCanvas: View {
+    let weekCount: Int
+    let padded: [ListeningDay?]
+    let levels: [UInt8]
+    let colStep: CGFloat
+    let cellSize: CGFloat
+    let paletteColors: [Color]
+    let isDark: Bool
+
+    var body: some View {
+        Canvas { ctx, _ in
+            let strokeColor = isDark ? Color.white.opacity(0.05) : Color.black.opacity(0.04)
+            var bucketPaths = Array(repeating: Path(), count: 5)
+            var allBorders = Path()
+
+            for week in 0..<weekCount {
+                let x = CGFloat(week) * colStep
+                for row in 0..<7 {
+                    let idx = week * 7 + row
+                    guard padded.indices.contains(idx), padded[idx] != nil else { continue }
+                    let lvl = Int(levels[idx])
+                    let rect = CGRect(x: x, y: CGFloat(row) * colStep, width: cellSize, height: cellSize)
+                    bucketPaths[lvl].addRoundedRect(in: rect, cornerSize: CGSize(width: 3.2, height: 3.2))
+                    allBorders.addRoundedRect(in: rect, cornerSize: CGSize(width: 3.2, height: 3.2))
+                }
+            }
+            for lvl in 0..<5 where !bucketPaths[lvl].isEmpty {
+                ctx.fill(bucketPaths[lvl], with: .color(paletteColors[lvl]))
+            }
+            ctx.stroke(allBorders, with: .color(strokeColor), lineWidth: 0.5)
         }
     }
 }
@@ -1189,13 +1228,17 @@ private struct LuminousCalendarGrid: View {
                     .frame(width: 40, height: 40)
                     .background {
                         if day.seconds > 0 {
-                            Circle()
-                                .fill(
-                                    isPeak
-                                        ? Palette.accent
-                                        : Palette.accent.opacity(scheme == .dark ? (0.16 + 0.70 * ratio) : (0.10 + 0.76 * ratio))
-                                )
-                                .shadow(color: picked ? Palette.accent.opacity(0.24) : .clear, radius: 5, y: 2)
+                            let fill = isPeak
+                                ? Palette.accent
+                                : Palette.accent.opacity(scheme == .dark ? (0.16 + 0.70 * ratio) : (0.10 + 0.76 * ratio))
+                            if picked {
+                                Circle()
+                                    .fill(fill)
+                                    .shadow(color: Palette.accent.opacity(0.24), radius: 5, y: 2)
+                            } else {
+                                Circle()
+                                    .fill(fill)
+                            }
                         }
                     }
                     .overlay {
@@ -1235,7 +1278,6 @@ struct TimelineDaySheet: View {
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var scheme
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var breakdown: ListeningDayBreakdown?
     @State private var selectedDeviceID: String?

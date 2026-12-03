@@ -798,7 +798,24 @@ private struct OverviewDailyAverageBentoCard: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(L10n.tr("bento.daily_avg"))
                 .accessibilityValue(L10n.duration(inspected?.seconds ?? restingSeconds))
-                .studioAudioGraph(audioGraphDescriptor)
+                .studioAudioGraph(enabled: !recentDays.isEmpty, lazy: {
+                    let points = recentDays.map { day in
+                        StudioAudioGraphPoint(
+                            label: L10n.dateMDWeekday(day.date),
+                            value: day.seconds / 60.0
+                        )
+                    }
+                    return .duration(
+                        StudioDurationSeriesAudioGraph(
+                            title: L10n.tr("bento.daily_avg"),
+                            summary: L10n.duration(restingSeconds),
+                            xAxisTitle: L10n.tr("chart.unit.day"),
+                            seriesName: L10n.tr("bento.daily_avg"),
+                            points: points,
+                            isContinuous: true
+                        )
+                    )
+                })
                 .accessibilityAdjustableAction { direction in
                     let count = recentDays.count
                     guard count > 0 else { return }
