@@ -767,28 +767,38 @@ enum Palette {
         dark: UIColor(red: 0.530, green: 0.570, blue: 0.650, alpha: 1.0)
     )
 
-    // Active User-Selected Theme Accent (Default: Apple Spatial Sapphire)
+    /// Primary theme accent (default: Apple Spatial Sapphire).
+    /// All single-dimension continuous intensity ramps (annual heatmap, 7x24 schedule, monthly calendar, hourly bars)
+    /// must stay monotonically within this hue and never jump hues at the top tier.
     static var accent: Color { currentTheme.accent }
     static var accentBright: Color { currentTheme.accentBright }
     static var accentDeep: Color { currentTheme.accentDeep }
 
-    // Warm Titanium Amber / Coral (Streaks, 7d Moving Average, Secondary Comparison Series)
+    /// Warm micro-anchor (<5% screen area only): today sun icon, streak flame & 7-day dots,
+    /// 7-day moving average line, 360° dial bead. Never use for card backgrounds or large text blocks.
     static let amber = dynamic(
         light: UIColor(red: 0.949, green: 0.412, blue: 0.165, alpha: 1.0), // #F2692A
         dark: UIColor(red: 1.0, green: 0.569, blue: 0.278, alpha: 1.0)     // #FF9147
     )
     static let timing = amber
 
-    // Calibrated Studio Teal / Emerald (Safe <80 dB Semantic Accent & Tertiary Series)
+    /// Secondary comparison series (weekend vs weekday, second headphone, typical range band) & `<80 dB(A)` safe status.
     static let teal = dynamic(
         light: UIColor(red: 0.047, green: 0.620, blue: 0.580, alpha: 1.0),
         dark: UIColor(red: 0.220, green: 0.820, blue: 0.760, alpha: 1.0)
     )
     static let safe = teal
+
+    /// High-volume warning (`>=80 dB(A)` exposure threshold & alerts only; never use in duration heatmaps).
     static let volume = dynamic(
         light: UIColor(red: 0.86, green: 0.21, blue: 0.20, alpha: 1.0),
         dark: UIColor(red: 1.0, green: 0.36, blue: 0.34, alpha: 1.0)
     )
+
+    /// Typed semantic color for sound-level thresholds (`>=80 dB(A)` warning vs `<80 dB(A)` safe).
+    static func exposureColor(for decibels: Double) -> Color {
+        decibels >= 80.0 ? volume : teal
+    }
 
     static func barGradient(highlighted: Bool) -> LinearGradient {
         LinearGradient(
