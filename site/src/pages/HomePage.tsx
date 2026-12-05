@@ -2,7 +2,7 @@ import { FaqList } from "@/components/FaqList";
 import { SupportContact } from "@/components/SupportContact";
 import { useEffect, useState, type CSSProperties } from "react";
 import { ChevronRight, Lock } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import {
   GearArtwork,
   Reveal,

@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { Check, ChevronDown, Globe } from "lucide-react";
-import { Link, NavLink, Outlet, useLocation, useNavigationType } from "react-router-dom";
+import { Link, NavLink, Outlet, useLocation, useNavigationType } from "react-router";
 import { ScrollProgressBar } from "@/components/AppleEffects";
 import { LOCALE_OPTIONS, STRINGS, type LocaleCode } from "@/lib/i18n";
 import { APP_STORE_URL, CONTACT_EMAIL } from "@/lib/showcase-data";
