@@ -1073,6 +1073,14 @@ private struct ListeningLibrary: Sendable {
             }
         }
 
+        if ProcessInfo.processInfo.arguments.contains("-ResonanceUITestTodayOnlyProfile") {
+            examples.removeAll { $0.device == pro2.id }
+            if let start = calendar.date(bySettingHour: 8, minute: 15, second: 0, of: base) {
+                examples.append(ListeningSample(start: start, end: start.addingTimeInterval(42 * 60),
+                                                decibels: 66, device: pro2.id, name: pro2.name))
+            }
+        }
+
         return Self(samples: examples, catalog: catalog)
     }
     #endif

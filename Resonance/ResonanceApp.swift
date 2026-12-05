@@ -52,12 +52,49 @@ enum ResonanceSpace: Hashable, Sendable {
                 }
                 .onChange(of: appThemeColorRaw) { _, newRaw in
                     Palette.setTheme(AppThemeColor.resolved(rawValue: newRaw))
-                    Task.detached(priority: .utility) {
-                        ResonanceWidgetBridge.updateThemeColor(newRaw)
-                        WidgetCenter.shared.reloadAllTimelines()
-                    }
+                    WidgetPublication.shared.updateThemeColor(newRaw)
                 }
         }
+    }
+}
+
+@MainActor
+private final class WidgetPublication {
+    static let shared = WidgetPublication()
+    private var pending: Task<Void, Never>?
+
+    func publish(_ makeSnapshot: @escaping @Sendable () -> ResonanceWidgetSnapshot?) {
+        pending?.cancel()
+        let worker = Task.detached(priority: .utility, operation: makeSnapshot)
+        pending = Task {
+            let result = await withTaskCancellationHandler {
+                await worker.value
+            } onCancel: {
+                worker.cancel()
+            }
+            guard !Task.isCancelled else { return }
+
+            if var snapshot = result {
+                snapshot.themeColorRaw = UserDefaults.standard.string(forKey: "appThemeColor")
+                    ?? AppThemeColor.sapphire.rawValue
+                ResonanceWidgetBridge.save(snapshot)
+            } else {
+                ResonanceWidgetBridge.clear()
+            }
+            WidgetCenter.shared.reloadAllTimelines()
+        }
+    }
+
+    func clear() {
+        pending?.cancel()
+        pending = nil
+        ResonanceWidgetBridge.clear()
+        WidgetCenter.shared.reloadAllTimelines()
+    }
+
+    func updateThemeColor(_ rawValue: String) {
+        ResonanceWidgetBridge.updateThemeColor(rawValue)
+        WidgetCenter.shared.reloadAllTimelines()
     }
 }
 
@@ -72,12 +109,13 @@ private struct ReportKey: Hashable, Sendable {
 
 private struct ReportSnapshot: Sendable {
     let key: ReportKey
-    let today: TodayOverviewSummary
+    let today: TodayOverviewSummary?
     let report: ListeningReport
     let devices: [DeviceListeningTotal]
     let signature: ListeningSignature
     let persona: AcousticPersona
     let highlights: ListeningHighlights
+    var todayDevices: [DeviceListeningTotal] = []
     var isFromLaunchCache: Bool = false
 }
 
@@ -85,16 +123,24 @@ private enum ReportBuildScope {
     case all, overview, calendar
 }
 
-private struct CalendarDayInspection: Identifiable {
+private struct CalendarDayInspection {
     let day: ListeningDay
     let device: String
     let averageDaySeconds: Double
-    var id: Date { day.date }
+}
+
+private struct PosterPresentation {
+    let snapshot: ReportSnapshot
+    let headphones: [Headphones]
+    let samples: [ListeningSample]
+    let customDates: ClosedRange<Date>
 }
 
 private enum AppModal: Identifiable {
-    case poster, methodology, settings, monthJump, healthGuide
+    case poster(PosterPresentation?)
+    case methodology, settings, monthJump, healthGuide
     case filter(ListeningFilterDraft)
+    case calendarDay(CalendarDayInspection)
 
     var id: String {
         switch self {
@@ -104,6 +150,7 @@ private enum AppModal: Identifiable {
         case .monthJump: "monthJump"
         case .healthGuide: "healthGuide"
         case .filter: "filter"
+        case .calendarDay: "calendarDay"
         }
     }
 }
@@ -113,10 +160,12 @@ struct ListeningView: View {
     @AppStorage("appThemeColor") private var appThemeColorRaw: String = AppThemeColor.sapphire.rawValue
     @Namespace private var glassToolbarNamespace
     @Namespace private var deviceZoomNS
+    @Namespace private var chartZoomNS
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.openURL) private var openURL
     @Environment(\.calendar) private var calendar
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.verticalSizeClass) private var verticalSizeClass
 
     @State private var todayStart = Calendar.current.startOfDay(for: .now)
@@ -133,19 +182,19 @@ struct ListeningView: View {
         #endif
         return .today
     }()
-    @State private var chartSection: ChartStudioSection? = {
+    @State private var chartPath: [ChartStudioSection] = {
         #if targetEnvironment(simulator)
         let args = ProcessInfo.processInfo.arguments
         if let idx = args.firstIndex(of: "-ResonanceStartTab"), idx + 1 < args.count {
             switch args[idx + 1] {
-            case "trend", "exposure": return .trend
-            case "clock": return .clock
-            case "calendar": return .calendar
+            case "trend", "exposure": return [.trend]
+            case "clock": return [.clock]
+            case "calendar": return [.calendar]
             default: break
             }
         }
         #endif
-        return nil
+        return []
     }()
     @State private var hardwareMode: HardwareStageMode = {
         #if targetEnvironment(simulator)
@@ -158,13 +207,12 @@ struct ListeningView: View {
     }()
     @State private var chosenCalendarDate: Date?
     @State private var monthJumpAnchor: Date?
-    @State private var inspectedDay: CalendarDayInspection?
     @State private var modal: AppModal? = {
         #if targetEnvironment(simulator)
         let args = ProcessInfo.processInfo.arguments
         if let idx = args.firstIndex(of: "-ResonanceStartModal"), idx + 1 < args.count {
             switch args[idx + 1] {
-            case "poster": return .poster
+            case "poster": return .poster(nil)
             case "settings": return .settings
             default: return nil
             }
@@ -176,7 +224,6 @@ struct ListeningView: View {
         let end = Date.now
         return (Calendar.current.date(byAdding: .day, value: -29, to: end) ?? end)...end
     }()
-    @State private var filterDraft: ListeningFilterDraft?
     @State private var snapshotCache: [ReportKey: ReportSnapshot] = [:]
     @State private var snapshotOrder: [ReportKey] = []
     @State private var launchSnapshot: ReportSnapshot?
@@ -185,7 +232,6 @@ struct ListeningView: View {
     @State private var lastCalendarSnapshot: ReportSnapshot?
 
     @State private var inspectedPresentation: InspectedDevicePresentation?
-    @State private var inspectedDeviceReport: ListeningReport?
     @State private var deviceReportCache: [ReportKey: ListeningReport] = [:]
     @State private var lastBriefingSyncKey: String?
     @State private var onboardingRevealed = false
@@ -217,7 +263,7 @@ struct ListeningView: View {
               custom: nil, day: todayStart, calendar: calendar)
     }
 
-    private var isCalendarActive: Bool { space == .listening && chartSection == .calendar }
+    private var isCalendarActive: Bool { space == .listening && chartPath.last == .calendar }
 
     private var calendarBuildKey: ReportKey? {
         let key = calendarKey
@@ -233,13 +279,18 @@ struct ListeningView: View {
     }
 
     private var inspectedDeviceKey: ReportKey? {
-        guard let target = inspectedPresentation?.device else { return nil }
-        return .init(revision: store.revision, range: store.range, device: target.id,
-                     custom: normalizedCustomRange,
+        guard let presentation = inspectedPresentation else { return nil }
+        return .init(revision: store.revision,
+                     range: presentation.dayScope == nil ? store.range : .custom,
+                     device: presentation.device.id,
+                     custom: presentation.dayScope.map { $0...$0 } ?? normalizedCustomRange,
                      day: todayStart, calendar: calendar)
     }
 
-    private var currentAll: ReportSnapshot? { snapshotCache[allKey] }
+    private var currentAll: ReportSnapshot? {
+        guard let snapshot = snapshotCache[allKey], snapshot.today != nil else { return nil }
+        return snapshot
+    }
     private var currentOverview: ReportSnapshot? { snapshotCache[overviewKey] }
 
     private var displayedAllSnapshot: ReportSnapshot? {
@@ -267,7 +318,7 @@ struct ListeningView: View {
     }
 
     private func isTodayDetailsLoading(for snapshot: ReportSnapshot) -> Bool {
-        return isTodaySyncingLive && snapshot.isFromLaunchCache && snapshot.today.breakdown == nil
+        isTodaySyncingLive && snapshot.isFromLaunchCache && snapshot.today?.breakdown == nil
     }
 
     private var hasActiveFilter: Bool {
@@ -283,26 +334,34 @@ struct ListeningView: View {
             } else {
                 TabView(selection: $space) {
                     Tab(L10n.tr("hero.switch.tab.today"), systemImage: "sun.max.fill", value: ResonanceSpace.today) {
-                            tabCanvas(for: .today, expectedKey: allKey, snapshot: displayedAllSnapshot, spotlight: nil, allowEmptyDeviceReport: true) { snapshot in
+                            tabCanvas(for: .today, expectedKey: allKey, snapshot: displayedAllSnapshot, spotlight: nil, allowEmptyDeviceReport: true) { snapshot, _ in
                                 let detailsLoading = isTodayDetailsLoading(for: snapshot)
+                                let today = snapshot.today ?? .empty(for: todayStart)
+                                let rangeDevices = snapshot.key == allKey ? snapshot.devices : []
+                                let rangeDeviceIDs = Set(rangeDevices.map(\.id))
+                                let todayProfiles = rangeDevices + snapshot.todayDevices.filter { !rangeDeviceIDs.contains($0.id) }
                                 ScrollView(showsIndicators: false) {
                                     TodayFullScreenStage(
-                                        summary: detailsLoading && !snapshot.today.hasRecord
+                                        summary: detailsLoading && !today.hasRecord
                                             ? .empty(
-                                                for: snapshot.today.date,
-                                                referenceAverageSeconds: snapshot.today.referenceAverageSeconds,
-                                                pace: snapshot.today.pace
+                                                for: today.date,
+                                                referenceAverageSeconds: today.referenceAverageSeconds,
+                                                pace: today.pace
                                             )
-                                            : snapshot.today,
+                                            : today,
                                         allHeadphones: store.headphones,
-                                        allDevices: snapshot.devices,
+                                        allDevices: todayProfiles,
                                         deviceZoomNamespace: deviceZoomNS,
                                         calendar: calendar,
                                         duration: L10n.duration,
                                         isDetailsLoading: detailsLoading,
                                         isSyncingLive: isTodaySyncingLive,
                                         onInspectDevice: { device, origin in
-                                            openDeviceDetail(device, origin: origin)
+                                            openDeviceDetail(
+                                                device,
+                                                origin: origin,
+                                                dayScope: rangeDeviceIDs.contains(device.id) ? nil : today.date
+                                            )
                                         }
                                     )
                                     .padding(.top, 4)
@@ -318,12 +377,13 @@ struct ListeningView: View {
                         }
 
                         Tab(L10n.tr("tab.headphones"), systemImage: "airpodspro", value: ResonanceSpace.headphones) {
-                            tabCanvas(for: .headphones, expectedKey: allKey, snapshot: displayedAllSnapshot, spotlight: nil, allowEmptyDeviceReport: true) { snapshot in
+                            tabCanvas(for: .headphones, expectedKey: allKey, snapshot: displayedAllSnapshot, spotlight: nil, allowEmptyDeviceReport: true) { snapshot, isWideHeader in
                                 HeadphonesStudioStage(
                                     mode: $hardwareMode,
                                     devices: snapshot.devices,
                                     awards: snapshot.highlights.awards,
                                     allHeadphones: store.headphones,
+                                    showsModeInHeader: isWideHeader,
                                     deviceZoomNamespace: deviceZoomNS,
                                     duration: L10n.duration,
                                     onInspectDevice: { device, origin in
@@ -398,8 +458,11 @@ struct ListeningView: View {
         .onChange(of: displayedAllSnapshot?.key) { _, _ in
             applyPendingLaunchRoutes()
         }
+        .onChange(of: currentOverview?.key) { _, _ in
+            if launchRouter.pendingQuickAction == .poster { applyPendingLaunchRoutes() }
+        }
         .onChange(of: isCalendarActive) { _, isActive in
-            if !isActive { inspectedDay = nil }
+            if !isActive { dismissCalendarDay() }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
             guard scenePhase == .active else { return }
@@ -414,48 +477,39 @@ struct ListeningView: View {
         .onOpenURL { url in
             handleWidgetDeepLink(url)
         }
-        .fullScreenCover(
-            item: $inspectedPresentation,
-            onDismiss: {
-                inspectedDeviceReport = nil
-            }
-        ) { presentation in
+        .fullScreenCover(item: $inspectedPresentation) { presentation in
             headphoneDetailDestination(for: presentation)
                 .modifier(
-                    DeviceDetailZoomModifier(
-                        origin: presentation.origin,
+                    DetailZoomModifier(
+                        sourceID: presentation.origin,
                         namespace: deviceZoomNS,
                         reduceMotion: reduceMotion
                     )
                 )
         }
-        .sheet(item: $modal, onDismiss: applyFilterDraft) { route in
+        .sheet(item: $modal) { route in
             switch route {
-            case .poster:
-                let useOverviewDevice = space == .listening && store.selectedDevice != "all"
-                let snapshot = isCalendarActive
-                    ? currentCalendarSnapshot
-                    : (useOverviewDevice ? displayedOverviewSnapshot : displayedAllSnapshot)
-                if let snap = snapshot {
-                    let allDevices = isCalendarActive ? snap.devices : (displayedAllSnapshot?.devices ?? snap.devices)
-                    let posterDevice = useOverviewDevice
-                        ? allDevices.first(where: { $0.id == store.selectedDevice }) ?? allDevices.first
-                        : allDevices.first
+            case let .poster(presentation):
+                let previewPoster = posterPresentation(snapshot: displayedAllSnapshot, expectedKey: allKey)
+                if let source = presentation ?? previewPoster {
+                    let snap = source.snapshot
+                    let deviceID = snap.key.device
+                    let posterDevice = deviceID == "all" ? snap.devices.first : snap.devices.first(where: { $0.id == deviceID })
                     PosterStudioSheet(
                         report: snap.report,
                         signature: snap.signature,
                         persona: snap.persona,
                         initialHighlights: snap.highlights,
                         topDevice: posterDevice,
-                        devices: allDevices,
-                        allHeadphones: store.headphones,
-                        samples: store.samples,
-                        initialRange: isCalendarActive ? snap.key.range : store.range,
-                        initialCustomStart: customDates.lowerBound,
-                        initialCustomEnd: customDates.upperBound,
-                        targetDeviceID: useOverviewDevice ? store.selectedDevice : "all",
+                        devices: snap.devices,
+                        allHeadphones: source.headphones,
+                        samples: source.samples,
+                        initialRange: snap.key.range,
+                        initialCustomStart: source.customDates.lowerBound,
+                        initialCustomEnd: source.customDates.upperBound,
+                        targetDeviceID: deviceID,
                         periodLabel: period(snap.report),
-                        deviceLabel: useOverviewDevice ? overviewDeviceDisplayName : L10n.tr("common.all_headphones"),
+                        deviceLabel: deviceID == "all" ? L10n.tr("common.all_headphones") : posterDevice?.headphone.disambiguatedName(among: source.headphones) ?? deviceID,
                         duration: L10n.duration
                     )
                 } else {
@@ -471,7 +525,8 @@ struct ListeningView: View {
                     allHeadphones: store.headphones,
                     appliesDeviceToActiveSpace: space == .listening,
                     shortRangeLabel: shortRangeLabel,
-                    duration: L10n.duration
+                    duration: L10n.duration,
+                    onApply: { applyFilterDraft(draft) }
                 )
             case .methodology:
                 MethodologySheet()
@@ -479,6 +534,8 @@ struct ListeningView: View {
                 HealthAuthGuideModalSheet(
                     activeIcon: .from(alternateIconName: UIApplication.shared.alternateIconName)
                 )
+            case let .calendarDay(inspection):
+                calendarDayDetail(inspection)
             case .monthJump:
                 if let rep = currentCalendarSnapshot?.report {
                     let months = rep.periods(.month)
@@ -523,13 +580,10 @@ struct ListeningView: View {
             selectedDevice: store.selectedDevice,
             showsRange: !isCalendarActive
         )
-        filterDraft = draft
         modal = .filter(draft)
     }
 
-    private func applyFilterDraft() {
-        guard let draft = filterDraft else { return }
-        filterDraft = nil
+    private func applyFilterDraft(_ draft: ListeningFilterDraft) {
         if draft.showsRange {
             if customDates != draft.dates { customDates = draft.dates }
             if store.range != draft.range { store.range = draft.range }
@@ -544,34 +598,22 @@ struct ListeningView: View {
     }
 
     private var listeningNavigation: some View {
-        GeometryReader { viewport in
+        NavigationStack(path: Binding(get: { chartPath }, set: setChartPath)) {
             listeningSummary
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .allowsHitTesting(chartSection == nil)
-                .accessibilityHidden(chartSection != nil)
-                .overlayPreferenceValue(ListeningChartCardBounds.self) { cards in
-                    ZStack {
-                        if let section = chartSection {
-                            let geometry = ChartZoomGeometry(
-                                size: viewport.size,
-                                verticalOverflow: max(viewport.safeAreaInsets.top, viewport.safeAreaInsets.bottom),
-                                source: cards[section].map { viewport[$0] }
-                            )
-                            InteractiveChartZoom(
-                                geometry: geometry,
-                                onDismiss: {
-                                    if chartSection == section { chartSection = nil }
-                                },
-                                content: listeningChart(section)
-                            )
-                            .id(section)
-                            .transition(reduceMotion ? .opacity : geometry.transition)
-                            .zIndex(1)
-                        }
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .allowsHitTesting(chartSection != nil)
-                    .animation(reduceMotion ? .easeOut(duration: 0.16) : .smooth(duration: 0.30), value: chartSection)
+                .toolbar(.hidden, for: .navigationBar)
+                .navigationDestination(for: ChartStudioSection.self) { section in
+                    listeningChart(section)
+                        .toolbar(.hidden, for: .navigationBar)
+                        .modifier(ListeningChartBackSwipe(isEnabled: modal == nil) {
+                            guard space == .listening, chartPath.last == section, modal == nil else { return }
+                            setChartPath([])
+                        })
+                        .accessibilityAction(.escape) { setChartPath([]) }
+                        .modifier(DetailZoomModifier(
+                            sourceID: section,
+                            namespace: chartZoomNS,
+                            reduceMotion: reduceMotion
+                        ))
                 }
         }
     }
@@ -582,7 +624,7 @@ struct ListeningView: View {
             expectedKey: overviewKey,
             snapshot: displayedOverviewSnapshot,
             spotlight: activeHeadphone?.visualKind
-        ) { snapshot in
+        ) { snapshot, _ in
             OverviewStage(
                 report: snapshot.report,
                 signature: snapshot.signature,
@@ -590,7 +632,7 @@ struct ListeningView: View {
                 devices: snapshot.devices,
                 selectedHeadphone: activeHeadphone,
                 deviceZoomNamespace: deviceZoomNS,
-                onOpenChart: { openListening($0) },
+                chartZoomNamespace: chartZoomNS,
                 duration: L10n.duration,
                 onInspectDevice: { device, origin in
                     openDeviceDetail(device, origin: origin)
@@ -606,13 +648,13 @@ struct ListeningView: View {
         let currentCalendar = isCalendar ? currentCalendarSnapshot : nil
         let retainedCalendar = lastCalendarSnapshot.flatMap { $0.report.seconds > 0 ? $0 : nil }
         let isRefreshingCalendar = isCalendar && currentCalendar == nil
-        let chart = tabCanvas(
+        tabCanvas(
             for: .listening,
             section: section,
             expectedKey: isCalendar ? calendarKey : overviewKey,
             snapshot: isCalendar ? (currentCalendar ?? retainedCalendar) : displayedOverviewSnapshot,
             spotlight: activeHeadphone?.visualKind
-        ) { snapshot in
+        ) { snapshot, _ in
             ChartsStudioStage(
                 section: section,
                 chosenCalendarDate: $chosenCalendarDate,
@@ -624,12 +666,12 @@ struct ListeningView: View {
                 deviceZoomNamespace: deviceZoomNS,
                 duration: L10n.duration,
                 onInspectDay: { day in
-                    guard isCalendarActive else { return }
-                    inspectedDay = CalendarDayInspection(
+                    guard section == .calendar, isCalendarActive, modal == nil else { return }
+                    modal = .calendarDay(CalendarDayInspection(
                         day: day,
                         device: snapshot.key.device,
                         averageDaySeconds: snapshot.report.insights.activeDayAverage
-                    )
+                    ))
                 },
                 onOpenMonthJump: { month in
                     monthJumpAnchor = month
@@ -652,12 +694,6 @@ struct ListeningView: View {
         }
         .onChange(of: currentCalendar?.key, initial: true) { _, _ in
             if let currentCalendar { lastCalendarSnapshot = currentCalendar }
-        }
-
-        if isCalendar {
-            chart.sheet(item: $inspectedDay, content: calendarDayDetail)
-        } else {
-            chart
         }
     }
 
@@ -702,25 +738,17 @@ struct ListeningView: View {
         snapshot: ReportSnapshot?,
         spotlight: HeadphoneVisualKind?,
         allowEmptyDeviceReport: Bool = false,
-        @ViewBuilder content: @escaping (ReportSnapshot) -> Content
+        @ViewBuilder content: @escaping (ReportSnapshot, Bool) -> Content
     ) -> some View {
         let showsEmptyFilter = targetSpace != .today && (snapshot.map {
             $0.key == expectedKey && $0.report.seconds == 0 && (!allowEmptyDeviceReport || $0.devices.isEmpty)
         } ?? false)
-        let isCoveredSummary = targetSpace == .listening && section == nil && chartSection != nil
         StudioTabChrome(spotlight: spotlight) { isWideHeader in
-            if isCoveredSummary {
-                studioHeaderTitle(targetSpace.title)
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                    .accessibilityHidden(true)
-            } else {
-                VStack(spacing: 6) {
-                    let headerSnapshot = section == .calendar && snapshot?.key != expectedKey ? nil : snapshot
-                    studioTopBar(for: targetSpace, section: section, snapshot: headerSnapshot, isWideHeader: isWideHeader)
-                    StudioErrorBanner(store: store)
-                }
+            VStack(spacing: 6) {
+                studioTopBar(for: targetSpace, section: section, snapshot: snapshot, expectedKey: expectedKey, isWideHeader: isWideHeader)
+                StudioErrorBanner(store: store)
             }
-        } content: {
+        } content: { isWideHeader in
             #if targetEnvironment(simulator)
             let previewTodayLoading = targetSpace == .today && ProcessInfo.processInfo.arguments.contains("-ResonancePreviewTodayLoading")
             #else
@@ -740,7 +768,11 @@ struct ListeningView: View {
                 if showsEmptyFilter {
                     VStack(spacing: 0) {
                         if targetSpace == .listening && section == nil {
-                            ListeningChartLinks(report: nil, signature: nil, onOpenChart: { openListening($0) })
+                            ListeningChartLinks(
+                                report: nil,
+                                signature: nil,
+                                chartZoomNamespace: chartZoomNS
+                            )
                                 .padding(.horizontal, 18)
                                 .frame(maxWidth: 580)
                         }
@@ -748,7 +780,7 @@ struct ListeningView: View {
                     }
                     .resetStudioScrollHeaderOnAppear()
                 } else {
-                    content(snapshot)
+                    content(snapshot, isWideHeader)
                 }
             } else if targetSpace == .today {
                 ScrollView(showsIndicators: false) {
@@ -775,20 +807,15 @@ struct ListeningView: View {
     @ViewBuilder
     private func headphoneDetailDestination(for presentation: InspectedDevicePresentation) -> some View {
         let inspected = presentation.device
-        let allDevices = displayedAllSnapshot?.devices ?? [inspected]
+        let snapshot = displayedAllSnapshot
+        let scopedDevices = presentation.dayScope == nil ? snapshot?.devices : snapshot?.todayDevices
+        let allDevices = scopedDevices.flatMap { $0.isEmpty ? nil : $0 } ?? [inspected]
         let liveDevice = allDevices.first(where: { $0.id == inspected.id }) ?? inspected
         let allSec = allDevices.reduce(0) { $0 + $1.seconds }
-        let deviceKey = ReportKey(
-            revision: store.revision,
-            range: store.range,
-            device: liveDevice.id,
-            custom: normalizedCustomRange,
-            day: todayStart,
-            calendar: calendar
-        )
-        let resolvedReport = deviceReportCache[deviceKey]
-            ?? snapshotCache[deviceKey]?.report
-            ?? inspectedDeviceReport
+        let deviceKey = inspectedDeviceKey
+        let resolvedReport = deviceKey.flatMap { deviceReportCache[$0] ?? snapshotCache[$0]?.report }
+        let range = deviceKey?.range ?? store.range
+        let dates = deviceKey?.custom ?? customDates
 
         HeadphoneDetailOverlay(
             device: liveDevice,
@@ -797,10 +824,10 @@ struct ListeningView: View {
             allDevices: allDevices,
             allHeadphones: store.headphones,
             samples: store.samples,
-            currentRange: store.range,
-            customStart: customDates.lowerBound,
-            customEnd: customDates.upperBound,
-            periodLabel: resolvedReport.map { period($0) } ?? store.range.label,
+            currentRange: range,
+            customStart: dates.lowerBound,
+            customEnd: dates.upperBound,
+            periodLabel: resolvedReport.map { period($0) } ?? range.label,
             duration: L10n.duration,
             currentOverride: store.override(for: liveDevice.id),
             onSaveOverride: { override in
@@ -830,8 +857,8 @@ struct ListeningView: View {
             .fontDesign(.rounded)
             .tracking(isCompactHeight ? -0.4 : -0.5)
             .foregroundStyle(.primary)
-            .lineLimit(1)
-            .minimumScaleFactor(0.80)
+            .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
+            .minimumScaleFactor(typeSize.isAccessibilitySize ? 1 : 0.80)
             .accessibilityAddTraits(.isHeader)
     }
 
@@ -839,41 +866,49 @@ struct ListeningView: View {
         for targetSpace: ResonanceSpace,
         section: ChartStudioSection?,
         snapshot: ReportSnapshot?,
+        expectedKey: ReportKey,
         isWideHeader: Bool
     ) -> some View {
-        let hasData = (snapshot?.report.seconds ?? 0) > 0
+        let poster = posterPresentation(snapshot: snapshot, expectedKey: expectedKey)
+        let canShare = poster != nil
         let isCompactHeight = verticalSizeClass == .compact
         let isCalendar = section == .calendar
         let canSelectDevice = targetSpace == .listening && store.headphones.count >= 2
-        let pillSize: CGFloat = isCompactHeight ? 36 : 40
+        let pillSize: CGFloat = typeSize.isAccessibilitySize ? 52 : (isCompactHeight ? 36 : 40)
+        let iconFont: Font = typeSize.isAccessibilitySize ? .system(size: 24, weight: .semibold) : .subheadline.weight(.semibold)
         let pageTitle: String = {
             if targetSpace == .today { return L10n.tr("widget.today.title") }
             return section?.localizedTitle ?? targetSpace.title
         }()
 
+        let headerLayout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: 8))
         return ZStack {
-            HStack(alignment: .center, spacing: 8) {
-                if section != nil {
-                    Button {
-                        chartSection = nil
-                    } label: {
-                        Image(systemName: "chevron.backward")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.primary)
-                            .frame(width: pillSize, height: pillSize)
-                            .adaptiveGlassSurface(in: .circle, interactive: true)
-                            .frame(minWidth: 44, minHeight: 44)
-                            .contentShape(Rectangle())
+            headerLayout {
+                HStack(alignment: .center, spacing: 8) {
+                    if section != nil {
+                        Button {
+                            setChartPath([])
+                        } label: {
+                            Image(systemName: "chevron.backward")
+                                .font(iconFont)
+                                .foregroundStyle(.primary)
+                                .frame(width: pillSize, height: pillSize)
+                                .adaptiveGlassSurface(in: .circle, interactive: true)
+                                .frame(minWidth: 44, minHeight: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(TactileCardPressStyle(reduceMotion: reduceMotion, scale: 0.94))
+                        .accessibilityLabel(L10n.tr("common.back"))
+                        .accessibilityIdentifier("listening-back")
                     }
-                    .buttonStyle(TactileCardPressStyle(reduceMotion: reduceMotion, scale: 0.94))
-                    .accessibilityLabel(L10n.tr("common.back"))
-                    .accessibilityIdentifier("listening-back")
+
+                    studioHeaderTitle(pageTitle)
+                        .layoutPriority(2)
+
                 }
-
-                studioHeaderTitle(pageTitle)
-                    .layoutPriority(2)
-
-                Spacer(minLength: 4)
+                if !typeSize.isAccessibilitySize { Spacer(minLength: 4) }
 
                 AdaptiveGlassContainer(spacing: 8) {
                     HStack(spacing: 6) {
@@ -883,7 +918,7 @@ struct ListeningView: View {
                             let isFiltered = deviceIsScoped || rangeIsScoped
                             let deviceCompactLabel = activeHeadphone?.compactToolbarName(among: store.headphones) ?? overviewDeviceDisplayName
                             let rangeCompactLabel = shortRangeLabel(store.range)
-                            let showCompactLabel = !(isWideHeader && isCompactHeight)
+                            let showCompactLabel = !typeSize.isAccessibilitySize && !(isWideHeader && isCompactHeight)
 
                             Button {
                                 TactileEngine.shared.faderDetent()
@@ -896,6 +931,7 @@ struct ListeningView: View {
                                         selectionID: "\(store.selectedDevice)-\(isCalendar ? ListeningRange.all.rawValue : store.range.rawValue)",
                                         reduceMotion: reduceMotion
                                     )
+                                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                                     if showCompactLabel {
                                         if deviceIsScoped && rangeIsScoped {
                                             HStack(spacing: 4) {
@@ -940,13 +976,13 @@ struct ListeningView: View {
                         }
 
                         Button {
-                            guard hasData else { return }
+                            guard let poster else { return }
                             TactileEngine.shared.faderDetent()
-                            modal = .poster
+                            modal = .poster(poster)
                         } label: {
                             Image(systemName: "square.and.arrow.up")
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(hasData ? Color.primary : Palette.muted)
+                                .font(iconFont)
+                                .foregroundStyle(canShare ? Color.primary : Palette.muted)
                                 .frame(width: pillSize, height: pillSize)
                                 .adaptiveGlassSurface(in: .circle, interactive: true)
                                 .adaptiveGlassID("poster-action", in: glassToolbarNamespace)
@@ -955,7 +991,7 @@ struct ListeningView: View {
                         }
                         .buttonStyle(TactileCardPressStyle(reduceMotion: reduceMotion, scale: 0.94))
                         .hoverEffect(.highlight)
-                        .disabled(!hasData)
+                        .disabled(!canShare)
                         .accessibilityLabel(L10n.tr("menu.poster"))
                         .accessibilityIdentifier("open-poster-studio")
 
@@ -964,7 +1000,7 @@ struct ListeningView: View {
                             modal = .settings
                         } label: {
                             Image(systemName: "gearshape")
-                                .font(.subheadline.weight(.semibold))
+                                .font(iconFont)
                                 .foregroundStyle(.primary)
                                 .frame(width: pillSize, height: pillSize)
                                 .adaptiveGlassSurface(in: .circle, interactive: true)
@@ -978,6 +1014,7 @@ struct ListeningView: View {
                         .accessibilityIdentifier("open-settings-button")
                     }
                 }
+                .frame(maxWidth: typeSize.isAccessibilitySize ? .infinity : nil, alignment: .trailing)
             }
 
             if isWideHeader {
@@ -998,22 +1035,22 @@ struct ListeningView: View {
         }
     }
 
-    private func openDeviceDetail(_ device: DeviceListeningTotal, origin: DeviceZoomOrigin? = nil) {
-        let targetKey = ReportKey(
-            revision: store.revision,
-            range: store.range,
-            device: device.id,
-            custom: normalizedCustomRange,
-            day: todayStart,
-            calendar: calendar
-        )
-        if let cached = deviceReportCache[targetKey] ?? snapshotCache[targetKey]?.report {
-            inspectedDeviceReport = cached
-        }
+    private func openDeviceDetail(_ device: DeviceListeningTotal, origin: DeviceZoomOrigin? = nil, dayScope: Date? = nil) {
         inspectedPresentation = InspectedDevicePresentation(
             device: device,
             origin: origin ?? .carousel(device.id),
-            space: space
+            space: space,
+            dayScope: dayScope
+        )
+    }
+
+    private func posterPresentation(snapshot: ReportSnapshot?, expectedKey: ReportKey) -> PosterPresentation? {
+        guard let snapshot, snapshot.key == expectedKey, snapshot.report.seconds > 0 else { return nil }
+        return PosterPresentation(
+            snapshot: snapshot,
+            headphones: store.headphones,
+            samples: store.samples,
+            customDates: snapshot.key.custom ?? customDates
         )
     }
 
@@ -1378,6 +1415,7 @@ struct ListeningView: View {
     // MARK: - Asynchronous Snapshot & Dedicated Headphone Report Builders
 
     private func storeSnapshot(_ snapshot: ReportSnapshot) {
+        if snapshot.today == nil, snapshotCache[snapshot.key]?.today != nil { return }
         snapshotCache[snapshot.key] = snapshot
         snapshotOrder.removeAll { $0 == snapshot.key }
         snapshotOrder.insert(snapshot.key, at: 0)
@@ -1385,6 +1423,35 @@ struct ListeningView: View {
             let evicted = snapshotOrder.dropFirst(24)
             for key in evicted { snapshotCache.removeValue(forKey: key) }
             snapshotOrder = Array(snapshotOrder.prefix(24))
+        }
+    }
+
+    nonisolated private static func deviceListeningTotals(
+        report: ListeningReport,
+        secondsByDevice: [String: Double],
+        headphones: [Headphones]
+    ) -> [DeviceListeningTotal] {
+        headphones.compactMap { item -> DeviceListeningTotal? in
+            guard let seconds = secondsByDevice[item.id], seconds > 0 else { return nil }
+            let summary = report.deviceSummaries[item.id]
+            return DeviceListeningTotal(
+                headphone: item,
+                seconds: seconds,
+                decibels: summary?.decibels,
+                loudShare: summary?.loudShare ?? 0,
+                activeDays: summary?.activeDays ?? 0,
+                sessions: summary?.sessions ?? 0,
+                longestSession: summary?.longestSession ?? 0,
+                hours: summary?.hours ?? Array(repeating: 0.0, count: 24),
+                byVolume: summary?.byVolume ?? VolumeBand.zeroDurations,
+                firstDate: summary?.firstDate,
+                lastDate: summary?.lastDate,
+                soundDose: summary?.soundDose ?? 0,
+                sessionBucketCounts: summary?.sessionBucketCounts ?? SessionDurationBucket.zeroCounts
+            )
+        }.sorted {
+            if $0.seconds == $1.seconds { return $0.headphone.name < $1.headphone.name }
+            return $0.seconds > $1.seconds
         }
     }
 
@@ -1403,28 +1470,7 @@ struct ListeningView: View {
             return
         }
         let built = await Task.detached(priority: .userInitiated) { () -> ReportSnapshot in
-            let totals = cached.headphones.compactMap { item -> DeviceListeningTotal? in
-                guard let seconds = cached.deviceTotals[item.id], seconds > 0 else { return nil }
-                let summary = cached.report.deviceSummaries[item.id]
-                return DeviceListeningTotal(
-                    headphone: item,
-                    seconds: seconds,
-                    decibels: summary?.decibels,
-                    loudShare: summary?.loudShare ?? 0,
-                    activeDays: summary?.activeDays ?? 0,
-                    sessions: summary?.sessions ?? 0,
-                    longestSession: summary?.longestSession ?? 0,
-                    hours: summary?.hours ?? Array(repeating: 0.0, count: 24),
-                    byVolume: summary?.byVolume ?? VolumeBand.zeroDurations,
-                    firstDate: summary?.firstDate,
-                    lastDate: summary?.lastDate,
-                    soundDose: summary?.soundDose ?? 0,
-                    sessionBucketCounts: summary?.sessionBucketCounts ?? SessionDurationBucket.zeroCounts
-                )
-            }.sorted {
-                if $0.seconds == $1.seconds { return $0.headphone.name < $1.headphone.name }
-                return $0.seconds > $1.seconds
-            }
+            let totals = Self.deviceListeningTotals(report: cached.report, secondsByDevice: cached.deviceTotals, headphones: cached.headphones)
             let cachedTodaySummary: TodayOverviewSummary = {
                 let cachedDetail = cached.todayDetail
                 let resolvedHourly = cachedDetail?.hourlySeconds ?? Array(repeating: 0.0, count: 24)
@@ -1487,7 +1533,7 @@ struct ListeningView: View {
             snapshotOrder.removeAll { $0.revision != expected.revision }
             snapshotCache = snapshotCache.filter { $0.key.revision == expected.revision }
         }
-        if let cached = snapshotCache[expected] {
+        if let cached = snapshotCache[expected], !isAll || cached.today != nil {
             if isAll { lastAllSnapshot = cached }
             if expected == overviewKey { lastOverviewSnapshot = cached }
             return
@@ -1500,51 +1546,26 @@ struct ListeningView: View {
             if isAll { lastAllSnapshot = nil }
             lastOverviewSnapshot = nil
             let confirmedEmptyLive = !store.isLoading && !store.isRestoringLaunchCache && !store.isAwaitingInitialLiveRead && !store.isFilteringSamples && !store.hasRawSamples && store.lastRead != nil
-            if store.allHeadphonesExcluded || confirmedEmptyLive {
+            if isAll && (store.allHeadphonesExcluded || confirmedEmptyLive) {
                 lastWidgetPublishKey = ""
-                Task.detached(priority: .utility) {
-                    ResonanceWidgetBridge.clear()
-                    WidgetCenter.shared.reloadAllTimelines()
-                }
+                WidgetPublication.shared.clear()
             }
             return
         }
         let headphones = store.headphones
         #if targetEnvironment(simulator)
-        if isCalendarActive, expected == calendarKey, expected.device != "all",
-           ProcessInfo.processInfo.arguments.contains("-ResonanceUITestSlowCalendarFilter") {
+        let arguments = ProcessInfo.processInfo.arguments
+        let slowsCalendar = isCalendarActive && expected == calendarKey && arguments.contains("-ResonanceUITestSlowCalendarFilter")
+        let slowsOverview = scope == .overview && arguments.contains("-ResonanceUITestSlowOverviewFilter")
+        if expected.device != "all" && (slowsCalendar || slowsOverview) {
             try? await Task.sleep(for: .seconds(5))
             guard !Task.isCancelled else { return }
         }
         #endif
-        let existingToday: TodayOverviewSummary? = (!isAll && lastAllSnapshot?.today.date == expected.day)
-            ? lastAllSnapshot?.today
-            : nil
         let task = Task.detached(priority: .userInitiated) { () -> (ReportSnapshot, [String: Double]) in
             let result = ListeningReport.analyze(samples, range: expected.range, device: expected.device,
                 today: expected.day, calendar: expected.calendar, custom: expected.custom)
-            let totals = headphones.compactMap { item -> DeviceListeningTotal? in
-                guard let seconds = result.devices[item.id], seconds > 0 else { return nil }
-                let summary = result.report.deviceSummaries[item.id]
-                return DeviceListeningTotal(
-                    headphone: item,
-                    seconds: seconds,
-                    decibels: summary?.decibels,
-                    loudShare: summary?.loudShare ?? 0,
-                    activeDays: summary?.activeDays ?? 0,
-                    sessions: summary?.sessions ?? 0,
-                    longestSession: summary?.longestSession ?? 0,
-                    hours: summary?.hours ?? Array(repeating: 0.0, count: 24),
-                    byVolume: summary?.byVolume ?? VolumeBand.zeroDurations,
-                    firstDate: summary?.firstDate,
-                    lastDate: summary?.lastDate,
-                    soundDose: summary?.soundDose ?? 0,
-                    sessionBucketCounts: summary?.sessionBucketCounts ?? SessionDurationBucket.zeroCounts
-                )
-            }.sorted {
-                if $0.seconds == $1.seconds { return $0.headphone.name < $1.headphone.name }
-                return $0.seconds > $1.seconds
-            }
+            let totals = Self.deviceListeningTotals(report: result.report, secondsByDevice: result.devices, headphones: headphones)
             let highlights = ListeningHighlights(
                 report: result.report,
                 devices: totals,
@@ -1552,34 +1573,8 @@ struct ListeningView: View {
                 calendar: expected.calendar,
                 duration: L10n.duration
             )
-            // Skip redundant full-library Today + Breakdown + Baseline + Pace builds when computing
-            // single-headphone overview snapshots (Today tab strictly reads `displayedAllSnapshot`).
-            let todaySummary: TodayOverviewSummary = {
-                if !isAll {
-                    if let reused = existingToday {
-                        return reused
-                    }
-                    let emptyDay = ListeningDay(
-                        date: expected.day,
-                        seconds: 0,
-                        decibels: nil,
-                        loudShare: 0,
-                        byVolume: VolumeBand.zeroDurations
-                    )
-                    return TodayOverviewSummary(
-                        date: expected.day,
-                        day: emptyDay,
-                        seconds: 0,
-                        decibels: nil,
-                        loudShare: 0,
-                        sessions: 0,
-                        hourlySeconds: Array(repeating: 0.0, count: 24),
-                        topDeviceName: nil,
-                        referenceAverageSeconds: result.report.insights.activeDayAverage,
-                        breakdown: nil,
-                        pace: .empty(for: expected.day)
-                    )
-                }
+            let todaySnapshot: (summary: TodayOverviewSummary, devices: [DeviceListeningTotal])? = {
+                guard isAll else { return nil }
                 let todayRep = ListeningReport.make(
                     samples,
                     range: .custom,
@@ -1614,7 +1609,7 @@ struct ListeningView: View {
                     samples: samples,
                     calendar: expected.calendar
                 )
-                return TodayOverviewSummary(
+                let summary = TodayOverviewSummary(
                     date: expected.day,
                     day: dayModel,
                     seconds: todayRep.seconds,
@@ -1627,11 +1622,18 @@ struct ListeningView: View {
                     breakdown: breakdown,
                     pace: pace
                 )
+                let todayDevices = Self.deviceListeningTotals(
+                    report: todayRep,
+                    secondsByDevice: todayRep.deviceSummaries.mapValues(\.seconds),
+                    headphones: headphones
+                )
+                return (summary, todayDevices)
             }()
-            let snap = ReportSnapshot(key: expected, today: todaySummary, report: result.report, devices: totals,
+            let snap = ReportSnapshot(key: expected, today: todaySnapshot?.summary, report: result.report, devices: totals,
                                       signature: ListeningSignature(report: result.report),
                                       persona: AcousticPersona(report: result.report),
-                                      highlights: highlights)
+                                      highlights: highlights,
+                                      todayDevices: todaySnapshot?.devices ?? [])
             return (snap, result.devices)
         }
         let (result, rawDevices) = await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
@@ -1648,13 +1650,13 @@ struct ListeningView: View {
         storeSnapshot(result)
         if isAll { lastAllSnapshot = result }
         if overviewKey == expected { lastOverviewSnapshot = result }
-        if expected.device == "all" && expected.range != .custom {
+        if let today = result.today, expected.range != .custom {
             let todayDetail = CachedTodayDetail(
-                sessions: result.today.sessions,
-                hourlySeconds: result.today.hourlySeconds,
-                topDeviceName: result.today.topDeviceName,
-                breakdown: result.today.breakdown,
-                recentPace: result.today.pace
+                sessions: today.sessions,
+                hourlySeconds: today.hourlySeconds,
+                topDeviceName: today.topDeviceName,
+                breakdown: today.breakdown,
+                recentPace: today.pace
             )
             store.persistLaunchCache(
                 report: result.report,
@@ -1690,29 +1692,32 @@ struct ListeningView: View {
     private func applyPendingLaunchRoutes() {
         if let action = launchRouter.pendingQuickAction {
             guard store.hasDisplayableData else { return }
-            if action == .poster, let snap = displayedAllSnapshot, snap.report.seconds <= 0 {
-                _ = launchRouter.consumeQuickAction()
-                return
-            }
-            if action == .poster && displayedAllSnapshot == nil {
-                return
+            let poster: PosterPresentation?
+            if action == .poster {
+                guard let snapshot = displayedOverviewSnapshot, snapshot.key == overviewKey else { return }
+                guard let ready = posterPresentation(snapshot: snapshot, expectedKey: overviewKey) else {
+                    _ = launchRouter.consumeQuickAction()
+                    return
+                }
+                poster = ready
+            } else {
+                poster = nil
             }
             guard let consumed = launchRouter.consumeQuickAction() else { return }
-            let hasOtherModal = modal.map { $0.id != AppModal.poster.id } ?? false
-            let hadBlockingSheet = inspectedPresentation != nil || inspectedDay != nil || hasOtherModal
+            let hasOtherModal = modal.map { $0.id != AppModal.poster(nil).id } ?? false
+            let hadBlockingSheet = inspectedPresentation != nil || hasOtherModal
             modal = nil
             inspectedPresentation = nil
-            inspectedDay = nil
             switch consumed {
             case .poster:
                 openListening()
                 if hadBlockingSheet {
                     Task { @MainActor in
                         try? await Task.sleep(for: .milliseconds(320))
-                        modal = .poster
+                        modal = .poster(poster)
                     }
                 } else {
-                    modal = .poster
+                    modal = .poster(poster)
                 }
             case .clock:
                 withAnimation(reduceMotion ? nil : Motion.fluid) {
@@ -1734,7 +1739,6 @@ struct ListeningView: View {
             guard let consumed = launchRouter.consumeBriefingRoute() else { return }
             modal = nil
             inspectedPresentation = nil
-            inspectedDay = nil
             withAnimation(reduceMotion ? nil : Motion.fluid) {
                 switch consumed {
                 case .daily:
@@ -1763,7 +1767,7 @@ struct ListeningView: View {
         lastWidgetPublishKey = publishKey
         let themeRaw = appThemeColorRaw
 
-        Task.detached(priority: .utility) {
+        WidgetPublication.shared.publish {
             let baseReport: ListeningReport
             if let existing = allHistoryReport {
                 baseReport = existing
@@ -1776,12 +1780,8 @@ struct ListeningView: View {
                     calendar: calendar
                 ).report
             }
-            guard baseReport.seconds > 0 else {
-                ResonanceWidgetBridge.clear()
-                WidgetCenter.shared.reloadAllTimelines()
-                return
-            }
-            let widgetSnapshot = ResonanceWidgetSnapshot.make(
+            guard baseReport.seconds > 0, !Task.isCancelled else { return nil }
+            return ResonanceWidgetSnapshot.make(
                 report: baseReport,
                 samples: samples,
                 headphones: headphones,
@@ -1789,14 +1789,21 @@ struct ListeningView: View {
                 calendar: calendar,
                 themeColorRaw: themeRaw
             )
-            ResonanceWidgetBridge.save(widgetSnapshot)
-            WidgetCenter.shared.reloadAllTimelines()
         }
     }
 
     private func openListening(_ section: ChartStudioSection? = nil) {
-        chartSection = section
         space = .listening
+        setChartPath(section.map { [$0] } ?? [])
+    }
+
+    private func setChartPath(_ path: [ChartStudioSection]) {
+        if path.last != .calendar { dismissCalendarDay() }
+        chartPath = path
+    }
+
+    private func dismissCalendarDay() {
+        if case .calendarDay = modal { modal = nil }
     }
 
     private func handleWidgetDeepLink(_ url: URL) {
@@ -1804,7 +1811,6 @@ struct ListeningView: View {
         let target = (url.host ?? url.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))).lowercased()
         modal = nil
         inspectedPresentation = nil
-        inspectedDay = nil
         withAnimation(reduceMotion ? nil : Motion.fluid) {
             switch target {
             case "today":
@@ -1834,15 +1840,9 @@ struct ListeningView: View {
         if deviceReportCache.keys.contains(where: { $0.revision != targetKey.revision }) {
             deviceReportCache = deviceReportCache.filter { $0.key.revision == targetKey.revision }
         }
-        if let cached = deviceReportCache[targetKey] ?? snapshotCache[targetKey]?.report {
-            inspectedDeviceReport = cached
-            return
-        }
+        if deviceReportCache[targetKey] != nil || snapshotCache[targetKey] != nil { return }
         let samples = store.samples
-        guard !samples.isEmpty else {
-            inspectedDeviceReport = nil
-            return
-        }
+        guard !samples.isEmpty else { return }
         let range = targetKey.range
         let custom = targetKey.custom
         let day = targetKey.day
@@ -1851,11 +1851,8 @@ struct ListeningView: View {
             ListeningReport.make(samples, range: range, device: target.id, today: day, calendar: cal, custom: custom)
         }
         let report = await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
-        guard !Task.isCancelled else { return }
+        guard !Task.isCancelled, inspectedDeviceKey == targetKey else { return }
         deviceReportCache[targetKey] = report
-        if inspectedDeviceKey == targetKey {
-            inspectedDeviceReport = report
-        }
     }
 
     private func prewarmDeviceReport(for deviceID: String) async {
@@ -1945,7 +1942,7 @@ private struct ToolbarScopeSymbol: View {
 private struct StudioTabChrome<Header: View, Content: View>: View {
     let spotlight: HeadphoneVisualKind?
     @ViewBuilder let header: (Bool) -> Header
-    @ViewBuilder let content: () -> Content
+    @ViewBuilder let content: (Bool) -> Content
 
     @State private var scrollState = StudioHeaderScrollState()
     @State private var containerWidth: CGFloat = 0
@@ -1964,7 +1961,7 @@ private struct StudioTabChrome<Header: View, Content: View>: View {
         ZStack {
             StudioAtmosphereBackdrop(spotlightKind: spotlight)
 
-            content()
+            content(spec.useTwoColumns)
                 .environment(\.updateStudioHeaderScroll) { step in
                     scrollState.applyQuantizedStep(step)
                 }
@@ -1984,159 +1981,6 @@ private struct StudioTabChrome<Header: View, Content: View>: View {
         } action: { newWidth in
             if abs(newWidth - containerWidth) > 2 {
                 containerWidth = newWidth
-            }
-        }
-    }
-}
-
-private struct ChartZoomGeometry {
-    struct Pose {
-        let frame: CGRect
-        let cornerRadius: CGFloat
-        let opacity: Double
-    }
-
-    let size: CGSize
-    let verticalOverflow: CGFloat
-    let source: CGRect?
-
-    var full: Pose {
-        Pose(frame: CGRect(origin: .zero, size: size), cornerRadius: 0, opacity: 1)
-    }
-
-    var card: Pose {
-        let target: CGRect
-        if let source, !source.isEmpty, source.intersects(full.frame) {
-            target = source
-        } else {
-            target = full.frame.insetBy(dx: size.width * 0.1, dy: size.height * 0.1)
-        }
-        return Pose(frame: target, cornerRadius: 20, opacity: 0)
-    }
-
-    func following(_ pan: HorizontalSwipePanGesture.Sample, direction: CGFloat) -> Pose {
-        let distance = max(0, pan.translation.x * direction)
-        let shrink = 0.5 * min(distance / max(size.width, 1), 1)
-        let scale = 1 - shrink
-        let origin = CGPoint(
-            x: distance * direction + shrink * pan.origin.x,
-            y: pan.translation.y * min(distance / 24, 1) + shrink * pan.origin.y
-        )
-        return Pose(
-            frame: CGRect(origin: origin, size: CGSize(width: size.width * scale, height: size.height * scale)),
-            cornerRadius: min(distance * 0.28, 24),
-            opacity: 1
-        )
-    }
-
-    var transition: AnyTransition {
-        .modifier(
-            active: ChartZoomTransform(geometry: self, pose: card),
-            identity: ChartZoomTransform(geometry: self, pose: full)
-        )
-    }
-}
-
-private struct ChartZoomTransform: ViewModifier {
-    let geometry: ChartZoomGeometry
-    let pose: ChartZoomGeometry.Pose
-
-    func body(content: Content) -> some View {
-        let viewport = geometry.size
-        content
-            .frame(width: viewport.width, height: viewport.height)
-            .scaleEffect(pose.frame.width / max(viewport.width, 1))
-            .frame(width: pose.frame.width, height: pose.frame.height)
-            .clipShape(ChartZoomClip(cornerRadius: pose.cornerRadius, verticalOverflow: geometry.verticalOverflow))
-            .opacity(pose.opacity)
-            .position(x: pose.frame.midX, y: pose.frame.midY)
-    }
-}
-
-private struct ChartZoomClip: Shape {
-    var cornerRadius: CGFloat
-    let verticalOverflow: CGFloat
-
-    var animatableData: CGFloat {
-        get { cornerRadius }
-        set { cornerRadius = newValue }
-    }
-
-    func path(in rect: CGRect) -> Path {
-        // Let the full-size page draw through the status and tab bar safe areas.
-        let overflow = verticalOverflow * max(0, 1 - cornerRadius / 20)
-        return RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-            .path(in: rect.insetBy(dx: 0, dy: -overflow))
-    }
-}
-
-private struct InteractiveChartZoom<Content: View>: View {
-    private enum Interaction {
-        case idle
-        case dragging(HorizontalSwipePanGesture.Sample)
-        case closing
-    }
-
-    let geometry: ChartZoomGeometry
-    let onDismiss: () -> Void
-    let content: Content
-
-    @Environment(\.layoutDirection) private var layoutDirection
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var interaction: Interaction = .idle
-
-    private var direction: CGFloat { layoutDirection == .leftToRight ? 1 : -1 }
-    private var isClosing: Bool {
-        if case .closing = interaction { return true }
-        return false
-    }
-
-    private var pose: ChartZoomGeometry.Pose {
-        guard !reduceMotion else { return geometry.full }
-        switch interaction {
-        case .idle: return geometry.full
-        case let .dragging(pan): return geometry.following(pan, direction: direction)
-        case .closing: return geometry.card
-        }
-    }
-
-    var body: some View {
-        content
-            .modifier(ChartZoomTransform(geometry: geometry, pose: pose))
-            .contentShape(Rectangle())
-            .gesture(HorizontalSwipePanGesture(
-                isEnabled: !isClosing,
-                backDirection: layoutDirection,
-                onChanged: { interaction = .dragging($0) },
-                onEnded: finishSwipe
-            ))
-            .allowsHitTesting(!isClosing)
-            .accessibilityAction(.escape, dismiss)
-    }
-
-    private func finishSwipe(_ pan: HorizontalSwipePanGesture.Sample?) {
-        guard case .dragging = interaction else { return }
-        if let pan {
-            let distance = pan.translation.x * direction
-            let projected = distance + pan.velocity.x * direction * 0.16
-            if distance >= 12, projected >= min(geometry.size.width * 0.33, 112) {
-                dismiss()
-                return
-            }
-        }
-        withAnimation(reduceMotion ? nil : .smooth(duration: 0.26)) { interaction = .idle }
-    }
-
-    private func dismiss() {
-        if reduceMotion {
-            onDismiss()
-        } else {
-            withAnimation(.smooth(duration: 0.30)) {
-                interaction = .closing
-            } completion: {
-                var transaction = Transaction()
-                transaction.disablesAnimations = true
-                withTransaction(transaction, onDismiss)
             }
         }
     }

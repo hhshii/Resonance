@@ -21,6 +21,7 @@ struct HeadphonesStudioStage: View {
     let devices: [DeviceListeningTotal]
     let awards: [HeadphoneAward]
     let allHeadphones: [Headphones]
+    let showsModeInHeader: Bool
     var deviceZoomNamespace: Namespace.ID? = nil
     let duration: (Double) -> String
     let onInspectDevice: (DeviceListeningTotal, DeviceZoomOrigin) -> Void
@@ -30,8 +31,7 @@ struct HeadphonesStudioStage: View {
     @State private var isDeviceListExpanded = false
     @State private var compareA: String = ""
     @State private var compareB: String = ""
-    @State private var strippedScrubDeviceID: String? = nil
-    @State private var isScrubbingStrip = false
+    @State private var scrubbedSegmentID: ShareSegment.ID?
     @Namespace private var shareRowSelectionNS
     @Environment(\.calendar) private var calendar
     @Environment(\.colorScheme) private var scheme
@@ -57,7 +57,7 @@ struct HeadphonesStudioStage: View {
         let _ = themeColor
         ScrollView(showsIndicators: false) {
             AdaptiveDashboardColumns(columnSpacing: 18, rowSpacing: 16, leadingWeight: 0.48) { ctx in
-                if devices.count >= 2 && !ctx.useTwoColumns {
+                if devices.count >= 2 && !showsModeInHeader {
                     TactileSegmentedBar(
                         title: L10n.tr("tab.headphones"),
                         options: HardwareStageMode.allCases,
@@ -155,7 +155,6 @@ struct HeadphonesStudioStage: View {
             .scrollClipDisabled()
             .scrollTargetBehavior(.paging)
             .scrollPosition(id: $focusedDeviceID)
-            .id("gear-carousel-\(pairTopRow)")
             .padding(.horizontal, -12)
             .padding(.bottom, pairTopRow ? -14 : -18)
             .overlay(alignment: .bottom) {
@@ -163,7 +162,6 @@ struct HeadphonesStudioStage: View {
                     AcousticPageIndicator(
                         ids: devices.map(\.id),
                         activeID: focusedDeviceID ?? devices.first?.id ?? "",
-                        identifierPrefix: "gear-stage-dot",
                         labelForID: { id in
                             devices.first(where: { $0.id == id })?.headphone.disambiguatedName(among: allHeadphones) ?? L10n.tr("common.headphone")
                         },
@@ -182,7 +180,6 @@ struct HeadphonesStudioStage: View {
                 AcousticPageIndicator(
                     ids: devices.map(\.id),
                     activeID: focusedDeviceID ?? devices.first?.id ?? "",
-                    identifierPrefix: "gear-stage-dot",
                     labelForID: { id in
                         devices.first(where: { $0.id == id })?.headphone.disambiguatedName(among: allHeadphones) ?? L10n.tr("common.headphone")
                     },
@@ -193,6 +190,7 @@ struct HeadphonesStudioStage: View {
                         }
                     }
                 )
+                .frame(maxWidth: .infinity)
             }
         }
         .transition(.opacity)
@@ -233,9 +231,9 @@ struct HeadphonesStudioStage: View {
                         }
                         .padding(.horizontal, -10)
                         .frame(height: 360)
-                        .onChange(of: focusedDeviceID) { _, newID in
+                        .onChange(of: activeDeviceID, initial: true) { oldID, newID in
                             guard let newID else { return }
-                            withAnimation(reduceMotion ? nil : Motion.fluid) {
+                            withAnimation(reduceMotion || oldID == newID ? nil : Motion.fluid) {
                                 scrollProxy.scrollTo(newID, anchor: .center)
                             }
                         }
@@ -433,7 +431,10 @@ struct HeadphonesStudioStage: View {
                 .clipShape(shape)
 
                 VStack(alignment: .leading, spacing: 14) {
-                    HStack(alignment: .center, spacing: 8) {
+                    let identityLayout = typeSize.isAccessibilitySize
+                        ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                        : AnyLayout(HStackLayout(alignment: .center, spacing: 8))
+                    identityLayout {
                         Text(item.headphone.displaySubtitle ?? "#\(rank)")
                             .font(.caption.weight(.semibold))
                             .monospacedDigit()
@@ -444,19 +445,19 @@ struct HeadphonesStudioStage: View {
                                 in: Capsule()
                             )
                             .overlay(Capsule().strokeBorder(Palette.hairline, lineWidth: 0.7))
-                            .lineLimit(1)
+                            .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
                             .allowsTightening(true)
                             .truncationMode(.tail)
 
-                        Spacer(minLength: 4)
+                        if !typeSize.isAccessibilitySize { Spacer(minLength: 4) }
 
                         if let spanText {
                             Text(spanText)
                                 .font(.caption.weight(.medium))
                                 .monospacedDigit()
                                 .foregroundStyle(Palette.muted)
-                                .lineLimit(1)
-                                .fixedSize(horizontal: true, vertical: false)
+                                .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
+                                .fixedSize(horizontal: !typeSize.isAccessibilitySize, vertical: typeSize.isAccessibilitySize)
                                 .layoutPriority(1)
                         }
                     }
@@ -499,20 +500,23 @@ struct HeadphonesStudioStage: View {
                         Text(item.headphone.localizedName)
                             .font(.title2.weight(.bold))
                             .tracking(-0.4)
-                            .lineLimit(1)
+                            .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
                             .allowsTightening(true)
-                            .minimumScaleFactor(0.76)
+                            .minimumScaleFactor(typeSize.isAccessibilitySize ? 1 : 0.76)
                             .truncationMode(.tail)
                         MetricDurationText(seconds: item.seconds, style: .display)
                     }
 
                     EditorialRule()
 
-                    HStack(spacing: 0) {
+                    let metricsLayout = typeSize.isAccessibilitySize
+                        ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                        : AnyLayout(HStackLayout(spacing: 0))
+                    metricsLayout {
                         specColumn(L10n.tr("gear.active_days"), value: L10n.days(item.activeDays))
-                        Rectangle().fill(Palette.hairline).frame(width: 0.5, height: 30).padding(.horizontal, 10)
+                        if typeSize.isAccessibilitySize { EditorialRule() } else { Rectangle().fill(Palette.hairline).frame(width: 0.5, height: 30).padding(.horizontal, 10) }
                         specColumn(L10n.tr("bento.daily_avg"), value: duration(item.activeDayAverage))
-                        Rectangle().fill(Palette.hairline).frame(width: 0.5, height: 30).padding(.horizontal, 10)
+                        if typeSize.isAccessibilitySize { EditorialRule() } else { Rectangle().fill(Palette.hairline).frame(width: 0.5, height: 30).padding(.horizontal, 10) }
                         specColumn(L10n.tr("gear.peak_hour"), value: item.peakHour.map { String(format: "%02d:00", $0) } ?? "—")
                     }
 
@@ -522,7 +526,7 @@ struct HeadphonesStudioStage: View {
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 20)
-                .padding(.bottom, reserveInlineIndicatorSpace ? 54 : 20)
+                .padding(.bottom, reserveInlineIndicatorSpace ? 62 : 20)
             }
             .frame(maxHeight: fillsHeight ? .infinity : nil, alignment: .top)
             .background {
@@ -715,7 +719,7 @@ struct HeadphonesStudioStage: View {
                         in: Circle()
                     )
                     .scaleEffect(isFocused ? 1.04 : 1.0)
-                    .frame(width: 34, height: 44)
+                    .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
             .buttonStyle(TactileCardPressStyle(reduceMotion: reduceMotion, scale: 0.90))
@@ -750,8 +754,12 @@ struct HeadphonesStudioStage: View {
     }
 
     private struct ShareSegment: Identifiable {
-        let id: String
-        let deviceID: String?
+        enum ID: Hashable {
+            case device(String)
+            case other
+        }
+
+        let id: ID
         let name: String
         let share: Double
         let color: Color
@@ -759,33 +767,22 @@ struct HeadphonesStudioStage: View {
 
     private var proportionSegments: [ShareSegment] {
         let maxDirect = 6
-        if devices.count <= maxDirect {
-            return devices.enumerated().map { idx, d in
-                ShareSegment(
-                    id: d.id,
-                    deviceID: d.id,
-                    name: d.headphone.disambiguatedName(among: allHeadphones),
-                    share: shareRatio(for: d.seconds),
-                    color: segmentColor(rank: idx)
-                )
-            }
-        }
-        let head = devices.prefix(maxDirect - 1).enumerated().map { idx, d in
+        let directCount = devices.count <= maxDirect ? maxDirect : maxDirect - 1
+        let head = devices.prefix(directCount).enumerated().map { idx, device in
             ShareSegment(
-                id: d.id,
-                deviceID: d.id,
-                name: d.headphone.disambiguatedName(among: allHeadphones),
-                share: shareRatio(for: d.seconds),
+                id: .device(device.id),
+                name: device.headphone.compactToolbarName(among: allHeadphones),
+                share: shareRatio(for: device.seconds),
                 color: segmentColor(rank: idx)
             )
         }
-        let tail = devices.dropFirst(maxDirect - 1)
+        let tail = devices.dropFirst(directCount)
+        guard !tail.isEmpty else { return head }
         let tailSeconds = tail.reduce(0) { $0 + $1.seconds }
         return head + [
             ShareSegment(
-                id: "other-devices",
-                deviceID: tail.first?.id,
-                name: L10n.tr("common.headphone"),
+                id: .other,
+                name: L10n.fmt("hero.summary.other_devices_fmt", tail.count),
                 share: shareRatio(for: tailSeconds),
                 color: Palette.subtleInk.opacity(0.65)
             )
@@ -794,6 +791,7 @@ struct HeadphonesStudioStage: View {
 
     private var proportionStrip: some View {
         let segments = proportionSegments
+        let selectedSegmentID = scrubbedSegmentID ?? activeDeviceID.map(ShareSegment.ID.device)
         return GeometryReader { proxy in
             let gap: CGFloat = segments.count > 1 ? 3.5 : 0
             let totalGap = gap * CGFloat(max(0, segments.count - 1))
@@ -817,56 +815,38 @@ struct HeadphonesStudioStage: View {
 
             ZStack(alignment: .center) {
                 HStack(spacing: gap) {
-                    let activeID = activeDeviceID
                     ForEach(Array(segments.enumerated()), id: \.element.id) { index, seg in
-                        let isSelected = seg.deviceID != nil && activeID == seg.deviceID
+                        let isSelected = seg.id == selectedSegmentID
                         let w = widths[index]
-                        Button {
-                            guard let target = seg.deviceID, focusedDeviceID != target else { return }
-                            withAnimation(reduceMotion ? nil : Motion.fluid) {
-                                focusedDeviceID = target
-                            }
-                        } label: {
-                            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                .fill(
-                                    LinearGradient(
-                                        colors: [seg.color, seg.color.opacity(0.82)],
-                                        startPoint: .top,
-                                        endPoint: .bottom
-                                    )
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .fill(
+                                LinearGradient(
+                                    colors: [seg.color, seg.color.opacity(0.82)],
+                                    startPoint: .top,
+                                    endPoint: .bottom
                                 )
-                                .overlay {
-                                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                        .strokeBorder(Color.white.opacity(isSelected ? 0.68 : 0.16), lineWidth: isSelected ? 1.4 : 0.5)
-                                }
-                                .opacity(isSelected ? 1.0 : 0.52)
-                                .scaleEffect(y: isSelected ? (isScrubbingStrip ? 1.26 : 1.15) : 1.0)
-                                .frame(width: w, height: 18)
-                                .frame(height: 36)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(seg.name)
-                        .accessibilityValue(L10n.sharePercent(seg.share))
-                        .accessibilityAddTraits(isSelected ? .isSelected : [])
-                        .accessibilityIdentifier("share-bar-seg-\(index)")
+                            )
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                    .strokeBorder(Color.white.opacity(isSelected ? 0.68 : 0.16), lineWidth: isSelected ? 1.4 : 0.5)
+                            }
+                            .opacity(isSelected ? 1.0 : 0.52)
+                            .scaleEffect(y: isSelected ? (scrubbedSegmentID != nil ? 1.26 : 1.15) : 1.0)
+                            .frame(width: w, height: 18)
                     }
                 }
-                .animation(reduceMotion ? nil : Motion.snappy, value: activeDeviceID)
-                .frame(width: proxy.size.width, height: 36, alignment: .leading)
+                .animation(reduceMotion ? nil : Motion.snappy, value: selectedSegmentID)
+                .frame(width: proxy.size.width, height: 44, alignment: .leading)
 
-                if isScrubbingStrip,
-                   let activeIdx = segments.firstIndex(where: { $0.deviceID == (strippedScrubDeviceID ?? activeDeviceID) }),
-                   segmentCenters.indices.contains(activeIdx) {
+                if let scrubbedSegmentID,
+                   let activeIdx = segments.firstIndex(where: { $0.id == scrubbedSegmentID }) {
                     let seg = segments[activeIdx]
-                    let hp = devices.first(where: { $0.id == seg.deviceID })?.headphone
-                    let shortTitle = hp?.compactToolbarName(among: allHeadphones) ?? seg.name
                     let maxLoupeWidth = min(max(120, proxy.size.width - 12), 220)
                     let halfLoupe = maxLoupeWidth / 2
                     let clampedX = min(max(halfLoupe, segmentCenters[activeIdx].mid), max(halfLoupe, proxy.size.width - halfLoupe))
                     HStack(spacing: 5) {
                         Circle().fill(seg.color).frame(width: 6, height: 6)
-                        Text(shortTitle)
+                        Text(seg.name)
                             .font(.caption2.weight(.bold))
                             .lineLimit(1)
                             .allowsTightening(true)
@@ -886,7 +866,7 @@ struct HeadphonesStudioStage: View {
                     .transition(.opacity.combined(with: .scale(scale: 0.94)))
                 }
 
-                // Horizontal scrub across stacked proportion bar without stealing single Button taps
+                // Scrub across the chart. List rows provide direct device selection.
                 HorizontalPlotScrubber(
                     allowsTap: false,
                     onChange: { x in
@@ -895,31 +875,50 @@ struct HeadphonesStudioStage: View {
                             matchedIdx = idx
                             break
                         }
-                        guard segments.indices.contains(matchedIdx),
-                              let targetID = segments[matchedIdx].deviceID else { return }
-                        if !isScrubbingStrip { isScrubbingStrip = true }
-                        if strippedScrubDeviceID != targetID {
-                            strippedScrubDeviceID = targetID
-                            let segShare = Float(min(max(segments[matchedIdx].share, 0.2), 1.0))
-                            TactileEngine.shared.dialTick(intensityNormalized: segShare)
-                            if focusedDeviceID != targetID {
-                                withAnimation(reduceMotion ? nil : Motion.snappy) {
-                                    focusedDeviceID = targetID
-                                }
+                        guard segments.indices.contains(matchedIdx) else { return }
+                        let target = segments[matchedIdx]
+                        guard scrubbedSegmentID != target.id else { return }
+                        scrubbedSegmentID = target.id
+                        let segShare = Float(min(max(target.share, 0.2), 1.0))
+                        TactileEngine.shared.dialTick(intensityNormalized: segShare)
+                        if case .device(let targetID) = target.id, focusedDeviceID != targetID {
+                            withAnimation(reduceMotion ? nil : Motion.snappy) {
+                                focusedDeviceID = targetID
                             }
                         }
                     },
                     onEnd: {
                         withAnimation(reduceMotion ? nil : Motion.fluid) {
-                            isScrubbingStrip = false
-                            strippedScrubDeviceID = nil
+                            scrubbedSegmentID = nil
                         }
                     }
                 )
             }
         }
-        .frame(height: 36)
-        .padding(.vertical, -7)
+        .frame(height: 44)
+        .padding(.vertical, -3)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(L10n.tr("gear.share_title"))
+        .accessibilityValue(activeShareDescription)
+        .accessibilityAdjustableAction { direction in
+            guard let current = devices.firstIndex(where: { $0.id == activeDeviceID }) else { return }
+            let target: Int
+            switch direction {
+            case .increment: target = current + 1
+            case .decrement: target = current - 1
+            @unknown default: return
+            }
+            guard devices.indices.contains(target) else { return }
+            withAnimation(reduceMotion ? nil : Motion.fluid) {
+                focusedDeviceID = devices[target].id
+            }
+        }
+        .accessibilityIdentifier("gear-share-chart")
+    }
+
+    private var activeShareDescription: String {
+        guard let active = devices.first(where: { $0.id == activeDeviceID }) else { return "" }
+        return "\(active.headphone.disambiguatedName(among: allHeadphones)), \(L10n.sharePercent(shareRatio(for: active.seconds)))"
     }
 
     private func specColumn(_ label: String, value: String) -> some View {
@@ -931,8 +930,8 @@ struct HeadphonesStudioStage: View {
                 .font(.caption.weight(.bold))
                 .monospacedDigit()
                 .foregroundStyle(.primary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
+                .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
+                .minimumScaleFactor(typeSize.isAccessibilitySize ? 1 : 0.75)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -969,6 +968,7 @@ struct HeadphoneDetailOverlay: View {
     @Environment(\.calendar) private var calendar
     @Environment(\.colorScheme) private var scheme
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.appThemeColor) private var themeColor
     @State private var showSharePoster = false
@@ -981,6 +981,9 @@ struct HeadphoneDetailOverlay: View {
 
     var body: some View {
         let _ = themeColor
+        let metricsLayout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+            : AnyLayout(HStackLayout(spacing: 0))
         let hourlyHours = deviceReport.map { ListeningSignature(report: $0).hours } ?? device.hours
         ZStack {
             StudioAtmosphereBackdrop(spotlightKind: device.headphone.visualKind)
@@ -1004,12 +1007,12 @@ struct HeadphoneDetailOverlay: View {
 
                         VStack(spacing: 4) {
                             Text(device.headphone.localizedName)
-                                .font(.system(size: 26, weight: .bold, design: .rounded))
+                                .font(typeSize.isAccessibilitySize ? .title2.weight(.bold) : .system(size: 26, weight: .bold, design: .rounded))
                                 .tracking(-0.5)
                                 .multilineTextAlignment(.center)
-                                .lineLimit(2)
+                                .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
                                 .allowsTightening(true)
-                                .minimumScaleFactor(0.76)
+                                .minimumScaleFactor(typeSize.isAccessibilitySize ? 1 : 0.76)
                                 .truncationMode(.tail)
                                 .accessibilityIdentifier("detail-device-name")
                             if let sub = device.headphone.displaySubtitle {
@@ -1023,21 +1026,21 @@ struct HeadphoneDetailOverlay: View {
 
                         EditorialRule()
 
-                        HStack(spacing: 0) {
+                        metricsLayout {
                             detailKPIBlock(
                                 L10n.tr("gear.detail.total"),
                                 sub: L10n.fmt("gear.detail.share_all_fmt", L10n.sharePercent(share))
                             ) {
                                 MetricDurationText(seconds: device.seconds, style: .compact)
                             }
-                            Rectangle().fill(Palette.hairline).frame(width: 0.5, height: 42).padding(.horizontal, 10)
+                            detailMetricDivider(height: 42)
                             detailKPIBlock(
                                 L10n.tr("bento.daily_avg"),
                                 sub: L10n.fmt("gear.detail.active_fmt", device.activeDays)
                             ) {
                                 MetricDurationText(seconds: device.activeDayAverage, style: .compact)
                             }
-                            Rectangle().fill(Palette.hairline).frame(width: 0.5, height: 42).padding(.horizontal, 10)
+                            detailMetricDivider(height: 42)
                             detailKPI(
                                 L10n.tr("gear.peak_hour"),
                                 value: device.peakHour.map { String(format: "%02d:00", $0) } ?? "—",
@@ -1076,13 +1079,13 @@ struct HeadphoneDetailOverlay: View {
                                 .font(.headline.weight(.semibold))
                                 .tracking(-0.2)
 
-                            HStack(spacing: 0) {
+                            metricsLayout {
                                 detailKPI(L10n.tr("rhythm.total_sessions"), value: L10n.sessions(report.sessions), sub: L10n.fmt("bento.best_streak_fmt", L10n.days(report.insights.longestStreak)))
-                                Rectangle().fill(Palette.hairline).frame(width: 0.5, height: 38).padding(.horizontal, 10)
+                                detailMetricDivider(height: 38)
                                 detailKPIBlock(L10n.tr("bento.avg_session"), sub: L10n.tr("gear.detail.per_wear")) {
                                     MetricDurationText(seconds: report.averageSessionSeconds, style: .compact)
                                 }
-                                Rectangle().fill(Palette.hairline).frame(width: 0.5, height: 38).padding(.horizontal, 10)
+                                detailMetricDivider(height: 38)
                                 detailKPIBlock(L10n.tr("rhythm.longest_session"), sub: L10n.tr("gear.detail.continuous_record")) {
                                     MetricDurationText(seconds: report.longest, style: .compact)
                                 }
@@ -1177,6 +1180,7 @@ struct HeadphoneDetailOverlay: View {
                         .foregroundStyle(.primary)
                         .lineLimit(1)
                         .truncationMode(.tail)
+                        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                         .padding(.horizontal, 54)
 
                     HStack(alignment: .center, spacing: 8) {
@@ -1184,7 +1188,7 @@ struct HeadphoneDetailOverlay: View {
                             TactileEngine.shared.faderDetent()
                             dismiss()
                         } label: {
-                            Image(systemName: "chevron.left")
+                            Image(systemName: "chevron.backward")
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(.primary)
                                 .frame(width: 40, height: 40)
@@ -1254,10 +1258,19 @@ struct HeadphoneDetailOverlay: View {
                 headphone: device.headphone,
                 currentOverride: currentOverride,
                 onSave: { override in
-                    onSaveOverride?(override)
                     showCalibrationSheet = false
+                    onSaveOverride?(override)
                 }
             )
+        }
+    }
+
+    @ViewBuilder
+    private func detailMetricDivider(height: CGFloat) -> some View {
+        if typeSize.isAccessibilitySize {
+            EditorialRule()
+        } else {
+            Rectangle().fill(Palette.hairline).frame(width: 0.5, height: height).padding(.horizontal, 10)
         }
     }
 
@@ -1270,7 +1283,7 @@ struct HeadphoneDetailOverlay: View {
             Text(title).font(.caption2).foregroundStyle(Palette.muted)
             valueView()
             if !sub.isEmpty {
-                Text(sub).font(.caption2).monospacedDigit().foregroundStyle(Palette.subtleInk).lineLimit(1)
+                Text(sub).font(.caption2).monospacedDigit().foregroundStyle(Palette.subtleInk).lineLimit(typeSize.isAccessibilitySize ? nil : 1)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -1283,10 +1296,10 @@ struct HeadphoneDetailOverlay: View {
                 .font(.system(.subheadline, design: .rounded, weight: .bold))
                 .monospacedDigit()
                 .foregroundStyle(.primary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
+                .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
+                .minimumScaleFactor(typeSize.isAccessibilitySize ? 1 : 0.75)
             if !sub.isEmpty {
-                Text(sub).font(.caption2).monospacedDigit().foregroundStyle(Palette.subtleInk).lineLimit(1)
+                Text(sub).font(.caption2).monospacedDigit().foregroundStyle(Palette.subtleInk).lineLimit(typeSize.isAccessibilitySize ? nil : 1)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -1364,6 +1377,10 @@ private struct HeadphoneCalibrationSheet: View {
         HeadphoneCatalog.searchSpecs(matching: query)
     }
 
+    private var showsCustomAppearance: Bool {
+        query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
     private func previewAsset(for spec: HeadphoneCatalog.Spec) -> String {
         HeadphoneCatalog.assetName(forCanonicalKey: spec.canonicalKey)
             ?? HeadphoneCatalog.appleCanonicalAssetName(for: spec.canonicalKey)
@@ -1384,7 +1401,7 @@ private struct HeadphoneCalibrationSheet: View {
                     }
                 }
 
-                if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                if showsCustomAppearance {
                     Section {
                         HStack(spacing: 12) {
                             HardwareProductView(kind: customForm, assetName: customForm.assetName, size: 42)
@@ -1408,23 +1425,6 @@ private struct HeadphoneCalibrationSheet: View {
                         }
                         .pickerStyle(.menu)
                         .accessibilityIdentifier("headphone-calibration-form-picker")
-
-                        Button {
-                            TactileEngine.shared.faderDetent()
-                            onSave(
-                                HeadphoneCatalog.IdentityOverride(
-                                    canonicalSpecKey: nil,
-                                    customName: customName.trimmingCharacters(in: .whitespacesAndNewlines),
-                                    customManufacturer: customMaker.trimmingCharacters(in: .whitespacesAndNewlines),
-                                    customVisualKind: customForm,
-                                    customAssetName: customForm.assetName
-                                )
-                            )
-                        } label: {
-                            Text(L10n.tr("gear.calibrate.apply_custom"))
-                                .font(.subheadline.weight(.semibold))
-                                .frame(maxWidth: .infinity)
-                        }
                     } header: {
                         Text(L10n.tr("gear.calibrate.custom_section"))
                     } footer: {
@@ -1472,17 +1472,40 @@ private struct HeadphoneCalibrationSheet: View {
                 }
             }
             .listStyle(.insetGrouped)
+            .scrollDismissesKeyboard(.interactively)
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: L10n.tr("gear.calibrate.search_prompt"))
             .navigationTitle(L10n.tr("gear.calibrate.title"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button(L10n.tr("common.done")) {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(L10n.tr("common.cancel")) {
                         dismiss()
+                    }
+                }
+                if showsCustomAppearance {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button(action: applyCustomAppearance) {
+                            Label(L10n.tr("gear.calibrate.apply_custom"), systemImage: "checkmark")
+                                .labelStyle(.iconOnly)
+                        }
+                        .accessibilityIdentifier("headphone-calibration-apply-custom")
                     }
                 }
             }
         }
+    }
+
+    private func applyCustomAppearance() {
+        TactileEngine.shared.faderDetent()
+        onSave(
+            HeadphoneCatalog.IdentityOverride(
+                canonicalSpecKey: nil,
+                customName: customName.trimmingCharacters(in: .whitespacesAndNewlines),
+                customManufacturer: customMaker.trimmingCharacters(in: .whitespacesAndNewlines),
+                customVisualKind: customForm,
+                customAssetName: customForm.assetName
+            )
+        )
     }
 }
 
@@ -1520,39 +1543,7 @@ private struct HeadphoneCompareStudio: View {
 
         layout {
             SculptedBentoCard(padding: 20, cornerRadius: 28, spacing: 18, fillsHeight: useSideBySide) {
-                ZStack {
-                    HStack(alignment: .top, spacing: 12) {
-                        compareHeader(device: devA, tint: Palette.accent, selection: $selectionA, otherSelection: $selectionB)
-                        Rectangle().fill(Palette.hairline).frame(width: 0.5, height: 158)
-                        compareHeader(device: devB, tint: Palette.teal, selection: $selectionB, otherSelection: $selectionA)
-                    }
-
-                    Button {
-                        TactileEngine.shared.faderDetent(accent: true)
-                        swapTrigger += 1
-                        withAnimation(reduceMotion ? nil : .smooth(duration: 0.36, extraBounce: 0.0)) {
-                            let oldA = selectionA
-                            selectionA = selectionB
-                            selectionB = oldA
-                        }
-                    } label: {
-                        Image(systemName: "arrow.left.arrow.right")
-                            .font(.caption.weight(.bold))
-                            .foregroundStyle(.primary)
-                            .symbolEffect(.bounce.byLayer, value: swapTrigger)
-                            .symbolEffectsRemoved(reduceMotion)
-                            .frame(width: 32, height: 32)
-                            .background(Palette.surfaceElevated, in: Circle())
-                            .overlay(Circle().strokeBorder(Palette.hairline, lineWidth: 0.75))
-                            .shadow(color: Color.black.opacity(scheme == .dark ? 0.34 : 0.08), radius: 5, y: 2)
-                            .frame(width: 44, height: 44)
-                            .contentShape(Circle())
-                    }
-                    .buttonStyle(TactileCardPressStyle(reduceMotion: reduceMotion, scale: 0.90))
-                    .accessibilityLabel(L10n.tr("compare.swap_headphones"))
-                    .accessibilityIdentifier("compare-swap-button")
-                    .offset(y: -14)
-                }
+                headphonePickers
 
                 EditorialRule()
 
@@ -1598,23 +1589,11 @@ private struct HeadphoneCompareStudio: View {
 
                     EditorialRule().padding(.top, 2)
 
-                    HStack {
-                        Text(devA.peakHourLabel)
-                            .font(.caption.weight(.bold))
-                            .monospacedDigit()
-                            .contentTransition(.numericText())
-                            .foregroundStyle(Palette.accent)
-                        Spacer()
-                        Text(L10n.tr("compare.peak_window"))
-                            .font(.caption2.weight(.medium))
-                            .foregroundStyle(Palette.muted)
-                        Spacer()
-                        Text(devB.peakHourLabel)
-                            .font(.caption.weight(.bold))
-                            .monospacedDigit()
-                            .contentTransition(.numericText())
-                            .foregroundStyle(Palette.teal)
-                    }
+                    CompareMetricValues(
+                        title: L10n.tr("compare.peak_window"),
+                        labelA: devA.peakHourLabel,
+                        labelB: devB.peakHourLabel
+                    )
                 }
 
                 if useSideBySide {
@@ -1627,12 +1606,58 @@ private struct HeadphoneCompareStudio: View {
                 devA: devA,
                 devB: devB,
                 allHeadphones: allHeadphones,
-                useSideBySide: useSideBySide,
-                duration: duration
+                useSideBySide: useSideBySide
             )
             .frame(maxWidth: .infinity)
         }
         .fixedSize(horizontal: false, vertical: useSideBySide)
+    }
+
+    @ViewBuilder
+    private var headphonePickers: some View {
+        if typeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 8) {
+                compareHeader(device: devA, tint: Palette.accent, selection: $selectionA, otherSelection: $selectionB)
+                swapButton.frame(maxWidth: .infinity, alignment: .trailing)
+                compareHeader(device: devB, tint: Palette.teal, selection: $selectionB, otherSelection: $selectionA)
+            }
+        } else {
+            ZStack {
+                HStack(alignment: .top, spacing: 12) {
+                    compareHeader(device: devA, tint: Palette.accent, selection: $selectionA, otherSelection: $selectionB)
+                    Rectangle().fill(Palette.hairline).frame(width: 0.5, height: 158)
+                    compareHeader(device: devB, tint: Palette.teal, selection: $selectionB, otherSelection: $selectionA)
+                }
+                swapButton.offset(y: -14)
+            }
+        }
+    }
+
+    private var swapButton: some View {
+        Button {
+            TactileEngine.shared.faderDetent(accent: true)
+            swapTrigger += 1
+            withAnimation(reduceMotion ? nil : .smooth(duration: 0.36, extraBounce: 0.0)) {
+                let oldA = selectionA
+                selectionA = selectionB
+                selectionB = oldA
+            }
+        } label: {
+            Image(systemName: typeSize.isAccessibilitySize ? "arrow.up.arrow.down" : "arrow.left.arrow.right")
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(.primary)
+                .symbolEffect(.bounce.byLayer, value: swapTrigger)
+                .symbolEffectsRemoved(reduceMotion)
+                .frame(width: 32, height: 32)
+                .background(Palette.surfaceElevated, in: Circle())
+                .overlay(Circle().strokeBorder(Palette.hairline, lineWidth: 0.75))
+                .shadow(color: Color.black.opacity(scheme == .dark ? 0.34 : 0.08), radius: 5, y: 2)
+                .frame(width: 44, height: 44)
+                .contentShape(Circle())
+        }
+        .buttonStyle(TactileCardPressStyle(reduceMotion: reduceMotion, scale: 0.90))
+        .accessibilityLabel(L10n.tr("compare.swap_headphones"))
+        .accessibilityIdentifier("compare-swap-button")
     }
 
     private func compareScaleBarRow(
@@ -1647,26 +1672,7 @@ private struct HeadphoneCompareStudio: View {
         let clampedA = min(max(normA, 0), 1)
         let clampedB = min(max(normB, 0), 1)
         return VStack(spacing: 6) {
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(labelA)
-                    .font(.caption.weight(.bold))
-                    .monospacedDigit()
-                    .contentTransition(.numericText())
-                    .foregroundStyle(colorA)
-                    .lineLimit(1)
-                Spacer(minLength: 4)
-                Text(title)
-                    .font(.caption2.weight(.medium))
-                    .foregroundStyle(Palette.muted)
-                    .lineLimit(1)
-                Spacer(minLength: 4)
-                Text(labelB)
-                    .font(.caption.weight(.bold))
-                    .monospacedDigit()
-                    .contentTransition(.numericText())
-                    .foregroundStyle(colorB)
-                    .lineLimit(1)
-            }
+            CompareMetricValues(title: title, labelA: labelA, labelB: labelB, colorA: colorA, colorB: colorB)
 
             MirroredScaleBarCanvas(
                 normA: clampedA,
@@ -1683,8 +1689,15 @@ private struct HeadphoneCompareStudio: View {
     }
 
     private func compareHeader(device: DeviceListeningTotal, tint: Color, selection: Binding<String>, otherSelection: Binding<String>) -> some View {
-        VStack(spacing: 10) {
-            HardwareProductView(kind: device.headphone.visualKind, assetName: device.headphone.productAssetName, size: 112)
+        let stacked = typeSize.isAccessibilitySize
+        let name = stacked
+            ? device.headphone.disambiguatedName(among: allHeadphones)
+            : device.headphone.compactToolbarName(among: allHeadphones)
+        let layout = stacked
+            ? AnyLayout(HStackLayout(alignment: .center, spacing: 10))
+            : AnyLayout(VStackLayout(spacing: 10))
+        return layout {
+            HardwareProductView(kind: device.headphone.visualKind, assetName: device.headphone.productAssetName, size: stacked ? 60 : 112)
                 .id(device.id)
                 .transition(
                     reduceMotion
@@ -1710,18 +1723,19 @@ private struct HeadphoneCompareStudio: View {
                     }
                 }
             } label: {
-                VStack(spacing: 2) {
+                VStack(alignment: stacked ? .leading : .center, spacing: 2) {
                     HStack(spacing: 4) {
                         Circle().fill(tint).frame(width: 7, height: 7)
-                        Text(device.headphone.compactToolbarName(among: allHeadphones))
+                        Text(name)
                             .font(.subheadline.weight(.bold))
                             .foregroundStyle(.primary)
-                            .lineLimit(1)
-                            .allowsTightening(true)
-                            .minimumScaleFactor(0.76)
+                            .lineLimit(stacked ? nil : 1)
+                            .allowsTightening(!stacked)
+                            .minimumScaleFactor(stacked ? 1 : 0.76)
                             .truncationMode(.tail)
+                            .fixedSize(horizontal: false, vertical: stacked)
                         Image(systemName: "chevron.up.chevron.down")
-                            .font(.caption2)
+                            .font(.system(size: 11))
                             .foregroundStyle(Palette.muted)
                             .fixedSize()
                     }
@@ -1730,14 +1744,15 @@ private struct HeadphoneCompareStudio: View {
                         .font(.caption2)
                         .monospacedDigit()
                         .foregroundStyle(Palette.muted)
-                        .lineLimit(1)
+                        .lineLimit(stacked ? nil : 1)
+                        .fixedSize(horizontal: false, vertical: stacked)
                         .opacity(subtitle != nil ? 1 : 0)
                         .accessibilityHidden(subtitle == nil)
                 }
             }
             .tint(.primary)
         }
-        .frame(maxWidth: .infinity)
+        .frame(maxWidth: .infinity, alignment: stacked ? .leading : .center)
     }
 
     private func compareBarRow(title: String, valA: Double, labelA: String, valB: Double, labelB: String) -> some View {
@@ -1755,42 +1770,7 @@ private struct HeadphoneCompareStudio: View {
         let targetFracB = total > 0 ? max(0.0, 1.0 - targetFracA) : 0.5
 
         return VStack(spacing: 6) {
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                HStack(spacing: 4) {
-                    Text(labelA)
-                        .font(.caption.weight(.bold))
-                        .monospacedDigit()
-                        .contentTransition(.numericText())
-                        .foregroundStyle(Palette.accent)
-                        .lineLimit(1)
-                    Text(pctA)
-                        .font(.caption2.weight(.semibold))
-                        .monospacedDigit()
-                        .contentTransition(.numericText())
-                        .foregroundStyle(Palette.muted)
-                        .lineLimit(1)
-                }
-                Spacer(minLength: 4)
-                Text(title)
-                    .font(.caption2.weight(.medium))
-                    .foregroundStyle(Palette.muted)
-                    .lineLimit(1)
-                Spacer(minLength: 4)
-                HStack(spacing: 4) {
-                    Text(pctB)
-                        .font(.caption2.weight(.semibold))
-                        .monospacedDigit()
-                        .contentTransition(.numericText())
-                        .foregroundStyle(Palette.muted)
-                        .lineLimit(1)
-                    Text(labelB)
-                        .font(.caption.weight(.bold))
-                        .monospacedDigit()
-                        .contentTransition(.numericText())
-                        .foregroundStyle(Palette.teal)
-                        .lineLimit(1)
-                }
-            }
+            CompareMetricValues(title: title, labelA: labelA, labelB: labelB, shareA: pctA, shareB: pctB)
 
             // Animatable 120Hz 100% head-to-head split proportion bar
             SplitCompareBarCanvas(
@@ -1806,12 +1786,74 @@ private struct HeadphoneCompareStudio: View {
             .accessibilityHidden(true)
         }
     }
+}
 
-    private func legendDot(_ color: Color, label: String) -> some View {
-        HStack(spacing: 6) {
-            Circle().fill(color).frame(width: 7, height: 7)
-            Text(label).font(.caption2.weight(.medium)).foregroundStyle(Palette.muted).lineLimit(1)
+private struct CompareMetricValues: View {
+    let title: String
+    let labelA: String
+    let labelB: String
+    var colorA: Color = Palette.accent
+    var colorB: Color = Palette.teal
+    var shareA: String? = nil
+    var shareB: String? = nil
+
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        if typeSize.isAccessibilitySize {
+            stackedValues
+        } else {
+            ViewThatFits(in: .horizontal) {
+                inlineValues
+                stackedValues
+            }
         }
+    }
+
+    private var inlineValues: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 4) {
+            value(labelA, color: colorA)
+            if let shareA { percentage(shareA) }
+            Spacer(minLength: 4)
+            metricTitle
+            Spacer(minLength: 4)
+            if let shareB { percentage(shareB) }
+            value(labelB, color: colorB)
+        }
+        .lineLimit(1)
+    }
+
+    private var stackedValues: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            metricTitle
+                .accessibilityAddTraits(.isHeader)
+            value(shareA.map { "\(labelA) · \($0)" } ?? labelA, color: colorA)
+            value(shareB.map { "\(labelB) · \($0)" } ?? labelB, color: colorB)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var metricTitle: some View {
+        Text(title)
+            .font(.caption2.weight(.medium))
+            .foregroundStyle(Palette.muted)
+    }
+
+    private func value(_ label: String, color: Color) -> some View {
+        Text(label)
+            .font(.caption.weight(.bold))
+            .monospacedDigit()
+            .contentTransition(.numericText())
+            .foregroundStyle(color)
+    }
+
+    private func percentage(_ label: String) -> some View {
+        Text(label)
+            .font(.caption2.weight(.semibold))
+            .monospacedDigit()
+            .contentTransition(.numericText())
+            .foregroundStyle(Palette.muted)
     }
 }
 
@@ -1922,11 +1964,11 @@ private struct CompareHourlyOverlayCard: View {
     let devB: DeviceListeningTotal
     let allHeadphones: [Headphones]
     let useSideBySide: Bool
-    let duration: (Double) -> String
 
     @State private var scrubState = CompareHourlyScrubState()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.appThemeColor) private var themeColor
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var nameA: String { devA.headphone.compactToolbarName(among: allHeadphones) }
     private var nameB: String { devB.headphone.compactToolbarName(among: allHeadphones) }
@@ -1956,12 +1998,7 @@ private struct CompareHourlyOverlayCard: View {
         let maxVal = max(devA.hours.max() ?? 1, devB.hours.max() ?? 1, 1)
 
         SculptedBentoCard(padding: 20, cornerRadius: 28, spacing: 14, fillsHeight: useSideBySide) {
-            CompareOverlayHeader(
-                devA: devA,
-                devB: devB,
-                scrubState: scrubState,
-                duration: duration
-            )
+            CompareOverlayHeader(scrubState: scrubState)
 
             Chart {
                 ForEach(0..<24, id: \.self) { h in
@@ -2016,7 +2053,7 @@ private struct CompareHourlyOverlayCard: View {
             .chartYScale(domain: 0...1.12)
             .chartYAxis(.hidden)
             .chartXAxis {
-                AxisMarks(values: [0, 6, 12, 18, 23]) { value in
+                AxisMarks(values: typeSize.isAccessibilitySize ? [0, 12, 23] : [0, 6, 12, 18, 23]) { value in
                     if let h = value.as(Int.self) {
                         AxisValueLabel {
                             Text(L10n.hourAxis(h))
@@ -2041,8 +2078,8 @@ private struct CompareHourlyOverlayCard: View {
             .studioAudioGraph(audioGraphDescriptor)
 
             CompareOverlayLegend(
-                nameA: nameA,
-                nameB: nameB,
+                nameA: typeSize.isAccessibilitySize ? devA.headphone.disambiguatedName(among: allHeadphones) : nameA,
+                nameB: typeSize.isAccessibilitySize ? devB.headphone.disambiguatedName(among: allHeadphones) : nameB,
                 devA: devA,
                 devB: devB,
                 scrubState: scrubState
@@ -2052,17 +2089,20 @@ private struct CompareHourlyOverlayCard: View {
 }
 
 private struct CompareOverlayHeader: View {
-    let devA: DeviceListeningTotal
-    let devB: DeviceListeningTotal
     let scrubState: CompareHourlyScrubState
-    let duration: (Double) -> String
+
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
+        let stacked = typeSize.isAccessibilitySize
+        let layout = stacked
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
+        layout {
             Text(L10n.tr("compare.overlay_title"))
                 .font(.headline.weight(.semibold))
                 .tracking(-0.2)
-            Spacer(minLength: 4)
+            if !stacked { Spacer(minLength: 4) }
             if let h = scrubState.hour {
                 Text(String(format: "%02d:00–%02d:00", h, h + 1))
                     .font(.caption.weight(.semibold))
@@ -2080,8 +2120,13 @@ private struct CompareOverlayLegend: View {
     let devB: DeviceListeningTotal
     let scrubState: CompareHourlyScrubState
 
+    @Environment(\.dynamicTypeSize) private var typeSize
+
     var body: some View {
-        HStack(spacing: 14) {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+            : AnyLayout(HStackLayout(spacing: 14))
+        layout {
             legendItem(
                 Palette.accent,
                 label: nameA,
@@ -2096,18 +2141,25 @@ private struct CompareOverlayLegend: View {
     }
 
     private func legendItem(_ color: Color, label: String, hourSec: Double?) -> some View {
-        HStack(spacing: 5) {
+        let stacked = typeSize.isAccessibilitySize
+        let layout = stacked
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+            : AnyLayout(HStackLayout(spacing: 5))
+        return HStack(alignment: .firstTextBaseline, spacing: 5) {
             Circle().fill(color).frame(width: 7, height: 7)
-            Text(label)
-                .font(.caption2.weight(.medium))
-                .foregroundStyle(Palette.muted)
-                .lineLimit(1)
-            if let hourSec {
-                Text(L10n.compactLoupeDuration(hourSec))
-                    .font(.caption2.weight(.bold))
-                    .monospacedDigit()
-                    .foregroundStyle(color)
-                    .fixedSize()
+            layout {
+                Text(label)
+                    .font(.caption2.weight(.medium))
+                    .foregroundStyle(Palette.muted)
+                    .lineLimit(stacked ? nil : 1)
+                    .fixedSize(horizontal: false, vertical: stacked)
+                if let hourSec {
+                    Text(L10n.compactLoupeDuration(hourSec))
+                        .font(.caption2.weight(.bold))
+                        .monospacedDigit()
+                        .foregroundStyle(color)
+                        .fixedSize(horizontal: !stacked, vertical: true)
+                }
             }
         }
     }

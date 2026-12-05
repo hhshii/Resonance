@@ -22,6 +22,13 @@ enum ChartStudioSection: String, CaseIterable, Identifiable {
 @Observable
 private final class ClockSelectionModel {
     var focusedHour: Int? = nil
+    var matrixDay: Int?
+    var matrixHour: Int?
+}
+
+private struct TimingDaySelection: Identifiable {
+    let day: Int
+    var id: Int { day }
 }
 
 struct ChartsStudioStage: View {
@@ -39,6 +46,7 @@ struct ChartsStudioStage: View {
     var onInspectDevice: ((DeviceListeningTotal, DeviceZoomOrigin) -> Void)? = nil
 
     @State private var clockModel = ClockSelectionModel()
+    @State private var openTimingDay: TimingDaySelection?
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var scheme
@@ -69,6 +77,19 @@ struct ChartsStudioStage: View {
         case .clock: 0.50
         case .calendar: 0.56
         }
+    }
+
+    private func timingExplorer(_ mode: TimingExplorerLayoutMode, fillsHeight: Bool = false) -> some View {
+        @Bindable var selection = clockModel
+        return TimingExplorer(
+            report: report,
+            duration: duration,
+            selectedDay: $selection.matrixDay,
+            selectedHour: $selection.matrixHour,
+            layoutMode: mode,
+            fillsHeight: fillsHeight,
+            onOpenDay: { openTimingDay = TimingDaySelection(day: $0) }
+        )
     }
 
     var body: some View {
@@ -110,14 +131,9 @@ struct ChartsStudioStage: View {
                         .transition(.opacity)
                         .dashboardColumn(.rowLeading)
 
-                        TimingExplorer(
-                            report: report,
-                            duration: duration,
-                            layoutMode: .matrixOnly,
-                            fillsHeight: true
-                        )
-                        .transition(.opacity)
-                        .dashboardColumn(.rowTrailing)
+                        timingExplorer(.matrixOnly, fillsHeight: true)
+                            .transition(.opacity)
+                            .dashboardColumn(.rowTrailing)
 
                         CircadianChronometerSection(
                             signature: signature,
@@ -129,14 +145,9 @@ struct ChartsStudioStage: View {
                         .transition(.opacity)
                         .dashboardColumn(.rowLeading)
 
-                        TimingExplorer(
-                            report: report,
-                            duration: duration,
-                            layoutMode: .comparisonOnly,
-                            fillsHeight: true
-                        )
-                        .transition(.opacity)
-                        .dashboardColumn(.rowTrailing)
+                        timingExplorer(.comparisonOnly, fillsHeight: true)
+                            .transition(.opacity)
+                            .dashboardColumn(.rowTrailing)
                     } else {
                         CircadianChronometerSection(
                             signature: signature,
@@ -146,7 +157,7 @@ struct ChartsStudioStage: View {
                         .transition(.opacity)
                         .dashboardColumn(.leading)
 
-                        TimingExplorer(report: report, duration: duration)
+                        timingExplorer(.combined)
                             .transition(.opacity)
                             .dashboardColumn(.trailing)
                     }
@@ -187,6 +198,15 @@ struct ChartsStudioStage: View {
             .padding(.bottom, 34)
         }
         .trackStudioScrollHeader()
+        .sheet(item: $openTimingDay) { selection in
+            TimingDayDetailSheet(
+                day: selection.day,
+                report: report,
+                peakColor: themeColor.heatmapColor(level: 4, scheme: scheme),
+                calendar: calendar,
+                duration: duration
+            )
+        }
     }
 
     // MARK: - Listening Superlatives & Records ("聆听趣闻")
@@ -317,7 +337,10 @@ struct ChartsStudioStage: View {
 
         return SculptedBentoCard(padding: 20, cornerRadius: 28, spacing: 14, fillsHeight: fillsHeight) {
             // Top bar: Year-Month grid sheet trigger (left) + paired compact stepper arrows (right)
-            HStack(alignment: .center, spacing: 10) {
+            let headerLayout = typeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+                : AnyLayout(HStackLayout(alignment: .center, spacing: 10))
+            headerLayout {
                 Button {
                     TactileEngine.shared.faderDetent()
                     onOpenMonthJump(month)
@@ -336,12 +359,13 @@ struct ChartsStudioStage: View {
                             .foregroundStyle(Palette.accent.opacity(0.85))
                     }
                     .padding(.vertical, 4)
+                    .frame(minWidth: 44, minHeight: 44)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("calendar-month-jump-button")
 
-                Spacer()
+                if !typeSize.isAccessibilitySize { Spacer(minLength: 4) }
 
                 HStack(spacing: 2) {
                     navArrow(
@@ -369,7 +393,10 @@ struct ChartsStudioStage: View {
                     TactileEngine.shared.faderDetent(accent: true)
                     onInspectDay(selected)
                 } label: {
-                    HStack(alignment: .center) {
+                    let bannerLayout = typeSize.isAccessibilitySize
+                        ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                        : AnyLayout(HStackLayout(alignment: .center, spacing: 8))
+                    bannerLayout {
                         VStack(alignment: .leading, spacing: 2) {
                             Group {
                                 if selected.seconds > 0 {
@@ -378,19 +405,20 @@ struct ChartsStudioStage: View {
                                     Text(L10n.tr("calendar.no_record_day"))
                                         .font(.system(size: 22, weight: .bold, design: .rounded))
                                         .foregroundStyle(Palette.muted)
-                                        .lineLimit(1)
+                                        .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
                                 }
                             }
                             .accessibilityIdentifier("calendar-day-reading")
                             Text(L10n.dateMDWeekday(selected.date))
                                 .font(.caption.weight(.medium))
                                 .monospacedDigit()
-                                .foregroundStyle(Palette.accent)
+                                .foregroundStyle(.primary)
+                                .fixedSize(horizontal: false, vertical: true)
                                 .contentTransition(.numericText())
                                 .animation(reduceMotion ? nil : Motion.snappy, value: selected.id)
                         }
-                        Spacer()
-                        VStack(alignment: .trailing, spacing: 2) {
+                        if !typeSize.isAccessibilitySize { Spacer(minLength: 4) }
+                        VStack(alignment: typeSize.isAccessibilitySize ? .leading : .trailing, spacing: 2) {
                             Text(L10n.fmt("calendar.month_total_fmt", duration(monthTotal)))
                                 .font(.caption.weight(.bold))
                                 .monospacedDigit()
@@ -404,12 +432,19 @@ struct ChartsStudioStage: View {
                                 .contentTransition(.numericText())
                                 .animation(reduceMotion ? nil : Motion.snappy, value: monthActiveDays)
                         }
-                        Image(systemName: "chevron.right")
-                            .font(.caption2.weight(.bold))
-                            .foregroundStyle(Palette.accent)
-                            .padding(.leading, 4)
-                            .opacity(selected.seconds > 0 ? 1 : 0)
-                            .accessibilityHidden(selected.seconds <= 0)
+                        if selected.seconds > 0 {
+                            if typeSize.isAccessibilitySize {
+                                Label(L10n.tr("gear.open_profile"), systemImage: "chevron.forward")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(Palette.accentInk)
+                            } else {
+                                Image(systemName: "chevron.forward")
+                                    .font(.caption2.weight(.bold))
+                                    .foregroundStyle(Palette.accentInk)
+                                    .padding(.leading, 4)
+                                    .accessibilityHidden(true)
+                            }
+                        }
                     }
                     .padding(.horizontal, 14).padding(.vertical, 12)
                     .background(Palette.innerWell, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
@@ -419,17 +454,6 @@ struct ChartsStudioStage: View {
 
             if selected != nil && !months.isEmpty {
                 VStack(spacing: 8) {
-                    HStack(spacing: 6) {
-                        ForEach(0..<7, id: \.self) { idx in
-                            Text(L10n.weekdayNarrow(idx, calendar: calendar))
-                                .font(.caption2.weight(.semibold))
-                                .foregroundStyle(idx >= 5 ? Palette.muted : Palette.subtleInk)
-                                .frame(maxWidth: .infinity)
-                                .lineLimit(1)
-                        }
-                    }
-                    .accessibilityHidden(true)
-
                     InteractiveTimePager(
                         pageCount: months.count,
                         currentIndex: monthIndex,
@@ -683,7 +707,7 @@ struct ChartsStudioStage: View {
                 .frame(width: 32, height: 32)
                 .background(Palette.innerWell, in: Circle())
                 .frame(minWidth: 44, minHeight: 44)
-                .contentShape(Circle())
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .foregroundStyle(enabled ? Color.primary : Palette.subtleInk.opacity(0.32))
@@ -1172,92 +1196,150 @@ private struct LuminousCalendarGrid: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.locale) private var locale
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.appThemeColor) private var themeColor
+
+    private let columns = Array(repeating: GridItem(.flexible(minimum: 44), spacing: 0), count: 7)
 
     var body: some View {
         let _ = locale
         let maximum = max(days.map(\.seconds).max() ?? 0, 1)
         let peakDayID = days.max(by: { $0.seconds < $1.seconds })?.id
         let gap = days.first.map { (calendar.component(.weekday, from: $0.date) + 5) % 7 } ?? 0
-        let firstComps = days.first.map { calendar.dateComponents([.year, .month], from: $0.date) }
-        let monthYear = firstComps?.year ?? 0
-        let monthNum = firstComps?.month ?? 0
-        let onAccent = themeColor.onAccentInk(scheme: scheme)
 
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 7), spacing: 6) {
-            ForEach(0..<gap, id: \.self) { _ in Color.clear.frame(height: 42).accessibilityHidden(true) }
-            ForEach(days) { day in
-                let picked = selected?.id == day.id
-                let isPeak = day.id == peakDayID && day.seconds > 0
-                let ratio = day.seconds / maximum
-                // Switch to high-contrast ink on fill only when fill is truly opaque/saturated
-                let useOnAccentInk = isPeak || (day.seconds > 0 && ratio >= 0.84)
-                let dayNumber = calendar.component(.day, from: day.date)
+        if typeSize.isAccessibilitySize {
+            dateList
+        } else {
+            ViewThatFits(in: .horizontal) {
+                VStack(spacing: 8) {
+                    HStack(spacing: 0) {
+                        ForEach(0..<7, id: \.self) { idx in
+                            Text(L10n.weekdayNarrow(idx, calendar: calendar))
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(Palette.muted)
+                                .frame(maxWidth: .infinity)
+                        }
+                    }
+                    .accessibilityHidden(true)
 
-                Button {
-                    if picked && day.seconds > 0 {
-                        onOpenDetail(day)
-                    } else {
-                        onSelect(day)
-                    }
-                } label: {
-                    VStack(spacing: 2) {
-                        Text("\(dayNumber)")
-                            .font(.subheadline.weight(picked || isPeak ? .bold : (day.seconds > 0 ? .semibold : .regular)))
-                            .monospacedDigit()
-                            .foregroundStyle(
-                                day.seconds > 0
-                                    ? (useOnAccentInk ? onAccent : Color.primary)
-                                    : Palette.subtleInk.opacity(0.72)
-                            )
-                        Circle()
-                            .fill(
-                                isPeak
-                                    ? onAccent.opacity(0.95)
-                                    : (day.seconds > 0 ? (useOnAccentInk ? onAccent.opacity(0.78) : Palette.accent) : Color.clear)
-                            )
-                            .frame(width: isPeak ? 4.5 : 3.5, height: isPeak ? 4.5 : 3.5)
-                    }
-                    .frame(width: 40, height: 40)
-                    .background {
-                        if day.seconds > 0 {
-                            let fill = isPeak
-                                ? Palette.accent
-                                : Palette.accent.opacity(scheme == .dark ? (0.16 + 0.70 * ratio) : (0.10 + 0.76 * ratio))
-                            if picked {
-                                Circle()
-                                    .fill(fill)
-                                    .shadow(color: Palette.accent.opacity(0.24), radius: 5, y: 2)
-                            } else {
-                                Circle()
-                                    .fill(fill)
+                    LazyVGrid(columns: columns, spacing: 4) {
+                        ForEach(0..<gap, id: \.self) { _ in Color.clear.frame(height: 44).accessibilityHidden(true) }
+                        ForEach(days) { day in
+                            dateButton(day) {
+                                dayCircle(day, peakDayID: peakDayID, maximum: maximum)
                             }
                         }
                     }
-                    .overlay {
-                        if picked {
-                            Circle()
-                                .strokeBorder(Palette.accent, lineWidth: 2)
-                                .padding(-3)
-                        } else if isPeak {
-                            Circle()
-                                .strokeBorder(
-                                    scheme == .dark ? Color.white.opacity(0.36) : Palette.accentDeep.opacity(0.32),
-                                    lineWidth: 1.2
-                                )
-                        }
-                    }
-                    .scaleEffect(picked && !reduceMotion ? 1.06 : 1.0)
-                    .frame(maxWidth: .infinity, minHeight: 42)
-                    .contentShape(Rectangle())
-                    .animation(reduceMotion ? nil : Motion.snappy, value: day.seconds)
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("\(L10n.dateMDWeekday(day.date)), \(day.seconds > 0 ? duration(day.seconds) : L10n.tr("calendar.no_record_day"))")
-                .accessibilityAddTraits(picked ? .isSelected : [])
-                .accessibilityIdentifier(String(format: "trend-calendar-%04d-%02d-%02d", monthYear, monthNum, dayNumber))
+                .frame(minWidth: 308)
+                dateList
             }
         }
+    }
+
+    private var dateList: some View {
+        VStack(spacing: 4) {
+            ForEach(days) { day in
+                dateButton(day) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(L10n.dateMDWeekday(day.date))
+                            .font(.subheadline.weight(.semibold))
+                        Text(reading(for: day))
+                            .font(.caption)
+                            .foregroundStyle(Palette.muted)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background {
+                        if selected?.id == day.id {
+                            RoundedRectangle(cornerRadius: 10).fill(Palette.innerWell)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func dateButton<Label: View>(_ day: ListeningDay, @ViewBuilder label: () -> Label) -> some View {
+        let picked = selected?.id == day.id
+        let parts = calendar.dateComponents([.year, .month, .day], from: day.date)
+        return Button {
+            if picked && day.seconds > 0 {
+                onOpenDetail(day)
+            } else {
+                onSelect(day)
+            }
+        } label: {
+            label()
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(L10n.dateMDWeekday(day.date)), \(reading(for: day))")
+        .accessibilityAddTraits(picked ? .isSelected : [])
+        .accessibilityIdentifier(String(format: "trend-calendar-%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0))
+    }
+
+    private func reading(for day: ListeningDay) -> String {
+        day.seconds > 0 ? duration(day.seconds) : L10n.tr("calendar.no_record_day")
+    }
+
+    private func dayCircle(_ day: ListeningDay, peakDayID: Date?, maximum: Double) -> some View {
+        let picked = selected?.id == day.id
+        let isPeak = day.id == peakDayID && day.seconds > 0
+        let ratio = day.seconds / maximum
+        let useOnAccentInk = isPeak || (day.seconds > 0 && ratio >= 0.84)
+        let dayNumber = calendar.component(.day, from: day.date)
+        let onAccent = themeColor.onAccentInk(scheme: scheme)
+        return VStack(spacing: 2) {
+            Text("\(dayNumber)")
+                .font(.subheadline.weight(picked || isPeak ? .bold : (day.seconds > 0 ? .semibold : .regular)))
+                .monospacedDigit()
+                .foregroundStyle(
+                    day.seconds > 0
+                        ? (useOnAccentInk ? onAccent : Color.primary)
+                        : Palette.muted
+                )
+            Circle()
+                .fill(
+                    isPeak
+                        ? onAccent.opacity(0.95)
+                        : (day.seconds > 0 ? (useOnAccentInk ? onAccent.opacity(0.78) : Palette.accent) : Color.clear)
+                )
+                .frame(width: isPeak ? 4.5 : 3.5, height: isPeak ? 4.5 : 3.5)
+        }
+        .frame(width: 40, height: 40)
+        .background {
+            if day.seconds > 0 {
+                let fill = isPeak
+                    ? Palette.accent
+                    : Palette.accent.opacity(scheme == .dark ? (0.16 + 0.70 * ratio) : (0.10 + 0.76 * ratio))
+                if picked {
+                    Circle()
+                        .fill(fill)
+                        .shadow(color: Palette.accent.opacity(0.24), radius: 5, y: 2)
+                } else {
+                    Circle()
+                        .fill(fill)
+                }
+            }
+        }
+        .overlay {
+            if picked {
+                Circle()
+                    .strokeBorder(Palette.accent, lineWidth: 2)
+                    .padding(-3)
+            } else if isPeak {
+                Circle()
+                    .strokeBorder(
+                        scheme == .dark ? Color.white.opacity(0.36) : Palette.accentDeep.opacity(0.32),
+                        lineWidth: 1.2
+                    )
+            }
+        }
+        .scaleEffect(picked && !reduceMotion ? 1.06 : 1.0)
+        .animation(reduceMotion ? nil : Motion.snappy, value: day.seconds)
     }
 }
 
@@ -1777,6 +1859,7 @@ struct MonthJumpSheet: View {
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.appThemeColor) private var themeColor
@@ -1836,12 +1919,12 @@ struct MonthJumpSheet: View {
                                 .frame(width: 36, height: 36)
                                 .background(Palette.innerWell, in: Circle())
                                 .frame(minWidth: 44, minHeight: 44)
-                                .contentShape(Circle())
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .foregroundStyle(yearIdx > 0 ? Color.primary : Palette.subtleInk.opacity(0.32))
                         .disabled(yearIdx <= 0)
-                        .accessibilityLabel(L10n.tr("calendar.prev_month"))
+                        .accessibilityLabel(L10n.tr("calendar.prev_year"))
                         .accessibilityIdentifier("month-jump-prev-year")
 
                         Spacer()
@@ -1865,12 +1948,13 @@ struct MonthJumpSheet: View {
                                 .frame(width: 36, height: 36)
                                 .background(Palette.innerWell, in: Circle())
                                 .frame(minWidth: 44, minHeight: 44)
-                                .contentShape(Circle())
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .foregroundStyle(yearIdx + 1 < years.count ? Color.primary : Palette.subtleInk.opacity(0.32))
                         .disabled(yearIdx + 1 >= years.count)
-                        .accessibilityLabel(L10n.tr("calendar.next_month"))
+                        .accessibilityLabel(L10n.tr("calendar.next_year"))
+                        .accessibilityIdentifier("month-jump-next-year")
                     }
                     .padding(.horizontal, 6)
 
@@ -1911,7 +1995,7 @@ struct MonthJumpSheet: View {
 
     private func monthGrid(for year: Int) -> some View {
         let onAccent = themeColor.onAccentInk(scheme: scheme)
-        let colCount = horizontalSizeClass == .regular ? 4 : 3
+        let colCount = typeSize.isAccessibilitySize ? 1 : (horizontalSizeClass == .regular ? 4 : 3)
         return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: colCount), spacing: 10) {
             ForEach(1...12, id: \.self) { m in
                 let entry = periodFor(year: year, month: m)
@@ -1944,10 +2028,11 @@ struct MonthJumpSheet: View {
                             .font(.caption2.weight(.medium))
                             .monospacedDigit()
                             .foregroundStyle(subtitleColor)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.75)
+                            .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
+                            .minimumScaleFactor(typeSize.isAccessibilitySize ? 1 : 0.75)
                     }
                     .frame(maxWidth: .infinity, minHeight: 58)
+                    .padding(.vertical, typeSize.isAccessibilitySize ? 6 : 0)
                     .padding(.horizontal, 6)
                     .background(fillColor, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 }
