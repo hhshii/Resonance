@@ -33,11 +33,12 @@ private struct WeeklyRhythmWidgetView: View {
 
     var body: some View {
         Group {
-            if let snap = entry.snapshot, !snap.last7Days.isEmpty {
+            if let snap = entry.snapshot {
+                let week = snap.week(at: entry.date, calendar: calendar)
                 if family == .systemMedium {
-                    mediumWeekly(snap)
+                    mediumWeekly(week)
                 } else {
-                    smallWeekly(snap)
+                    smallWeekly(week)
                 }
             } else {
                 WidgetEmptyStateView(palette: palette, compact: family == .systemSmall)
@@ -51,23 +52,23 @@ private struct WeeklyRhythmWidgetView: View {
 
     // MARK: - Small 2x2
 
-    private func smallWeekly(_ snap: ResonanceWidgetSnapshot) -> some View {
-        let bars = snap.last7Days
+    private func smallWeekly(_ week: WidgetWeekSummary) -> some View {
+        let bars = week.bars
         let labels = bars.map { L10n.weekdayNarrow($0.weekdayIndex, calendar: calendar) }
 
         return VStack(alignment: .leading, spacing: 4) {
             HStack {
                 WidgetKickerHeader(title: L10n.tr("widget.weekly.title"), palette: palette)
                 Spacer(minLength: 2)
-                if snap.last7DailyAverage > 0 {
-                    Text(WidgetFormat.compactDecimalHours(snap.last7DailyAverage))
+                if week.dailyAverage > 0 {
+                    Text(WidgetFormat.compactDecimalHours(week.dailyAverage))
                         .font(.system(size: 10, weight: .semibold))
                         .monospacedDigit()
                         .foregroundStyle(palette.muted)
                 }
             }
 
-            Text(WidgetFormat.compactHM(snap.last7TotalSeconds))
+            Text(WidgetFormat.compactHM(week.totalSeconds))
                 .font(.system(size: 21, weight: .bold, design: .rounded))
                 .tracking(-0.5)
                 .monospacedDigit()
@@ -87,13 +88,13 @@ private struct WeeklyRhythmWidgetView: View {
             .widgetAccentable()
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(L10n.tr("widget.weekly.title")) \(L10n.duration(snap.last7TotalSeconds))")
+        .accessibilityLabel("\(L10n.tr("widget.weekly.title")) \(L10n.duration(week.totalSeconds))")
     }
 
     // MARK: - Medium 4x2
 
-    private func mediumWeekly(_ snap: ResonanceWidgetSnapshot) -> some View {
-        let bars = snap.last7Days
+    private func mediumWeekly(_ week: WidgetWeekSummary) -> some View {
+        let bars = week.bars
         let labels = bars.map { L10n.weekdayShort($0.weekdayIndex, calendar: calendar) }
 
         return VStack(alignment: .leading, spacing: 6) {
@@ -101,14 +102,14 @@ private struct WeeklyRhythmWidgetView: View {
                 VStack(alignment: .leading, spacing: 1) {
                     WidgetKickerHeader(title: L10n.tr("widget.weekly.display_name"), palette: palette)
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Text(WidgetFormat.compactHM(snap.last7TotalSeconds))
+                        Text(WidgetFormat.compactHM(week.totalSeconds))
                             .font(.system(size: 22, weight: .bold, design: .rounded))
                             .tracking(-0.5)
                             .monospacedDigit()
                             .foregroundStyle(.primary)
                             .lineLimit(1)
-                        if snap.last7DailyAverage > 0 {
-                            Text("\(L10n.tr("bento.daily_avg")) \(WidgetFormat.compactHM(snap.last7DailyAverage))")
+                        if week.dailyAverage > 0 {
+                            Text("\(L10n.tr("bento.daily_avg")) \(WidgetFormat.compactHM(week.dailyAverage))")
                                 .font(.system(size: 10.5, weight: .medium))
                                 .monospacedDigit()
                                 .foregroundStyle(palette.muted)
@@ -146,7 +147,7 @@ private struct WeeklyRhythmWidgetView: View {
             .widgetAccentable()
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(L10n.tr("widget.weekly.display_name")) \(L10n.duration(snap.last7TotalSeconds))")
+        .accessibilityLabel("\(L10n.tr("widget.weekly.display_name")) \(L10n.duration(week.totalSeconds))")
     }
 }
 

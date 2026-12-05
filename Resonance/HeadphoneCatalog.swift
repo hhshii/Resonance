@@ -76,7 +76,8 @@ enum HeadphoneVisualKind: String, Sendable, Hashable, CaseIterable, Codable {
     case airPodsClassic   // AirPods 1 / AirPods 2 / EarPods
     case studioOverEar    // Generic / third-party over-ear headphones
     case genericInEar     // Unbranded generic in-ear TWS earbuds fallback
-    case genericOpenEar   // Unbranded generic open-ear / ear-hook / ear-clip fallback
+    case genericOpenEar   // Unbranded generic open-ear / ear-hook fallback
+    case genericEarClip   // Unbranded clip-on open-ear earbuds
     case unknown          // Unknown / missing metadata
 
     var assetName: String {
@@ -89,6 +90,7 @@ enum HeadphoneVisualKind: String, Sendable, Hashable, CaseIterable, Codable {
         case .studioOverEar: "HardwareGenericOverEar"
         case .genericInEar: "HardwareGenericInEar"
         case .genericOpenEar: "HardwareGenericOpenEar"
+        case .genericEarClip: "HardwareGenericEarClip"
         case .unknown: "HardwareGenericOverEar"
         }
     }
@@ -99,7 +101,7 @@ enum HeadphoneVisualKind: String, Sendable, Hashable, CaseIterable, Codable {
         case .airPodsMax: "airpodsmax"
         case .airPodsOpen: "airpods.gen3"
         case .airPodsClassic: "airpods"
-        case .genericInEar, .genericOpenEar: "earbuds"
+        case .genericInEar, .genericOpenEar, .genericEarClip: "earbuds"
         case .studioOverEar: "headphones"
         case .unknown: "headphones"
         }
@@ -142,6 +144,9 @@ extension Headphones {
         default:
             if let mapped = HeadphoneCatalog.assetName(forCanonicalKey: canonicalKey) {
                 return mapped
+            }
+            if visualKind == .genericEarClip {
+                return visualKind.assetName
             }
             if let inferred = HeadphoneCatalog.inferBrandAssetName(
                 name: name,
@@ -671,14 +676,14 @@ struct HeadphoneCatalog {
             canonicalKey: "huawei-freeclip-2", family: .huawei, brandKey: "huawei",
             productName: "HUAWEI FreeClip 2", generationKey: nil, fallbackGeneration: "FreeClip 2", releaseYear: 2025,
             modelCodes: ["T0027", "T0027C"], bluetoothPIDs: [], internalIDs: [],
-            visualKind: .genericOpenEar, assetName: "HardwareHuaweiFreeClip",
+            visualKind: .genericEarClip, assetName: "HardwareHuaweiFreeClip",
             matchAliases: ["huawei freeclip 2", "freeclip 2", "华为 freeclip 2", "华为freeclip 2"]
         ),
         Spec(
             canonicalKey: "huawei-freeclip", family: .huawei, brandKey: "huawei",
             productName: "HUAWEI FreeClip", generationKey: nil, fallbackGeneration: "FreeClip", releaseYear: 2023,
             modelCodes: ["T0017", "T0017C"], bluetoothPIDs: [], internalIDs: [],
-            visualKind: .genericOpenEar, assetName: "HardwareHuaweiFreeClip",
+            visualKind: .genericEarClip, assetName: "HardwareHuaweiFreeClip",
             matchAliases: ["huawei freeclip", "freeclip", "华为 freeclip", "华为freeclip", "华为耳夹耳机"]
         ),
         Spec(
@@ -778,7 +783,7 @@ struct HeadphoneCatalog {
             canonicalKey: "xiaomi-ear-clip", family: .xiaomi, brandKey: "xiaomi",
             productName: "Xiaomi 耳夹式耳机", generationKey: nil, fallbackGeneration: "耳夹式耳机", releaseYear: 2025,
             modelCodes: [], bluetoothPIDs: [], internalIDs: [],
-            visualKind: .genericOpenEar, assetName: "HardwareGenericOpenEar",
+            visualKind: .genericEarClip, assetName: "HardwareGenericEarClip",
             matchAliases: ["xiaomi 耳夹式耳机", "xiaomi ear clip", "小米耳夹式耳机", "小米耳夹耳机"]
         ),
         Spec(
@@ -824,10 +829,17 @@ struct HeadphoneCatalog {
             matchAliases: ["redmi buds 8", "红米 buds 8", "红米buds 8"]
         ),
         Spec(
+            canonicalKey: "redmi-buds-se", family: .redmi, brandKey: "redmi",
+            productName: "Redmi Buds SE", generationKey: nil, fallbackGeneration: "Buds SE", releaseYear: 2026,
+            modelCodes: [], bluetoothPIDs: [], internalIDs: [],
+            visualKind: .genericInEar, assetName: "HardwareRedmiBuds",
+            matchAliases: ["redmi buds se", "红米 buds se", "红米buds se"]
+        ),
+        Spec(
             canonicalKey: "redmi-clip-neo", family: .redmi, brandKey: "redmi",
             productName: "Redmi Clip Neo", generationKey: nil, fallbackGeneration: "Clip Neo", releaseYear: 2026,
             modelCodes: [], bluetoothPIDs: [], internalIDs: [],
-            visualKind: .genericOpenEar, assetName: "HardwareGenericOpenEar",
+            visualKind: .genericEarClip, assetName: "HardwareGenericEarClip",
             matchAliases: ["redmi clip neo", "红米 clip neo", "redmi 耳夹耳机"]
         ),
         Spec(
@@ -934,14 +946,14 @@ struct HeadphoneCatalog {
             canonicalKey: "oppo-enco-clip-2", family: .oppo, brandKey: "oppo",
             productName: "OPPO Enco Clip 2", generationKey: nil, fallbackGeneration: "Enco Clip 2", releaseYear: 2026,
             modelCodes: [], bluetoothPIDs: [], internalIDs: [],
-            visualKind: .genericOpenEar, assetName: "HardwareOppoEncoClip",
+            visualKind: .genericEarClip, assetName: "HardwareOppoEncoClip",
             matchAliases: ["oppo enco clip 2", "oppo enco clip2", "enco clip 2", "enco clip2"]
         ),
         Spec(
             canonicalKey: "oppo-enco-clip", family: .oppo, brandKey: "oppo",
             productName: "OPPO Enco Clip", generationKey: nil, fallbackGeneration: "Enco Clip", releaseYear: 2025,
             modelCodes: [], bluetoothPIDs: [], internalIDs: [],
-            visualKind: .genericOpenEar, assetName: "HardwareOppoEncoClip",
+            visualKind: .genericEarClip, assetName: "HardwareOppoEncoClip",
             matchAliases: ["oppo enco clip", "enco clip"]
         ),
         Spec(
@@ -1101,10 +1113,17 @@ struct HeadphoneCatalog {
             matchAliases: ["vivo tws 3", "vivo tws3"]
         ),
         Spec(
+            canonicalKey: "vivo-tws-a4", family: .vivo, brandKey: "vivo",
+            productName: "vivo TWS A4", generationKey: nil, fallbackGeneration: "TWS A4", releaseYear: 2025,
+            modelCodes: [], bluetoothPIDs: [], internalIDs: [],
+            visualKind: .airPodsOpen, assetName: "HardwareVivoTWSAir",
+            matchAliases: ["vivo tws a4", "vivo twsa4"]
+        ),
+        Spec(
             canonicalKey: "vivo-buds-clip", family: .vivo, brandKey: "vivo",
             productName: "vivo Buds Clip", generationKey: nil, fallbackGeneration: "Buds Clip", releaseYear: 2025,
             modelCodes: [], bluetoothPIDs: [], internalIDs: [],
-            visualKind: .genericOpenEar, assetName: "HardwareGenericOpenEar",
+            visualKind: .genericEarClip, assetName: "HardwareGenericEarClip",
             matchAliases: ["vivo buds clip", "vivo 耳夹耳机"]
         ),
         Spec(
@@ -1176,7 +1195,7 @@ struct HeadphoneCatalog {
             canonicalKey: "honor-flyclip", family: .honor, brandKey: "honor",
             productName: "HONOR FlyClip", generationKey: nil, fallbackGeneration: "FlyClip", releaseYear: 2025,
             modelCodes: [], bluetoothPIDs: [], internalIDs: [],
-            visualKind: .genericOpenEar, assetName: "HardwareGenericOpenEar",
+            visualKind: .genericEarClip, assetName: "HardwareGenericEarClip",
             matchAliases: ["honor flyclip", "honor flyclip 3i", "荣耀 flyclip", "荣耀耳夹式耳机", "荣耀亲选耳夹", "honor earbuds clip"]
         ),
         Spec(
@@ -1452,7 +1471,7 @@ struct HeadphoneCatalog {
             canonicalKey: "bose-ultra-open-earbuds", family: .bose, brandKey: "bose",
             productName: "Bose Ultra Open Earbuds", generationKey: nil, fallbackGeneration: "Ultra Open", releaseYear: 2024,
             modelCodes: [], bluetoothPIDs: [], internalIDs: [],
-            visualKind: .genericOpenEar, assetName: "HardwareBoseOpen",
+            visualKind: .genericEarClip, assetName: "HardwareBoseOpen",
             matchAliases: ["bose ultra open earbuds", "bose ultra open", "ultra open earbuds"]
         ),
 
@@ -1524,6 +1543,13 @@ struct HeadphoneCatalog {
         ),
 
         // MARK: Shokz 韶音
+        Spec(
+            canonicalKey: "shokz-opendots-2", family: .shokz, brandKey: "shokz",
+            productName: "Shokz OpenDots 2", generationKey: nil, fallbackGeneration: "OpenDots 2", releaseYear: 2026,
+            modelCodes: ["E320"], bluetoothPIDs: [], internalIDs: [],
+            visualKind: .genericEarClip, assetName: "HardwareGenericEarClip",
+            matchAliases: ["shokz opendots 2", "韶音 opendots 2", "opendots 2", "open dots 2"]
+        ),
         Spec(
             canonicalKey: "shokz-openrun-pro-2", family: .shokz, brandKey: "shokz",
             productName: "Shokz OpenRun Pro 2", generationKey: nil, fallbackGeneration: "OpenRun Pro 2", releaseYear: 2024,
@@ -1752,10 +1778,17 @@ struct HeadphoneCatalog {
             matchAliases: ["edifier lolli pro 3", "漫步者 lolli pro 3", "lolli pro 3", "lolli pro 3i"]
         ),
         Spec(
+            canonicalKey: "edifier-x3-air", family: .edifier, brandKey: "edifier",
+            productName: "Edifier X3 Air", generationKey: nil, fallbackGeneration: "X3 Air", releaseYear: 2023,
+            modelCodes: [], bluetoothPIDs: [], internalIDs: [],
+            visualKind: .genericInEar, assetName: "HardwareEdifierBuds",
+            matchAliases: ["edifier x3 air", "漫步者 x3 air", "漫步者x3 air"]
+        ),
+        Spec(
             canonicalKey: "edifier-lolli-clip", family: .edifier, brandKey: "edifier",
             productName: "Edifier LolliClip", generationKey: nil, fallbackGeneration: "LolliClip", releaseYear: 2024,
             modelCodes: [], bluetoothPIDs: [], internalIDs: [],
-            visualKind: .genericOpenEar, assetName: "HardwareGenericOpenEar",
+            visualKind: .genericEarClip, assetName: "HardwareGenericEarClip",
             matchAliases: ["edifier lolliclip", "漫步者 lolliclip", "lolliclip"]
         ),
         Spec(
@@ -2261,14 +2294,14 @@ struct HeadphoneCatalog {
             canonicalKey: "sanag-s6s", family: .sanag, brandKey: "sanag",
             productName: "SANAG S6S", generationKey: nil, fallbackGeneration: "S6S", releaseYear: 2024,
             modelCodes: [], bluetoothPIDs: [], internalIDs: [],
-            visualKind: .genericOpenEar, assetName: "HardwareSanagClip",
+            visualKind: .genericEarClip, assetName: "HardwareSanagClip",
             matchAliases: ["sanag s6s", "sanag s6s pro", "sanag s6s ultra", "塞那 s6s", "sanag s7s", "塞那 s7s"]
         ),
         Spec(
             canonicalKey: "sanag-z50s-pro", family: .sanag, brandKey: "sanag",
             productName: "SANAG Z50S Pro", generationKey: nil, fallbackGeneration: "Z50S Pro", releaseYear: 2023,
             modelCodes: [], bluetoothPIDs: [], internalIDs: [],
-            visualKind: .genericOpenEar, assetName: "HardwareSanagClip",
+            visualKind: .genericEarClip, assetName: "HardwareSanagClip",
             matchAliases: ["sanag z50s pro", "sanag z50s", "sanag z50", "塞那 z50s", "sanag z51", "sanag g6s"]
         ),
 
@@ -3064,8 +3097,53 @@ struct HeadphoneCatalog {
         return map
     }()
 
+    private static let canonicalSpecTable: [String: Spec] = {
+        var map: [String: Spec] = [:]
+        map.reserveCapacity(allSpecs.count)
+        for spec in allSpecs {
+            map[spec.canonicalKey] = spec
+        }
+        return map
+    }()
+
+    private static let searchableSpecs: [(spec: Spec, haystack: String)] = {
+        allSpecs.map { spec in
+            var parts: [String] = [spec.productName, spec.family.rawValue, spec.brandKey]
+            parts.append(contentsOf: spec.modelCodes)
+            parts.append(contentsOf: spec.matchAliases)
+            return (spec, parts.joined(separator: "\u{1F}").lowercased())
+        }
+    }()
+
     static func spec(forCanonicalKey key: String) -> Spec? {
-        allSpecs.first { $0.canonicalKey == key }
+        canonicalSpecTable[key]
+    }
+
+    static func searchSpecs(matching rawQuery: String) -> [Spec] {
+        let q = rawQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if q.isEmpty { return allSpecs }
+        return searchableSpecs.compactMap { entry in
+            entry.haystack.contains(q) ? entry.spec : nil
+        }
+    }
+
+    static func updatedArtworkDeviceID(for storedID: String) -> String? {
+        let fields = storedID.components(separatedBy: "|")
+        guard fields.count == 4, fields[0] == "headphone", spec(forCanonicalKey: fields[3]) == nil else { return nil }
+        let hardwareFields = fields[3].split(separator: "/", maxSplits: 1)
+        guard let resolved = resolve(
+            name: fields[1],
+            manufacturer: fields[2],
+            model: hardwareFields.first.map(String.init),
+            hardwareVersion: hardwareFields.dropFirst().first.map(String.init)
+        ), resolved.id != storedID else { return nil }
+
+        switch resolved.id.split(separator: "|", omittingEmptySubsequences: false).last {
+        case "huawei-freeclip-2", "shokz-opendots-2", "edifier-x3-air", "redmi-buds-se", "vivo-tws-a4":
+            return resolved.id
+        default:
+            return nil
+        }
     }
 
     static func resolve(
@@ -3333,6 +3411,23 @@ struct HeadphoneCatalog {
         return out
     }
 
+    private struct CompiledWorldBrandEntry: Sendable {
+        let entry: WorldBrandEntry
+        let compiledKeywords: [(norm: String, isPrefix: Bool)]
+    }
+
+    private static let compiledWorldBrandEntries: [CompiledWorldBrandEntry] = {
+        worldBrandRegistry.map { entry in
+            let kws: [(String, Bool)] = entry.keywords.compactMap { kw in
+                let isPrefix = kw.hasSuffix("*")
+                let rawKW = isPrefix ? String(kw.dropLast()) : kw
+                let normKW = normalizeMatchText(rawKW)
+                return normKW.isEmpty ? nil : (normKW, isPrefix)
+            }
+            return CompiledWorldBrandEntry(entry: entry, compiledKeywords: kws)
+        }
+    }()
+
     private static func inferWorldBrand(
         vid: UInt16?,
         name: String,
@@ -3342,13 +3437,10 @@ struct HeadphoneCatalog {
     ) -> WorldBrandEntry? {
         let joined = normalizeMatchText([name, manufacturer, model, hardware].joined(separator: " "))
         if !joined.isEmpty {
-            for entry in worldBrandRegistry {
-                for kw in entry.keywords {
-                    let isPrefix = kw.hasSuffix("*")
-                    let rawKW = isPrefix ? String(kw.dropLast()) : kw
-                    let normKW = normalizeMatchText(rawKW)
-                    if !normKW.isEmpty && containsWholeAlias(normKW, in: joined, requireTrailingBoundary: !isPrefix) {
-                        return entry
+            for compiled in compiledWorldBrandEntries {
+                for kw in compiled.compiledKeywords {
+                    if containsWholeAlias(kw.norm, in: joined, requireTrailingBoundary: !kw.isPrefix) {
+                        return compiled.entry
                     }
                 }
             }
@@ -3576,13 +3668,13 @@ struct HeadphoneCatalog {
             }
         }
 
-        // Layer 3B: Space-collapsed canonical match ("WH1000XM5", "FreeBudsPro4", "GalaxyBuds3Pro")
-        let compactNormalized = normalizedJoined.replacingOccurrences(of: " ", with: "")
-        if compactNormalized.count >= 5 {
-            for entry in compactAliasEntries {
-                if containsWholeAlias(entry.compact, in: compactNormalized) {
-                    return entry.spec
-                }
+        // Compact only within a field so the sanitised and raw names keep their boundaries.
+        let compactFields = Set([model, hardware, name, rawName].map {
+            normalizeMatchText($0).replacingOccurrences(of: " ", with: "")
+        })
+        for entry in compactAliasEntries {
+            if compactFields.contains(entry.compact) || containsWholeAlias(entry.compact, in: normalizedJoined) {
+                return entry.spec
             }
         }
 
@@ -3670,6 +3762,11 @@ struct HeadphoneCatalog {
 
     private static func inferVisualKind(name: String, model: String, maker: String) -> HeadphoneVisualKind {
         let joined = "\(name) \(model) \(maker)".precomposedStringWithCompatibilityMapping.lowercased()
+        let clipCues = ["耳夹", "夹耳", "ear clip", "earclip", "freeclip", "flyclip", "opendots", "open dots", "lolliclip"]
+        if clipCues.contains(where: joined.contains) || containsWholeAlias("clip", in: joined) || containsWholeAlias("clips", in: joined) {
+            return .genericEarClip
+        }
+
         // AirPods visual kinds are strictly reserved for Apple AirPods/EarPods — never assigned to third-party brands.
         if joined.contains("airpods max") { return .airPodsMax }
         if joined.contains("airpods pro") { return .airPodsPro }
@@ -3694,12 +3791,12 @@ struct HeadphoneCatalog {
             return .studioOverEar
         }
 
-        // 2. Open-Ear / Ear-Hook / Ear-Clip / Bone-Conduction cues
+        // 2. Open-Ear / Ear-Hook / Bone-Conduction cues
         let openEarCues = [
-            "freeclip", "freearc", "openwear", "openrun", "openfit", "openswim", "opendots", "openmove", "opencomm",
+            "freearc", "openwear", "openrun", "openfit", "openswim", "openmove", "opencomm",
             "ultra open", "earbuds open", "ows", "oladance", "cleer arc", "nank", "runner pro", "oe pro", "oe mix",
             "purfree", "crossky", "bowie eli", "aerofit", "sanag z", "soundgear",
-            "耳夹", "耳挂", "挂耳", "骨传导", "气传导", "开放式", "不入耳", "clip"
+            "耳挂", "挂耳", "骨传导", "气传导", "开放式", "不入耳"
         ]
         if openEarCues.contains(where: joined.contains) {
             return .genericOpenEar

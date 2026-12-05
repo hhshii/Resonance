@@ -94,30 +94,30 @@ struct CircadianChronometerSection: View {
         let _ = locale
         let _ = themeColor
 
+        switch layoutMode {
+        case .combined:
+            VStack(alignment: .leading, spacing: 16) {
+                dialCardView
+                daypartsGridView
+            }
+        case .dialOnly:
+            dialCardView
+        case .daypartsOnly:
+            daypartsGridView
+        }
+    }
+
+    @ViewBuilder
+    private var dialCardView: some View {
         let hourSec = signature.hours.indices.contains(activeHour) ? signature.hours[activeHour] : 0
         let hourShare = signature.total > 0 ? hourSec / signature.total : 0
-        let activeBlock = activeHour / 6
         let isRestingPeak = !isInspecting && activeHour == signature.peakHour && hourSec > 0
 
         // Dim intensity for non-active bars: 0.0 in vibrant default overview, 0.44 when inspecting, 0.66 while actively dragging
         let dimLevel: Double = isScrubbing ? 0.66 : (focusedHour != nil ? 0.44 : 0.0)
         let activeEmphasis: Double = isScrubbing ? 1.0 : (focusedHour != nil ? 0.65 : 0.0)
 
-        let slots = (0..<24).map { String(format: "%02d:00–%02d:00", $0, $0 + 1) }
-        let dialAudioGraph = StudioAudioGraphDescriptor.duration(
-            StudioDurationSeriesAudioGraph(
-                title: L10n.tr("dial.title"),
-                summary: hourSec > 0 ? duration(hourSec) : nil,
-                xAxisTitle: L10n.tr("chart.hourly_title"),
-                seriesName: L10n.tr("lens.duration"),
-                points: (0..<24).map { h in
-                    StudioAudioGraphPoint(label: slots[h], value: (signature.hours.indices.contains(h) ? signature.hours[h] : 0) / 60.0)
-                },
-                isContinuous: true
-            )
-        )
-
-        let dialCard = SculptedBentoCard(padding: 20, cornerRadius: 30, spacing: 14, fillsHeight: fillsHeight) {
+        SculptedBentoCard(padding: 20, cornerRadius: 30, spacing: 14, fillsHeight: fillsHeight) {
             HStack(alignment: .center, spacing: 8) {
                 Text(L10n.tr("dial.title"))
                     .font(.headline.weight(.semibold))
@@ -127,32 +127,33 @@ struct CircadianChronometerSection: View {
 
                 Spacer(minLength: 4)
 
-                if canResetPeak {
-                    Button {
-                        TactileEngine.shared.faderDetent()
-                        let peak = signature.peakHour
-                        if reduceMotion {
+                Button {
+                    TactileEngine.shared.faderDetent()
+                    let peak = signature.peakHour
+                    if reduceMotion {
+                        focusedHour = nil
+                        dialPosition += shortestHourDelta(from: dialPosition, to: Double(peak))
+                    } else {
+                        withAnimation(.spring(duration: 0.30, bounce: 0.06)) {
                             focusedHour = nil
                             dialPosition += shortestHourDelta(from: dialPosition, to: Double(peak))
-                        } else {
-                            withAnimation(.spring(duration: 0.30, bounce: 0.06)) {
-                                focusedHour = nil
-                                dialPosition += shortestHourDelta(from: dialPosition, to: Double(peak))
-                            }
                         }
-                    } label: {
-                        Text(L10n.tr("dial.reset_peak"))
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(Palette.accent)
-                            .padding(.horizontal, 9)
-                            .padding(.vertical, 5)
-                            .background(Palette.accent.opacity(0.12), in: Capsule())
-                            .frame(minHeight: 36)
-                            .contentShape(Capsule())
                     }
-                    .buttonStyle(TactileCardPressStyle(reduceMotion: reduceMotion, scale: 0.95))
-                    .transition(.opacity.combined(with: .scale(scale: 0.92)))
+                } label: {
+                    Text(L10n.tr("dial.reset_peak"))
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(Palette.accent)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 5)
+                        .background(Palette.accent.opacity(0.12), in: Capsule())
+                        .frame(minHeight: 36)
+                        .contentShape(Capsule())
                 }
+                .buttonStyle(TactileCardPressStyle(reduceMotion: reduceMotion, scale: 0.95))
+                .opacity(canResetPeak ? 1 : 0)
+                .scaleEffect(canResetPeak ? 1 : 0.92)
+                .allowsHitTesting(canResetPeak)
+                .accessibilityHidden(!canResetPeak)
             }
             .animation(reduceMotion ? nil : .spring(duration: 0.22, bounce: 0.0), value: canResetPeak)
 
@@ -274,7 +275,21 @@ struct CircadianChronometerSection: View {
                     focusedHour = nextHour
                     animateDial(to: nextHour, duration: 0.24, bounce: 0.04)
                 }
-                .studioAudioGraph(dialAudioGraph)
+                .studioAudioGraph(lazy: {
+                    let slots = (0..<24).map { String(format: "%02d:00–%02d:00", $0, $0 + 1) }
+                    return .duration(
+                        StudioDurationSeriesAudioGraph(
+                            title: L10n.tr("dial.title"),
+                            summary: hourSec > 0 ? duration(hourSec) : nil,
+                            xAxisTitle: L10n.tr("chart.hourly_title"),
+                            seriesName: L10n.tr("lens.duration"),
+                            points: (0..<24).map { h in
+                                StudioAudioGraphPoint(label: slots[h], value: (signature.hours.indices.contains(h) ? signature.hours[h] : 0) / 60.0)
+                            },
+                            isContinuous: true
+                        )
+                    )
+                })
                 .onAppear {
                     dialPosition = Double(activeHour)
                     if reduceMotion {
@@ -311,128 +326,115 @@ struct CircadianChronometerSection: View {
                 Spacer(minLength: 0)
             }
         }
+    }
 
+    @ViewBuilder
+    private var daypartsGridView: some View {
         let maxBlock = max(signature.blockSeconds.max() ?? 1, 1)
-        let daypartTile: (Int) -> AnyView = { idx in
-            let sec = signature.blockSeconds[idx]
-            let share = signature.total > 0 ? sec / signature.total : 0
-            let selected = activeBlock == idx
-            let tileColor = Palette.accent
+        let activeBlock = activeHour / 6
 
-            return AnyView(
-                Button {
-                    let sliceStart = idx * 6
-                    let slice = sliceStart..<(sliceStart + 6)
-                    let bestInBlock = slice.max(by: { signature.hours[$0] < signature.hours[$1] }) ?? sliceStart
-                    TactileEngine.shared.faderDetent(accent: true)
-                    if reduceMotion {
-                        focusedHour = bestInBlock
-                        dialPosition += shortestHourDelta(from: dialPosition, to: Double(bestInBlock))
-                    } else {
-                        withAnimation(.spring(duration: 0.34, bounce: 0.10)) {
-                            focusedHour = bestInBlock
-                            dialPosition += shortestHourDelta(from: dialPosition, to: Double(bestInBlock))
-                        }
-                    }
-                } label: {
-                    SculptedBentoCard(padding: 15, cornerRadius: 22, spacing: 8, fillsHeight: fillsHeight && layoutMode == .daypartsOnly) {
-                        HStack(spacing: 6) {
-                            Image(systemName: blockIcons[idx])
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(selected ? tileColor : Palette.muted)
-                                .symbolEffect(.bounce.up.byLayer, value: selected)
-                                .symbolEffectsRemoved(reduceMotion)
-                            Text(L10n.daypart(idx))
-                                .font(.subheadline.weight(.bold))
-                                .foregroundStyle(.primary)
-                            Spacer()
-                            Text(L10n.sharePercent(share, maxFractionDigits: 0))
-                                .font(.caption.weight(.bold))
-                                .monospacedDigit()
-                                .foregroundStyle(selected ? Palette.accent : Palette.muted)
-                        }
-
-                        if fillsHeight && layoutMode == .daypartsOnly {
-                            Spacer(minLength: 4)
-                        }
-
-                        Text(sec > 0 ? duration(sec) : L10n.tr("common.no_record"))
-                            .font(.system(size: (fillsHeight && layoutMode == .daypartsOnly) ? 20 : 17, weight: .bold, design: .rounded))
-                            .monospacedDigit()
-                            .foregroundStyle(sec > 0 ? .primary : Palette.muted)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.76)
-                            .frame(minHeight: (fillsHeight && layoutMode == .daypartsOnly) ? 26 : 22, alignment: .leading)
-
-                        if fillsHeight && layoutMode == .daypartsOnly {
-                            Spacer(minLength: 4)
-                        }
-
-                        AcousticProgressBar(
-                            fraction: sec / maxBlock,
-                            color: selected ? Palette.accent : Palette.accentBright.opacity(0.58),
-                            height: 5
-                        )
-
-                        Text(L10n.fmt("daypart.hours_range_fmt", blockRanges[idx]))
-                            .font(.caption2)
-                            .monospacedDigit()
-                            .foregroundStyle(Palette.subtleInk)
-                    }
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 22, style: .continuous)
-                            .fill(tileColor.opacity(selected ? (scheme == .dark ? 0.09 : 0.04) : 0))
-                            .allowsHitTesting(false)
-                    }
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 22, style: .continuous)
-                            .strokeBorder(tileColor.opacity(selected ? 0.72 : 0), lineWidth: 1.5)
-                            .allowsHitTesting(false)
-                    }
-                    .animation(reduceMotion ? nil : .spring(duration: 0.24, bounce: 0.0), value: selected)
+        if fillsHeight && layoutMode == .daypartsOnly && !typeSize.isAccessibilitySize {
+            VStack(spacing: 12) {
+                HStack(spacing: 12) {
+                    daypartTileView(idx: 0, maxBlock: maxBlock, activeBlock: activeBlock)
+                    daypartTileView(idx: 1, maxBlock: maxBlock, activeBlock: activeBlock)
                 }
-                .buttonStyle(TactileCardPressStyle(reduceMotion: reduceMotion, scale: 0.96))
-                .accessibilityAddTraits(selected ? .isSelected : [])
-                .accessibilityIdentifier("chronometer-block-\(idx)")
-            )
+                HStack(spacing: 12) {
+                    daypartTileView(idx: 2, maxBlock: maxBlock, activeBlock: activeBlock)
+                    daypartTileView(idx: 3, maxBlock: maxBlock, activeBlock: activeBlock)
+                }
+            }
+            .frame(maxHeight: .infinity)
+        } else {
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+                ForEach(0..<4, id: \.self) { idx in
+                    daypartTileView(idx: idx, maxBlock: maxBlock, activeBlock: activeBlock)
+                }
+            }
         }
+    }
 
-        let daypartsGrid: AnyView = {
-            if fillsHeight && layoutMode == .daypartsOnly && !typeSize.isAccessibilitySize {
-                return AnyView(
-                    VStack(spacing: 12) {
-                        HStack(spacing: 12) {
-                            daypartTile(0)
-                            daypartTile(1)
-                        }
-                        HStack(spacing: 12) {
-                            daypartTile(2)
-                            daypartTile(3)
-                        }
-                    }
-                    .frame(maxHeight: .infinity)
+    @ViewBuilder
+    private func daypartTileView(idx: Int, maxBlock: Double, activeBlock: Int) -> some View {
+        let sec = signature.blockSeconds[idx]
+        let share = signature.total > 0 ? sec / signature.total : 0
+        let selected = activeBlock == idx
+        let tileColor = Palette.accent
+
+        Button {
+            let sliceStart = idx * 6
+            let slice = sliceStart..<(sliceStart + 6)
+            let bestInBlock = slice.max(by: { signature.hours[$0] < signature.hours[$1] }) ?? sliceStart
+            TactileEngine.shared.faderDetent(accent: true)
+            if reduceMotion {
+                focusedHour = bestInBlock
+                dialPosition += shortestHourDelta(from: dialPosition, to: Double(bestInBlock))
+            } else {
+                withAnimation(.spring(duration: 0.34, bounce: 0.10)) {
+                    focusedHour = bestInBlock
+                    dialPosition += shortestHourDelta(from: dialPosition, to: Double(bestInBlock))
+                }
+            }
+        } label: {
+            SculptedBentoCard(padding: 15, cornerRadius: 22, spacing: 8, fillsHeight: fillsHeight && layoutMode == .daypartsOnly) {
+                HStack(spacing: 6) {
+                    Image(systemName: blockIcons[idx])
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(selected ? tileColor : Palette.muted)
+                        .symbolEffect(.bounce.up.byLayer, value: selected)
+                        .symbolEffectsRemoved(reduceMotion)
+                    Text(L10n.daypart(idx))
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(.primary)
+                    Spacer()
+                    Text(L10n.sharePercent(share, maxFractionDigits: 0))
+                        .font(.caption.weight(.bold))
+                        .monospacedDigit()
+                        .foregroundStyle(selected ? Palette.accent : Palette.muted)
+                }
+
+                if fillsHeight && layoutMode == .daypartsOnly {
+                    Spacer(minLength: 4)
+                }
+
+                Text(sec > 0 ? duration(sec) : L10n.tr("common.no_record"))
+                    .font(.system(size: (fillsHeight && layoutMode == .daypartsOnly) ? 20 : 17, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(sec > 0 ? .primary : Palette.muted)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.76)
+                    .frame(minHeight: (fillsHeight && layoutMode == .daypartsOnly) ? 26 : 22, alignment: .leading)
+
+                if fillsHeight && layoutMode == .daypartsOnly {
+                    Spacer(minLength: 4)
+                }
+
+                AcousticProgressBar(
+                    fraction: sec / maxBlock,
+                    color: selected ? Palette.accent : Palette.accentBright.opacity(0.58),
+                    height: 5
                 )
-            }
-            return AnyView(
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
-                    ForEach(0..<4, id: \.self) { idx in
-                        daypartTile(idx)
-                    }
-                }
-            )
-        }()
 
-        switch layoutMode {
-        case .combined:
-            VStack(alignment: .leading, spacing: 16) {
-                dialCard
-                daypartsGrid
+                Text(L10n.fmt("daypart.hours_range_fmt", blockRanges[idx]))
+                    .font(.caption2)
+                    .monospacedDigit()
+                    .foregroundStyle(Palette.subtleInk)
             }
-        case .dialOnly:
-            dialCard
-        case .daypartsOnly:
-            daypartsGrid
+            .overlay {
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .fill(tileColor.opacity(selected ? (scheme == .dark ? 0.09 : 0.04) : 0))
+                    .allowsHitTesting(false)
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .strokeBorder(tileColor.opacity(selected ? 0.72 : 0), lineWidth: 1.5)
+                    .allowsHitTesting(false)
+            }
+            .animation(reduceMotion ? nil : .spring(duration: 0.24, bounce: 0.0), value: selected)
         }
+        .buttonStyle(TactileCardPressStyle(reduceMotion: reduceMotion, scale: 0.96))
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityIdentifier("chronometer-block-\(idx)")
     }
 
     private func handleDialPoint(_ location: CGPoint, in size: CGSize, isTap: Bool, isEntering: Bool) {
@@ -454,8 +456,8 @@ struct CircadianChronometerSection: View {
         }
 
         if isTap || isEntering {
-            isScrubbing = !isTap
-            focusedHour = rawHour
+            if isScrubbing != !isTap { isScrubbing = !isTap }
+            if focusedHour != rawHour { focusedHour = rawHour }
             let delta = shortestHourDelta(from: dialPosition, to: Double(rawHour))
             if reduceMotion {
                 dialPosition += delta
@@ -465,9 +467,11 @@ struct CircadianChronometerSection: View {
                 }
             }
         } else {
-            focusedHour = rawHour
+            if focusedHour != rawHour { focusedHour = rawHour }
             let delta = shortestHourDelta(from: dialPosition, to: continuousHour)
-            dialPosition += delta
+            if abs(delta) > 0.002 {
+                dialPosition += delta
+            }
         }
     }
 

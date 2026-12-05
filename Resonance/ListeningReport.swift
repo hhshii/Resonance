@@ -724,8 +724,11 @@ struct ListeningReport: Sendable, Codable {
     var longestSessionDate: Date?
     var decibels: Double?
     var loudShare = 0.0
+    /// Always contains at least one calendar day bucket covering the resolved range even when `samples` is empty;
+    /// check `hasListeningData` (`seconds > 0`) rather than `!days.isEmpty` to detect whether playback exists.
     var days: [ListeningDay] = []
     var hoursByWeekday = Array(repeating: 0.0, count: 7 * 24)
+    var hasListeningData: Bool { seconds > 0 }
     var energyByWeekday = Array(repeating: 0.0, count: 7 * 24)
     var loudByWeekday = Array(repeating: 0.0, count: 7 * 24)
     var byVolume = VolumeBand.zeroDurations
@@ -745,29 +748,12 @@ struct ListeningReport: Sendable, Codable {
     var periodDelta: PeriodDelta? = nil
     var insights = ListeningInsights(days: [])
     var deviceSummaries: [String: DeviceAcousticSummary] = [:]
-    var weekdayBaselineHours = Array(repeating: 0.0, count: 24)
-    var weekdayBaselineDays = 0
-    var weekendBaselineHours = Array(repeating: 0.0, count: 24)
-    var weekendBaselineDays = 0
     private var reportCalendar = Calendar.current
     private var weeks: [ListeningPeriod] = []
     private var months: [ListeningPeriod] = []
     private var years: [ListeningPeriod] = []
 
     var activeCalendar: Calendar { reportCalendar }
-
-    var activeDayBaselineHours: (hours: [Double], activeDays: Int) {
-        let totalDays = weekdayBaselineDays + weekendBaselineDays
-        guard totalDays > 0 else { return (Array(repeating: 0.0, count: 24), 0) }
-        let w1 = Double(weekdayBaselineDays)
-        let w2 = Double(weekendBaselineDays)
-        let combined = (0..<24).map { h in
-            let wd = weekdayBaselineHours.indices.contains(h) ? weekdayBaselineHours[h] : 0
-            let we = weekendBaselineHours.indices.contains(h) ? weekendBaselineHours[h] : 0
-            return (wd * w1 + we * w2) / Double(totalDays)
-        }
-        return (combined, totalDays)
-    }
 
     init() {}
 
@@ -777,8 +763,7 @@ struct ListeningReport: Sendable, Codable {
         case weeklySoundDose, sessionBucketCounts, sessionBucketSeconds, longSessionCount60m
         case medianStartMinute, medianEndMinute, lateNightDays, quietSafeStreak, currentSafeStreak
         case longestRestStreak, loudDaysCount, loudestDay, quietestDay, periodDelta
-        case insights, deviceSummaries, weekdayBaselineHours, weekdayBaselineDays
-        case weekendBaselineHours, weekendBaselineDays, weeks, months, years
+        case insights, deviceSummaries, weeks, months, years
     }
 
     init(from decoder: Decoder) throws {
@@ -811,10 +796,6 @@ struct ListeningReport: Sendable, Codable {
         periodDelta = try c.decodeIfPresent(PeriodDelta.self, forKey: .periodDelta)
         insights = try c.decodeIfPresent(ListeningInsights.self, forKey: .insights) ?? ListeningInsights(days: days)
         deviceSummaries = try c.decodeIfPresent([String: DeviceAcousticSummary].self, forKey: .deviceSummaries) ?? [:]
-        weekdayBaselineHours = try c.decodeIfPresent([Double].self, forKey: .weekdayBaselineHours) ?? Array(repeating: 0.0, count: 24)
-        weekdayBaselineDays = try c.decodeIfPresent(Int.self, forKey: .weekdayBaselineDays) ?? 0
-        weekendBaselineHours = try c.decodeIfPresent([Double].self, forKey: .weekendBaselineHours) ?? Array(repeating: 0.0, count: 24)
-        weekendBaselineDays = try c.decodeIfPresent(Int.self, forKey: .weekendBaselineDays) ?? 0
         weeks = try c.decodeIfPresent([ListeningPeriod].self, forKey: .weeks) ?? []
         months = try c.decodeIfPresent([ListeningPeriod].self, forKey: .months) ?? []
         years = try c.decodeIfPresent([ListeningPeriod].self, forKey: .years) ?? []
@@ -935,7 +916,7 @@ struct ListeningReport: Sendable, Codable {
         return result
     }
 
-    private struct SessionAccumulator {
+    fileprivate struct SessionAccumulator {
         var current: Session?
         var allCount = 0
         var allSeconds = 0.0
@@ -1004,11 +985,15 @@ struct ListeningReport: Sendable, Codable {
     /// WHO / ITU weekly safe listening dose contribution (fraction of 1.0 = 100% weekly reference budget):
     /// 80 dB(A) for 40 hours/week = 1.0, halving allowed duration for every +3 dB(A).
     static func soundDoseFraction(seconds: Double, decibels: Double) -> Double {
-        guard seconds > 0, decibels.isFinite else { return 0 }
-        let referenceSecondsAt80dB = 40.0 * 3600.0
-        let allowedSeconds = referenceSecondsAt80dB * pow(2.0, (80.0 - decibels) / 3.0)
-        guard allowedSeconds > 0, allowedSeconds.isFinite else { return 0 }
-        return seconds / allowedSeconds
+        let reference = weeklyReferenceSeconds(atDecibels: decibels)
+        guard seconds > 0, reference > 0 else { return 0 }
+        return seconds / reference
+    }
+
+    fileprivate static func weeklyReferenceSeconds(atDecibels decibels: Double) -> Double {
+        guard decibels.isFinite else { return 0 }
+        let reference = 40 * 3600 * pow(2.0, (80.0 - decibels) / 3.0)
+        return reference.isFinite ? reference : 0
     }
 
     /// Disjoint time segment produced by sweeping overlapping samples with deterministic max-dB attribution.
@@ -1155,7 +1140,8 @@ struct ListeningReport: Sendable, Codable {
         else { return [:] }
         var perDeviceEnds: [String: Date] = [:]
         var totals: [String: Double] = [:]
-        for sample in orderedSamples(samples, in: interval) {
+        for (index, sample) in orderedSamples(samples, in: interval).enumerated() {
+            if index.isMultiple(of: 1024), Task.isCancelled { return [:] }
             let start = max(sample.start, interval.start)
             let end = min(sample.end, interval.end)
             let uncovered = max(start, perDeviceEnds[sample.device] ?? start)
@@ -1177,7 +1163,8 @@ struct ListeningReport: Sendable, Codable {
         var isSorted = true
         var previous: ListeningSample?
 
-        for sample in samples {
+        for (index, sample) in samples.enumerated() {
+            if index.isMultiple(of: 1024), Task.isCancelled { return [] }
             guard sample.end > window.start && sample.start < window.end && isValid(sample) else { continue }
             if isSorted, let prev = previous {
                 if sample.start < prev.start
@@ -1304,14 +1291,18 @@ struct ListeningReport: Sendable, Codable {
                 if hour < 5 && seconds >= 1 {
                     buckets[dayIndex].hasLateNight = true
                 }
-                let startMin = max(0, min(1439, Int(cursor.timeIntervalSince(dayStart) / 60.0)))
-                let endMin = max(0, min(1439, Int(max(0, stop.timeIntervalSince(dayStart) - 1) / 60.0)))
-                if buckets[dayIndex].firstMinute == nil || startMin < buckets[dayIndex].firstMinute! {
-                    buckets[dayIndex].firstMinute = startMin
+                let startMin: Int
+                let endMin: Int
+                let lastInstant = max(cursor, Date(timeIntervalSinceReferenceDate: stop.timeIntervalSinceReferenceDate.nextDown))
+                if dayEnd.timeIntervalSince(dayStart) == 86400 {
+                    startMin = Int(cursor.timeIntervalSince(dayStart) / 60.0)
+                    endMin = Int(lastInstant.timeIntervalSince(dayStart) / 60.0)
+                } else {
+                    startMin = hour * 60 + calendar.component(.minute, from: cursor)
+                    endMin = hour * 60 + calendar.component(.minute, from: lastInstant)
                 }
-                if buckets[dayIndex].lastMinute == nil || endMin > buckets[dayIndex].lastMinute! {
-                    buckets[dayIndex].lastMinute = endMin
-                }
+                if buckets[dayIndex].firstMinute == nil { buckets[dayIndex].firstMinute = startMin }
+                buckets[dayIndex].lastMinute = endMin
                 report.hoursByWeekday[slot] += seconds
                 report.energyByWeekday[slot] += seconds * power
                 if isLoud { report.loudByWeekday[slot] += seconds }
@@ -1356,8 +1347,9 @@ struct ListeningReport: Sendable, Codable {
         }
         report.weeklySoundDose = report.days.suffix(7).reduce(0.0) { $0 + $1.soundDose }
 
-        // Circadian active boundaries (median first-start & last-end minute across active days), weekday/weekend cumulative baselines, & streaks
+        // Circadian clock times and consecutive calendar-day runs.
         let todayStart = calendar.startOfDay(for: today)
+        let allowTodayGrace = report.days.last.map { $0.date == todayStart } ?? false
         var startMinutes: [Int] = []
         var endMinutes: [Int] = []
         var lateNights = 0
@@ -1367,14 +1359,9 @@ struct ListeningReport: Sendable, Codable {
         var restRun = 0
         var maxRestRun = 0
         var seenFirstActive = false
-        var weekdayHourSums = Array(repeating: 0.0, count: 24)
-        var weekendHourSums = Array(repeating: 0.0, count: 24)
-        var weekdayBaseDays = 0
-        var weekendBaseDays = 0
         for (idx, bucket) in buckets.enumerated() {
             if bucket.seconds > 0 {
                 seenFirstActive = true
-                if restRun > maxRestRun { maxRestRun = restRun }
                 restRun = 0
                 if let sm = bucket.firstMinute { startMinutes.append(sm) }
                 if let em = bucket.lastMinute { endMinutes.append(em) }
@@ -1387,33 +1374,18 @@ struct ListeningReport: Sendable, Codable {
                     safeRun += 1
                     if safeRun > maxSafeRun { maxSafeRun = safeRun }
                 }
-                if calendar.startOfDay(for: offsets[idx]) < todayStart {
-                    let wd = (calendar.component(.weekday, from: offsets[idx]) + 5) % 7
-                    if wd >= 5 {
-                        weekendBaseDays += 1
-                        for h in 0..<24 { weekendHourSums[h] += bucket.hours[h] }
-                    } else {
-                        weekdayBaseDays += 1
-                        for h in 0..<24 { weekdayHourSums[h] += bucket.hours[h] }
-                    }
+            } else {
+                safeRun = 0
+                if seenFirstActive && !(allowTodayGrace && idx == buckets.count - 1) {
+                    restRun += 1
+                    maxRestRun = max(maxRestRun, restRun)
                 }
-            } else if seenFirstActive && idx + 1 < buckets.count {
-                restRun += 1
-                if restRun > maxRestRun { maxRestRun = restRun }
             }
-        }
-        if weekdayBaseDays > 0 {
-            report.weekdayBaselineDays = weekdayBaseDays
-            report.weekdayBaselineHours = weekdayHourSums.map { $0 / Double(weekdayBaseDays) }
-        }
-        if weekendBaseDays > 0 {
-            report.weekendBaselineDays = weekendBaseDays
-            report.weekendBaselineHours = weekendHourSums.map { $0 / Double(weekendBaseDays) }
         }
         // Current safe streak walking backward from latest active day (only counts days with listening & 0 loud seconds)
         var currentSafe = 0
         var safeCursor = buckets.count - 1
-        if safeCursor >= 0 && buckets[safeCursor].seconds == 0 {
+        if allowTodayGrace && safeCursor >= 0 && buckets[safeCursor].seconds == 0 {
             safeCursor -= 1
         }
         while safeCursor >= 0 {
@@ -1450,7 +1422,6 @@ struct ListeningReport: Sendable, Codable {
             calendar: calendar
         )
 
-        let allowTodayGrace = report.days.last.map { calendar.isDate($0.date, inSameDayAs: todayStart) } ?? false
         report.insights = ListeningInsights(days: report.days, allowTodayGrace: allowTodayGrace)
         report.reportCalendar = calendar
         var weeklyCalendar = calendar
@@ -1563,6 +1534,15 @@ struct ListeningDayBreakdown: Codable, Sendable, Equatable {
     let sessions: [ListeningDaySession]
     let hourlySeconds: [Double]
     var hourlyDecibels: [Double?] = Array(repeating: nil, count: 24)
+    var crossDeviceSessionCount: Int? = nil
+
+    static func timelineGuideFractions(in day: DateInterval, calendar: Calendar) -> [Double] {
+        [6, 12, 18].map { hour in
+            let time = calendar.date(bySettingHour: hour, minute: 0, second: 0, of: day.start)
+            guard day.duration > 0, let time, day.contains(time) else { return Double(hour) / 24 }
+            return time.timeIntervalSince(day.start) / day.duration
+        }
+    }
 
     /// Denominator for per-device shares (sum of each device's deduplicated play time on this day).
     var deviceSumSeconds: Double {
@@ -1620,6 +1600,9 @@ struct ListeningDayBreakdown: Codable, Sendable, Equatable {
         let split = ListeningReport.splitHourlySegments(mergedAll, dayInterval: dayInterval, calendar: calendar)
         let totalSeconds = split.totalSeconds
         let hourly = split.hourly
+        var sessionCount = ListeningReport.SessionAccumulator()
+        for segment in mergedAll { sessionCount.append(start: segment.start, end: segment.end) }
+        sessionCount.finishCurrent()
         let hourlyEnergy = split.hourlyEnergy
         let hourlyDecibels: [Double?] = (0..<24).map { h in
             hourly[h] > 0 && hourlyEnergy[h] > 0 ? 10.0 * log10(hourlyEnergy[h] / hourly[h]) : nil
@@ -1710,7 +1693,8 @@ struct ListeningDayBreakdown: Codable, Sendable, Equatable {
             devices: deviceUsages,
             sessions: allSessions,
             hourlySeconds: hourly,
-            hourlyDecibels: hourlyDecibels
+            hourlyDecibels: hourlyDecibels,
+            crossDeviceSessionCount: sessionCount.finalCount
         )
     }
 }
@@ -1757,235 +1741,316 @@ extension ListeningReport {
         return (totalSeconds, hourly, hourlyEnergy)
     }
 
-    fileprivate static func todayCumulativeUpTo(
-        now: Date,
-        dayInterval: DateInterval,
-        samples: [ListeningSample],
-        device: String,
-        calendar: Calendar
-    ) -> (totalSeconds: Double, hourly: [Double]) {
-        let clampedNow = min(max(now, dayInterval.start), dayInterval.end)
-        guard clampedNow > dayInterval.start else {
-            return (0, Array(repeating: 0.0, count: 24))
-        }
-        let clippedWindow = DateInterval(start: dayInterval.start, end: clampedNow)
-        let ordered = orderedSamples(samples, in: clippedWindow)
-        var rows: [(start: Date, end: Date, decibels: Double)] = []
-        rows.reserveCapacity(ordered.count)
-        for sample in ordered where device == "all" || sample.device == device {
-            let st = max(clippedWindow.start, sample.start)
-            let en = min(clippedWindow.end, sample.end)
-            if en > st { rows.append((st, en, sample.decibels)) }
-        }
-        guard !rows.isEmpty else {
-            return (0, Array(repeating: 0.0, count: 24))
-        }
-        let merged = resolveDisjointSegments(rows)
-        let split = splitHourlySegments(merged, dayInterval: dayInterval, calendar: calendar)
-        return (split.totalSeconds, split.hourly)
-    }
 }
 
-// MARK: - Today Circadian Pace & Hearing Exposure Sanctuary Summaries
+// MARK: - Today listening pace
 
 enum PaceBaselineKind: String, Sendable, Equatable, Codable {
     case weekday, weekend, allActive, none
 }
 
-enum PaceState: String, Sendable, Equatable, Codable {
+enum PaceState: Sendable, Equatable {
     case quieter, steady, busier, noBaseline
 }
 
-struct TodayPacePoint: Identifiable, Sendable, Equatable, Codable {
-    let id: Int                 // 0...24 boundary hours
-    let minuteOfDay: Int        // 0...1440
-    let todayCumulativeSeconds: Double?
+struct TodayPacePoint: Sendable, Equatable, Codable {
+    let hourPosition: Double
+    let todayCumulativeSeconds: Double
     let baselineCumulativeSeconds: Double
+    let baselineLowCumulativeSeconds: Double
+    let baselineHighCumulativeSeconds: Double
+
+    func interpolated(to end: Self, at hour: Double) -> Self {
+        let fraction = (hour - hourPosition) / (end.hourPosition - hourPosition)
+        func interpolate(_ a: Double, _ b: Double) -> Double {
+            a + (b - a) * fraction
+        }
+        return Self(
+            hourPosition: hour,
+            todayCumulativeSeconds: interpolate(todayCumulativeSeconds, end.todayCumulativeSeconds),
+            baselineCumulativeSeconds: interpolate(baselineCumulativeSeconds, end.baselineCumulativeSeconds),
+            baselineLowCumulativeSeconds: interpolate(baselineLowCumulativeSeconds, end.baselineLowCumulativeSeconds),
+            baselineHighCumulativeSeconds: interpolate(baselineHighCumulativeSeconds, end.baselineHighCumulativeSeconds)
+        )
+    }
+
+    var deltaFromRangeSeconds: Double {
+        if todayCumulativeSeconds > baselineHighCumulativeSeconds + 0.000001 {
+            return todayCumulativeSeconds - baselineHighCumulativeSeconds
+        }
+        if todayCumulativeSeconds < baselineLowCumulativeSeconds - 0.000001 {
+            return todayCumulativeSeconds - baselineLowCumulativeSeconds
+        }
+        return 0
+    }
 }
 
 struct TodayPaceComparison: Sendable, Equatable, Codable {
     let date: Date
-    let nowHourPosition: Double     // 0.0...24.0
-    let nowMinuteOfDay: Int         // 0...1440
-    let todayElapsedSeconds: Double
-    let baselineAtNowSeconds: Double
-    let baselineFullDaySeconds: Double
+    private(set) var nowHourPosition: Double
     let baselineKind: PaceBaselineKind
     let baselineDaysCount: Int
-    let state: PaceState
+    let baselineWeekendsCount: Int?
     let points: [TodayPacePoint]
 
-    var deltaSeconds: Double { todayElapsedSeconds - baselineAtNowSeconds }
-    var deltaRatio: Double? {
-        guard baselineKind != .none, baselineAtNowSeconds >= 300 else { return nil }
-        return deltaSeconds / baselineAtNowSeconds
+    var nowPoint: TodayPacePoint { point(atHourPosition: nowHourPosition) }
+    var todayElapsedSeconds: Double { nowPoint.todayCumulativeSeconds }
+    var baselineAtNowSeconds: Double { nowPoint.baselineCumulativeSeconds }
+    var baselineLowAtNowSeconds: Double { nowPoint.baselineLowCumulativeSeconds }
+    var baselineHighAtNowSeconds: Double { nowPoint.baselineHighCumulativeSeconds }
+    var baselineFullDaySeconds: Double { points.last?.baselineCumulativeSeconds ?? 0 }
+    var baselineFullDayHighSeconds: Double { points.last?.baselineHighCumulativeSeconds ?? 0 }
+    var deltaFromRangeSeconds: Double { nowPoint.deltaFromRangeSeconds }
+
+    var state: PaceState {
+        guard baselineKind != .none else { return .noBaseline }
+        let delta = deltaFromRangeSeconds
+        if delta > 0 { return .busier }
+        if delta < 0 { return .quieter }
+        return .steady
     }
 
-    func interpolatedBaselineSeconds(atHourPosition x: Double) -> Double {
-        let clamped = max(0.0, min(24.0, x))
-        let lo = Int(floor(clamped))
-        let hi = min(24, Int(ceil(clamped)))
-        guard points.indices.contains(lo), points.indices.contains(hi) else { return baselineFullDaySeconds }
-        if lo == hi { return points[lo].baselineCumulativeSeconds }
-        let t = clamped - Double(lo)
-        let a = points[lo].baselineCumulativeSeconds
-        let b = points[hi].baselineCumulativeSeconds
-        return a + (b - a) * t
-    }
-
-    func interpolatedTodaySeconds(atHourPosition x: Double) -> Double? {
-        let clamped = max(0.0, min(24.0, x))
-        guard clamped <= nowHourPosition + 0.0001 else { return nil }
-        let lo = Int(floor(clamped))
-        let hi = min(24, Int(ceil(clamped)))
-        if hi <= Int(floor(nowHourPosition)),
-           points.indices.contains(lo), points.indices.contains(hi),
-           let a = points[lo].todayCumulativeSeconds,
-           let b = points[hi].todayCumulativeSeconds {
-            if lo == hi { return a }
-            return a + (b - a) * (clamped - Double(lo))
+    func point(atHourPosition x: Double) -> TodayPacePoint {
+        guard let first = points.first, let last = points.last else {
+            return TodayPacePoint(hourPosition: x, todayCumulativeSeconds: 0, baselineCumulativeSeconds: 0,
+                                  baselineLowCumulativeSeconds: 0, baselineHighCumulativeSeconds: 0)
         }
-        guard points.indices.contains(lo), let a = points[lo].todayCumulativeSeconds else {
-            return todayElapsedSeconds
+        if x <= first.hourPosition { return first }
+        if x >= last.hourPosition { return last }
+        var lo = 0
+        var hi = points.count - 1
+        while hi - lo > 1 {
+            let mid = (lo + hi) / 2
+            if points[mid].hourPosition <= x { lo = mid } else { hi = mid }
         }
-        let span = max(0.0001, nowHourPosition - Double(lo))
-        let t = max(0.0, min(1.0, (clamped - Double(lo)) / span))
-        return a + (todayElapsedSeconds - a) * t
+        return points[lo].interpolated(to: points[hi], at: x)
     }
 
-    static func empty(for date: Date) -> TodayPaceComparison {
-        TodayPaceComparison(
-            date: date,
-            nowHourPosition: 0,
-            nowMinuteOfDay: 0,
-            todayElapsedSeconds: 0,
-            baselineAtNowSeconds: 0,
-            baselineFullDaySeconds: 0,
-            baselineKind: .none,
-            baselineDaysCount: 0,
-            state: .noBaseline,
-            points: (0...24).map {
-                TodayPacePoint(id: $0, minuteOfDay: $0 * 60, todayCumulativeSeconds: $0 == 0 ? 0 : nil, baselineCumulativeSeconds: 0)
+    func todaySeconds(atHourPosition x: Double) -> Double? {
+        x <= nowHourPosition ? point(atHourPosition: x).todayCumulativeSeconds : nil
+    }
+
+    func clockMinute(atHourPosition position: Double, calendar: Calendar) -> Int {
+        let nominalMinute = Int((position * 60).rounded())
+        guard let interval = calendar.dateInterval(of: .day, for: date), interval.duration != 86400,
+              position >= 0, position < 24 else { return nominalMinute }
+        let clock = PaceDayClock(interval: interval, calendar: calendar)
+        let hour = Int(position)
+        guard clock.hourBoundaries[hour + 1].timeIntervalSince(clock.hourBoundaries[hour]) > 3600 else {
+            return nominalMinute
+        }
+        let parts = calendar.dateComponents([.hour, .minute, .second], from: clock.cutoff(at: position))
+        return (parts.hour ?? hour) * 60 + (parts.minute ?? 0) + ((parts.second ?? 0) >= 30 ? 1 : 0)
+    }
+
+    func advancing(to time: Date, calendar: Calendar) -> Self {
+        guard !points.isEmpty, let interval = calendar.dateInterval(of: .day, for: date),
+              interval.start <= time, time < interval.end else { return self }
+        let position = PaceDayClock(interval: interval, calendar: calendar).hourPosition(of: time)
+        guard position > nowHourPosition else { return self }
+        var result = self
+        result.nowHourPosition = position
+        return result
+    }
+
+    static func empty(for date: Date) -> Self {
+        Self(date: date, nowHourPosition: 0, baselineKind: .none,
+             baselineDaysCount: 0, baselineWeekendsCount: nil, points: [])
+    }
+
+    static func make(now: Date, for day: Date? = nil, samples: [ListeningSample], calendar: Calendar = .current) -> Self {
+        guard let today = calendar.dateInterval(of: .day, for: day ?? now),
+              let start = calendar.date(byAdding: .day, value: -56, to: today.start) else {
+            return .empty(for: day ?? now)
+        }
+        let todayClock = PaceDayClock(interval: today, calendar: calendar)
+        let nowPosition = todayClock.hourPosition(of: now)
+        let window = DateInterval(start: start, end: today.end)
+        let segments = ListeningReport.resolveDisjointSegments(
+            ListeningReport.orderedSamples(samples, in: window).map {
+                (start: max($0.start, window.start), end: min($0.end, window.end), decibels: $0.decibels)
             }
         )
-    }
 
-    static func make(
-        now: Date,
-        report: ListeningReport,
-        todaySamples: [ListeningSample]? = nil,
-        todayHourlySeconds: [Double]? = nil,
-        device: String = "all",
-        calendar: Calendar = .current
-    ) -> TodayPaceComparison {
-        guard let dayInterval = calendar.dateInterval(of: .day, for: now), dayInterval.duration > 0 else {
-            return .empty(for: now)
+        var intervalIndex = 0
+        func timeline(for interval: DateInterval) -> PaceDayTimeline {
+            var spans: [DateInterval] = []
+            while intervalIndex < segments.count {
+                let segment = segments[intervalIndex]
+                guard segment.start < interval.end else { break }
+                let start = max(interval.start, segment.start)
+                let end = min(interval.end, segment.end)
+                if end > start {
+                    if let last = spans.last, last.end == start {
+                        spans[spans.count - 1] = DateInterval(start: last.start, end: end)
+                    } else {
+                        spans.append(DateInterval(start: start, end: end))
+                    }
+                }
+                guard segment.end <= interval.end else { break }
+                intervalIndex += 1
+            }
+            return PaceDayTimeline(clock: PaceDayClock(interval: interval, calendar: calendar), spans: spans)
         }
-        let dayStart = dayInterval.start
-        let dayEnd = dayInterval.end
-        let clampedNow = min(max(now, dayStart), dayEnd)
-        let isEndOfDay = clampedNow >= dayEnd
-        let currentHour = isEndOfDay ? 24 : min(23, max(0, calendar.component(.hour, from: clampedNow)))
 
-        let hourFraction: Double
-        if isEndOfDay {
-            hourFraction = 0
+        let isWeekend = { (date: Date) in
+            (calendar.component(.weekday, from: date) + 5) % 7 >= 5
+        }
+        let todayIsWeekend = isWeekend(today.start)
+        var history: [PaceDayTimeline] = []
+        var cursor = start
+        while cursor < today.start,
+              let interval = calendar.dateInterval(of: .day, for: cursor), interval.end > cursor {
+            if Task.isCancelled { return .empty(for: today.start) }
+            let day = timeline(for: interval)
+            if day.spans.reduce(0, { $0 + $1.duration }) >= 60 { history.append(day) }
+            cursor = interval.end
+        }
+        let matched = history.filter { isWeekend($0.clock.interval.start) == todayIsWeekend }
+        let referenceDays: [PaceDayTimeline]
+        let kind: PaceBaselineKind
+        if matched.count >= 4 {
+            referenceDays = matched
+            kind = todayIsWeekend ? .weekend : .weekday
+        } else if history.count >= 2 {
+            referenceDays = history
+            kind = .allActive
         } else {
-            let hourInterval = calendar.dateInterval(of: .hour, for: clampedNow)
-            let hourDur = max(60.0, hourInterval?.duration ?? 3600.0)
-            let elapsedInHour = max(0.0, min(hourDur, clampedNow.timeIntervalSince(hourInterval?.start ?? clampedNow)))
-            hourFraction = elapsedInHour / hourDur
+            referenceDays = []
+            kind = .none
         }
-        let nowHourPosition = min(24.0, Double(currentHour) + hourFraction)
-        let nowMinuteOfDay = min(1440, max(0, Int((nowHourPosition * 60.0).rounded())))
 
-        let todayData: (totalSeconds: Double, hourly: [Double])
-        if let samples = todaySamples {
-            todayData = ListeningReport.todayCumulativeUpTo(
-                now: clampedNow, dayInterval: dayInterval, samples: samples, device: device, calendar: calendar
+        let weekendCount: Int?
+        if kind == .weekend {
+            let weekendStarts = referenceDays.map { day in
+                let start = day.clock.interval.start
+                guard calendar.component(.weekday, from: start) == 1,
+                      let saturday = calendar.date(byAdding: .day, value: -1, to: start) else { return start }
+                return calendar.startOfDay(for: saturday)
+            }
+            weekendCount = Set(weekendStarts).count
+        } else {
+            weekendCount = nil
+        }
+
+        let todayTimeline = timeline(for: today)
+        var positions = (0...1440).map { Double($0) / 60 }
+        // Preserve actual session edges on the chart and the exact initial comparison time.
+        positions.append(nowPosition)
+        for day in referenceDays + [todayTimeline] {
+            for span in day.spans {
+                positions.append(day.clock.hourPosition(of: span.start))
+                positions.append(day.clock.hourPosition(of: span.end))
+            }
+        }
+        positions = Array(Set(positions)).sorted()
+        let todayCumulative = todayTimeline.cumulativeSeconds(at: positions)
+        let historyCumulative = referenceDays.map { $0.cumulativeSeconds(at: positions) }
+        var sorted = Array(repeating: 0.0, count: historyCumulative.count)
+
+        func quantile(_ percentile: Double) -> Double {
+            guard !sorted.isEmpty else { return 0 }
+            let index = percentile * Double(sorted.count - 1)
+            let low = Int(index.rounded(.down))
+            let high = Int(index.rounded(.up))
+            return sorted[low] + (sorted[high] - sorted[low]) * (index - Double(low))
+        }
+
+        var points: [TodayPacePoint] = []
+        for i in positions.indices {
+            for day in historyCumulative.indices { sorted[day] = historyCumulative[day][i] }
+            sorted.sort()
+            let point = TodayPacePoint(
+                hourPosition: positions[i],
+                todayCumulativeSeconds: todayCumulative[i],
+                baselineCumulativeSeconds: quantile(0.5),
+                baselineLowCumulativeSeconds: quantile(0.25),
+                baselineHighCumulativeSeconds: quantile(0.75)
             )
-        } else {
-            let provided = (todayHourlySeconds ?? []).prefix(24)
-            let padded = Array(provided) + Array(repeating: 0.0, count: max(0, 24 - provided.count))
-            let limit = isEndOfDay ? 24 : min(24, currentHour + 1)
-            let total = padded.prefix(limit).reduce(0.0, +)
-            todayData = (total, padded)
-        }
-
-        let isTodayWeekend = (calendar.component(.weekday, from: dayStart) + 5) % 7 >= 5
-        let matchedDays = isTodayWeekend ? report.weekendBaselineDays : report.weekdayBaselineDays
-        let matchedHours = isTodayWeekend ? report.weekendBaselineHours : report.weekdayBaselineHours
-        let combined = report.activeDayBaselineHours
-
-        let chosenKind: PaceBaselineKind
-        let chosenDaysCount: Int
-        let baseHours: [Double]
-        if matchedDays >= 2, matchedHours.count == 24 {
-            chosenKind = isTodayWeekend ? .weekend : .weekday
-            chosenDaysCount = matchedDays
-            baseHours = matchedHours
-        } else if combined.activeDays >= 1, combined.hours.count == 24 {
-            chosenKind = .allActive
-            chosenDaysCount = combined.activeDays
-            baseHours = combined.hours
-        } else {
-            chosenKind = .none
-            chosenDaysCount = 0
-            baseHours = Array(repeating: 0.0, count: 24)
-        }
-
-        var cumBase = Array(repeating: 0.0, count: 25)
-        var cumToday = Array(repeating: 0.0, count: 25)
-        for h in 0..<24 {
-            cumBase[h + 1] = cumBase[h] + max(0.0, baseHours[h])
-            cumToday[h + 1] = cumToday[h] + max(0.0, todayData.hourly[h])
-        }
-
-        let baselineAtNow: Double = {
-            if isEndOfDay { return cumBase[24] }
-            return cumBase[currentHour] + max(0.0, baseHours[currentHour]) * hourFraction
-        }()
-        let baselineFullDay = cumBase[24]
-
-        let points: [TodayPacePoint] = (0...24).map { h in
-            let todayCum: Double? = (isEndOfDay || h <= currentHour) ? cumToday[h] : nil
-            return TodayPacePoint(
-                id: h,
-                minuteOfDay: h * 60,
-                todayCumulativeSeconds: todayCum,
-                baselineCumulativeSeconds: cumBase[h]
-            )
-        }
-
-        let paceState: PaceState
-        if chosenKind == .none || baselineFullDay <= 0 {
-            paceState = .noBaseline
-        } else {
-            let delta = todayData.totalSeconds - baselineAtNow
-            if baselineAtNow < 300 {
-                paceState = todayData.totalSeconds >= 600 ? .busier : .steady
-            } else {
-                let ratio = delta / baselineAtNow
-                if abs(delta) < 300 || abs(ratio) < 0.15 {
-                    paceState = .steady
-                } else {
-                    paceState = delta > 0 ? .busier : .quieter
+            if points.count >= 2 {
+                let middle = points[points.count - 1]
+                let interpolated = points[points.count - 2].interpolated(to: point, at: middle.hourPosition)
+                if abs(interpolated.todayCumulativeSeconds - middle.todayCumulativeSeconds) < 0.000001,
+                   abs(interpolated.baselineCumulativeSeconds - middle.baselineCumulativeSeconds) < 0.000001,
+                   abs(interpolated.baselineLowCumulativeSeconds - middle.baselineLowCumulativeSeconds) < 0.000001,
+                   abs(interpolated.baselineHighCumulativeSeconds - middle.baselineHighCumulativeSeconds) < 0.000001 {
+                    points.removeLast()
                 }
             }
+            points.append(point)
         }
+        return Self(date: today.start, nowHourPosition: nowPosition, baselineKind: kind,
+                    baselineDaysCount: referenceDays.count, baselineWeekendsCount: weekendCount, points: points)
+    }
+}
 
-        return TodayPaceComparison(
-            date: dayStart,
-            nowHourPosition: nowHourPosition,
-            nowMinuteOfDay: nowMinuteOfDay,
-            todayElapsedSeconds: todayData.totalSeconds,
-            baselineAtNowSeconds: baselineAtNow,
-            baselineFullDaySeconds: baselineFullDay,
-            baselineKind: chosenKind,
-            baselineDaysCount: chosenDaysCount,
-            state: paceState,
-            points: points
-        )
+private struct PaceDayClock {
+    let interval: DateInterval
+    let calendar: Calendar
+    let hourBoundaries: [Date]
+
+    init(interval: DateInterval, calendar: Calendar) {
+        self.interval = interval
+        self.calendar = calendar
+        if interval.duration == 86400 {
+            hourBoundaries = []
+        } else {
+            hourBoundaries = [interval.start] + (1..<24).map { hour in
+                calendar.date(bySettingHour: hour, minute: 0, second: 0, of: interval.start,
+                              matchingPolicy: .nextTime, repeatedTimePolicy: .first) ?? interval.end
+            } + [interval.end]
+        }
+    }
+
+    func cutoff(at position: Double) -> Date {
+        if position <= 0 { return interval.start }
+        if position >= 24 { return interval.end }
+        if hourBoundaries.isEmpty { return interval.start.addingTimeInterval(position * 3600) }
+        let hour = Int(position)
+        let start = hourBoundaries[hour]
+        let end = hourBoundaries[hour + 1]
+        let fraction = position - Double(hour)
+        let duration = end.timeIntervalSince(start)
+        if duration >= 3600 {
+            return start.addingTimeInterval(fraction * duration)
+        }
+        // A skipped local hour stays flat. In a shortened hour only its remaining clock minutes contribute.
+        return max(start, end.addingTimeInterval((fraction - 1) * 3600))
+    }
+
+    func hourPosition(of time: Date) -> Double {
+        if time <= interval.start { return 0 }
+        if time >= interval.end { return 24 }
+        if hourBoundaries.isEmpty { return time.timeIntervalSince(interval.start) / 3600 }
+        let parts = calendar.dateComponents([.hour, .minute, .second, .nanosecond], from: time)
+        let hour = parts.hour ?? 0
+        let start = hourBoundaries[hour]
+        let duration = hourBoundaries[hour + 1].timeIntervalSince(start)
+        if duration > 3600 {
+            // Spread both occurrences of a repeated wall-clock hour across one chart hour.
+            return Double(hour) + time.timeIntervalSince(start) / duration
+        }
+        return Double(hour) + Double(parts.minute ?? 0) / 60 + Double(parts.second ?? 0) / 3600
+            + Double(parts.nanosecond ?? 0) / 3_600_000_000_000
+    }
+}
+
+private struct PaceDayTimeline {
+    let clock: PaceDayClock
+    let spans: [DateInterval]
+
+    func cumulativeSeconds(at positions: [Double]) -> [Double] {
+        var completed = 0.0
+        var spanIndex = 0
+        return positions.map { position in
+            let cutoff = clock.cutoff(at: position)
+            while spanIndex < spans.count, spans[spanIndex].end <= cutoff {
+                completed += spans[spanIndex].duration
+                spanIndex += 1
+            }
+            guard spanIndex < spans.count else { return completed }
+            return completed + max(0, cutoff.timeIntervalSince(spans[spanIndex].start))
+        }
     }
 }
 
@@ -2023,14 +2088,12 @@ struct VolumeExposureSummary: Sendable, Equatable {
     let loudDaysCount: Int
     let devicesByGentleness: [VolumeDeviceHygiene]
 
-    /// WHO / ITU weekly safe listening allowance at `db` (40h @ 80 dB(A), halving per +3 dB).
+    /// Duration equivalent to one weekly reference dose at a constant level.
     static func weeklyAllowanceHours(atDecibels db: Double) -> Double {
-        let clamped = max(45.0, min(110.0, db))
-        let raw = 40.0 * pow(2.0, (80.0 - clamped) / 3.0)
-        return min(168.0, max(0.01, raw))
+        ListeningReport.weeklyReferenceSeconds(atDecibels: db) / 3600
     }
 
-    /// Remaining weekly safe listening hours at `db` given consumed `weeklySoundDose` (1.0 == 100%).
+    /// Duration equivalent to the unused portion of the weekly reference dose.
     static func remainingWeeklyHours(atDecibels db: Double, consumedDose: Double) -> Double {
         let remaining = max(0.0, 1.0 - max(0.0, consumedDose))
         return weeklyAllowanceHours(atDecibels: db) * remaining
@@ -2075,8 +2138,8 @@ struct VolumeExposureSummary: Sendable, Equatable {
             .sorted { a, b in
                 let dbA = a.decibels ?? 999.0
                 let dbB = b.decibels ?? 999.0
-                if abs(dbA - dbB) > 0.05 { return dbA < dbB }
-                if abs(a.loudShare - b.loudShare) > 0.001 { return a.loudShare < b.loudShare }
+                if dbA != dbB { return dbA < dbB }
+                if a.loudShare != b.loudShare { return a.loudShare < b.loudShare }
                 if a.seconds != b.seconds { return a.seconds > b.seconds }
                 return a.deviceID < b.deviceID
             }

@@ -52,6 +52,7 @@ private struct ListeningHeatmapWidgetView: View {
     private func smallHeatmap(_ snap: ResonanceWidgetSnapshot) -> some View {
         let entries = Array(snap.recent140Days.suffix(63))
         let colors = (0..<5).map { entry.themeColor.heatmapColor(level: $0, isDark: palette.isDark, isAccented: palette.isAccented) }
+        let streak = snap.effectiveCurrentStreak(at: entry.date, calendar: calendar)
 
         return VStack(alignment: .leading, spacing: 6) {
             HStack {
@@ -81,8 +82,8 @@ private struct ListeningHeatmapWidgetView: View {
                     .foregroundStyle(palette.muted)
                     .lineLimit(1)
                 Spacer(minLength: 2)
-                if snap.currentStreak >= 2 {
-                    Text(L10n.fmt("widget.streak_short_fmt", snap.currentStreak))
+                if streak >= 2 {
+                    Text(L10n.fmt("widget.streak_short_fmt", streak))
                         .font(.system(size: 9.5, weight: .bold))
                         .monospacedDigit()
                         .foregroundStyle(palette.amber)

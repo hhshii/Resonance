@@ -767,28 +767,45 @@ enum Palette {
         dark: UIColor(red: 0.530, green: 0.570, blue: 0.650, alpha: 1.0)
     )
 
-    // Active User-Selected Theme Accent (Default: Apple Spatial Sapphire)
+    /// Primary theme accent (default: Apple Spatial Sapphire).
+    /// All single-dimension continuous intensity ramps (annual heatmap, 7x24 schedule, monthly calendar, hourly bars)
+    /// must stay monotonically within this hue and never jump hues at the top tier.
     static var accent: Color { currentTheme.accent }
     static var accentBright: Color { currentTheme.accentBright }
     static var accentDeep: Color { currentTheme.accentDeep }
 
-    // Warm Titanium Amber / Coral (Streaks, 7d Moving Average, Secondary Comparison Series)
+    /// Warm micro-anchor (<5% screen area only): today sun icon, streak flame & 7-day dots,
+    /// 7-day moving average line, 360° dial bead. Never use for card backgrounds or large text blocks.
     static let amber = dynamic(
         light: UIColor(red: 0.949, green: 0.412, blue: 0.165, alpha: 1.0), // #F2692A
         dark: UIColor(red: 1.0, green: 0.569, blue: 0.278, alpha: 1.0)     // #FF9147
     )
     static let timing = amber
 
-    // Calibrated Studio Teal / Emerald (Safe <80 dB Semantic Accent & Tertiary Series)
+    /// Secondary comparison series (weekend vs weekday, second headphone, typical range band) & `<80 dB(A)` safe status.
     static let teal = dynamic(
         light: UIColor(red: 0.047, green: 0.620, blue: 0.580, alpha: 1.0),
         dark: UIColor(red: 0.220, green: 0.820, blue: 0.760, alpha: 1.0)
     )
     static let safe = teal
+
+    /// High-volume warning (`>=80 dB(A)` exposure threshold & alerts only; never use in duration heatmaps).
     static let volume = dynamic(
         light: UIColor(red: 0.86, green: 0.21, blue: 0.20, alpha: 1.0),
         dark: UIColor(red: 1.0, green: 0.36, blue: 0.34, alpha: 1.0)
     )
+
+    /// Returns true when the 1-decimal displayed exposure level meets or exceeds `80.0 dB(A)`
+    /// (prevents `79.96 dB` rendering as `80.0 dB` with a contradictory `<80 dB` safe badge).
+    static func isHighExposure(_ decibels: Double) -> Bool {
+        guard decibels.isFinite else { return false }
+        return (decibels * 10.0).rounded() / 10.0 >= 80.0
+    }
+
+    /// Typed semantic color for sound-level thresholds (`>=80.0 dB(A)` warning vs `<80.0 dB(A)` safe).
+    static func exposureColor(for decibels: Double) -> Color {
+        isHighExposure(decibels) ? volume : teal
+    }
 
     static func barGradient(highlighted: Bool) -> LinearGradient {
         LinearGradient(
@@ -817,7 +834,7 @@ enum Palette {
             return scheme == .dark
                 ? [Color(red: 0.14, green: 0.44, blue: 0.92).opacity(0.46), Color(red: 0.08, green: 0.24, blue: 0.56).opacity(0.18), .clear]
                 : [Color(red: 0.58, green: 0.78, blue: 1.0).opacity(0.44), Color(red: 0.84, green: 0.91, blue: 1.0).opacity(0.22), .clear]
-        case .airPodsOpen, .airPodsClassic, .genericOpenEar:
+        case .airPodsOpen, .airPodsClassic, .genericOpenEar, .genericEarClip:
             // Pure Daylight Mist & Crisp Cobalt
             return scheme == .dark
                 ? [Color(red: 0.16, green: 0.54, blue: 0.66).opacity(0.42), Color(red: 0.08, green: 0.28, blue: 0.38).opacity(0.16), .clear]
@@ -989,10 +1006,22 @@ final class HardwareRenderCache: @unchecked Sendable {
     static let shared = HardwareRenderCache()
     private let cache = NSCache<NSString, UIImage>()
     private let prewarmLock = OSAllocatedUnfairLock<Set<String>>(initialState: [])
+    private let inFlightLock = OSAllocatedUnfairLock<[String: Task<UIImage?, Never>]>(initialState: [:])
+    private let scaleLock = OSAllocatedUnfairLock<CGFloat>(initialState: 3.0)
 
     private init() {
         cache.countLimit = 320
         cache.totalCostLimit = 64 * 1024 * 1024
+    }
+
+    func updateDisplayScale(_ scale: CGFloat) {
+        guard scale > 0 else { return }
+        let clamped = min(3.0, max(2.0, scale))
+        scaleLock.withLock { $0 = clamped }
+    }
+
+    private var activeScale: CGFloat {
+        scaleLock.withLock { $0 }
     }
 
     private func metrics(for size: CGFloat) -> (quantized: Int, qSize: CGFloat, pad: CGFloat) {
@@ -1044,11 +1073,12 @@ final class HardwareRenderCache: @unchecked Sendable {
         if let hit = cache.object(forKey: key) {
             return (hit, scaledPad)
         }
-        guard let source = Self.loadHardwareSourceImage(named: assetName, maxPixelSize: Int(ceil(m.qSize * 3.0))) else { return nil }
+        let renderScale = activeScale
+        guard let source = Self.loadHardwareSourceImage(named: assetName, maxPixelSize: Int(ceil(m.qSize * renderScale))) else { return nil }
 
         let totalSide = m.qSize + m.pad * 2
         let format = UIGraphicsImageRendererFormat()
-        format.scale = 3.0
+        format.scale = renderScale
         format.opaque = false
 
         let rendered = UIGraphicsImageRenderer(size: CGSize(width: totalSide, height: totalSide), format: format).image { ctx in
@@ -1080,34 +1110,69 @@ final class HardwareRenderCache: @unchecked Sendable {
     }
 
     func renderAsync(assetName: String, size: CGFloat, isDark: Bool) async -> (image: UIImage, pad: CGFloat)? {
-        if let hit = cached(assetName: assetName, size: size, isDark: isDark) {
-            return hit
+        let m = metrics(for: size)
+        let scaledPad = m.pad * (size / m.qSize)
+        let key = cacheKey(assetName: assetName, quantized: m.quantized, isDark: isDark)
+        if let hit = cache.object(forKey: key) {
+            return (hit, scaledPad)
         }
-        return await Task.detached(priority: .userInitiated) { [weak self] in
-            self?.rendered(assetName: assetName, size: size, isDark: isDark)
-        }.value
+        let keyStr = key as String
+        let task: Task<UIImage?, Never> = inFlightLock.withLock { inflight in
+            if let existing = inflight[keyStr] {
+                return existing
+            }
+            let created = Task.detached(priority: .userInitiated) { [weak self] () -> UIImage? in
+                guard let self else { return nil }
+                defer {
+                    _ = self.inFlightLock.withLock { $0.removeValue(forKey: keyStr) }
+                }
+                return self.rendered(assetName: assetName, size: m.qSize, isDark: isDark)?.image
+            }
+            inflight[keyStr] = created
+            return created
+        }
+        guard let image = await task.value else { return nil }
+        return (image, scaledPad)
     }
 
     /// Warms standard Gear gallery & list sizes on a background thread so tab switches hit RAM directly.
     func prewarm(headphones: [Headphones]) {
-        let thumbAssets = Array(Set(headphones.prefix(16).map(\.productAssetName)))
-        let heroAssets = Set(headphones.prefix(6).map(\.productAssetName))
-        guard !thumbAssets.isEmpty else { return }
-        let pending = prewarmLock.withLock { warmed -> [String] in
-            var todo: [String] = []
-            for asset in thumbAssets where warmed.insert(asset).inserted {
-                todo.append(asset)
-            }
-            return todo
-        }
-        guard !pending.isEmpty else { return }
+        let slice = Array(headphones.prefix(16))
+        guard !slice.isEmpty else { return }
         Task.detached(priority: .utility) { [weak self] in
             guard let self else { return }
-            let currentDark = await MainActor.run { () -> Bool in
+            let (currentDark, scale) = await MainActor.run { () -> (Bool, CGFloat) in
                 let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
                 let keyWindow = scenes.flatMap(\.windows).first(where: \.isKeyWindow) ?? scenes.flatMap(\.windows).first
-                let style = keyWindow?.traitCollection.userInterfaceStyle ?? UITraitCollection.current.userInterfaceStyle
-                return style == .dark
+                let traits = keyWindow?.traitCollection ?? UITraitCollection.current
+                return (traits.userInterfaceStyle == .dark, traits.displayScale)
+            }
+            self.updateDisplayScale(scale)
+
+            var thumbAssets: [String] = []
+            var seenThumb: Set<String> = []
+            var heroAssets: Set<String> = []
+            for (idx, hp) in slice.enumerated() {
+                let asset = hp.productAssetName
+                if seenThumb.insert(asset).inserted {
+                    thumbAssets.append(asset)
+                }
+                if idx < 6 {
+                    heroAssets.insert(asset)
+                }
+            }
+
+            let pending = self.prewarmLock.withLock { warmed -> [String] in
+                var todo: [String] = []
+                for asset in thumbAssets {
+                    let warmKey = "\(asset)#\(currentDark ? 1 : 0)"
+                    let stillCached = self.cached(assetName: asset, size: 48, isDark: currentDark) != nil
+                    if !stillCached || warmed.insert(warmKey).inserted {
+                        warmed.insert(warmKey)
+                        todo.append(asset)
+                    }
+                }
+                return todo
             }
             for asset in pending {
                 _ = self.rendered(assetName: asset, size: 48, isDark: currentDark)
@@ -1120,7 +1185,7 @@ final class HardwareRenderCache: @unchecked Sendable {
     }
 }
 
-// MARK: - Photorealistic Studio Hardware Render (Zero Offscreen Shadow Passes, Off-Main Decode + Blur-to-Sharp Reveal)
+// MARK: - Photorealistic Studio Hardware Render (Zero Offscreen Shadow Passes, Off-Main Decode + Smooth Reveal)
 
 private struct HardwareLoadingPlaceholder: View {
     let fallbackSymbol: String
@@ -1152,7 +1217,6 @@ private struct HardwareLoadingPlaceholder: View {
                 .scaledToFit()
                 .padding(size * 0.23)
                 .foregroundStyle(.secondary.opacity(isDark ? (pulse ? 0.52 : 0.28) : (pulse ? 0.46 : 0.24)))
-                .blur(radius: size >= 90 ? 1.2 : 0.5)
                 .frame(width: size, height: size)
         }
         .onAppear {
@@ -1160,6 +1224,11 @@ private struct HardwareLoadingPlaceholder: View {
             withAnimation(.easeInOut(duration: 1.05).repeatForever(autoreverses: true)) {
                 pulse = true
             }
+        }
+        .onDisappear {
+            var t = Transaction()
+            t.disablesAnimations = true
+            withTransaction(t) { pulse = false }
         }
     }
 }
@@ -1191,6 +1260,7 @@ struct HardwareProductView: View {
              "HardwareHeadphonesStudio",
              "HardwareGenericOverEar",
              "HardwareGenericInEar",
+             "HardwareGenericEarClip",
              "HardwareHuaweiFreeBudsPro4",
              "HardwareHuaweiFreeBudsOpen",
              "HardwareHuaweiFreeClip",
@@ -1332,8 +1402,7 @@ struct HardwareProductView: View {
                     .scaledToFit()
                     .frame(width: size + ready.pad * 2, height: size + ready.pad * 2)
                     .opacity(isInstantReady ? 1.0 : 0.0)
-                    .scaleEffect(isInstantReady || reduceMotion ? 1.0 : 0.93)
-                    .blur(radius: isInstantReady || reduceMotion ? 0 : (size >= 90 ? 12 : 6))
+                    .scaleEffect(isInstantReady || reduceMotion ? 1.0 : 0.96)
             }
         }
         .frame(width: size, height: size)
@@ -1371,7 +1440,7 @@ struct HardwareProductView: View {
                 } else {
                     await Task.yield()
                     guard !Task.isCancelled else { return }
-                    withAnimation(.easeOut(duration: 0.30)) {
+                    withAnimation(.smooth(duration: 0.26, extraBounce: 0.0)) {
                         revealedKey = key
                         isSharpRevealed = true
                     }
@@ -1628,7 +1697,7 @@ struct LivingAcousticCore: View {
                             Image(systemName: "waveform")
                                 .font(.system(size: 10, weight: .bold))
                                 .foregroundStyle(accent)
-                                .symbolEffect(.variableColor.iterative.reversing, options: .repeating, isActive: animated && !reduceMotion)
+                                .symbolEffect(.variableColor.iterative.reversing, options: .repeating, isActive: animated && !reduceMotion && scenePhase == .active)
                         }
                         Text(badgeText)
                             .font(.caption2.weight(.semibold))
@@ -1723,11 +1792,33 @@ struct AcousticProgressBar: View {
     var body: some View {
         let _ = themeColor
         let clamped = min(max(fraction, 0), 1)
+        AnimatableProgressCanvas(
+            fraction: clamped,
+            color: color,
+            trackColor: trackColor
+        )
+        .frame(height: height)
+        .animation(reduceMotion ? nil : .smooth(duration: 0.36, extraBounce: 0.0), value: clamped)
+        .accessibilityHidden(true)
+    }
+}
+
+private struct AnimatableProgressCanvas: View, Animatable {
+    var fraction: Double
+    let color: Color
+    let trackColor: Color
+
+    var animatableData: Double {
+        get { fraction }
+        set { fraction = newValue }
+    }
+
+    var body: some View {
         Canvas { ctx, size in
             let radius = size.height / 2
             ctx.fill(Path(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: radius), with: .color(trackColor))
-            if clamped > 0 {
-                let fillW = min(size.width, max(size.height, size.width * clamped))
+            if fraction > 0.001 {
+                let fillW = min(size.width, max(size.height, size.width * fraction))
                 let fillRect = CGRect(x: 0, y: 0, width: fillW, height: size.height)
                 ctx.fill(
                     Path(roundedRect: fillRect, cornerRadius: radius),
@@ -1739,9 +1830,6 @@ struct AcousticProgressBar: View {
                 )
             }
         }
-        .frame(height: height)
-        .animation(reduceMotion ? nil : Motion.fluid, value: clamped)
-        .accessibilityHidden(true)
     }
 }
 
@@ -1755,8 +1843,20 @@ struct TactileSegmentedBar<Option: Hashable & Identifiable>: View {
     let label: (Option) -> String
     let optionId: (Option) -> String
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
-        Picker(title, selection: $selection) {
+        let animatedSelection = Binding<Option>(
+            get: { selection },
+            set: { newValue in
+                guard newValue != selection else { return }
+                TactileEngine.shared.faderDetent()
+                withAnimation(reduceMotion ? nil : .smooth(duration: 0.24, extraBounce: 0.0)) {
+                    selection = newValue
+                }
+            }
+        )
+        Picker(title, selection: animatedSelection) {
             ForEach(options) { option in
                 Text(label(option)).tag(option).accessibilityIdentifier(optionId(option))
             }
@@ -2000,8 +2100,7 @@ struct OperableTrendChart: View {
         let totalItems = totalCount(for: unit, periods: periods)
         let effectiveVisibleCount = max(1, min(totalItems, unit.pageSize))
         let maxScroll = max(0, totalItems - effectiveVisibleCount)
-        let defaultScroll = computeDefaultScrollIndex(for: unit, periods: periods)
-        let currentScroll = scrollIndex ?? defaultScroll
+        let currentScroll: CGFloat = scrollIndex ?? computeDefaultScrollIndex(for: unit, periods: periods)
         let clampedWindowStart = totalItems > 0
             ? max(0, min(maxScroll, Int(round(currentScroll))))
             : 0
@@ -2095,7 +2194,7 @@ struct OperableTrendChart: View {
                                     to: g,
                                     currentPeriods: periods,
                                     currentScroll: currentScroll,
-                                    defaultScroll: defaultScroll,
+                                    defaultScroll: scrollIndex ?? computeDefaultScrollIndex(for: unit, periods: periods),
                                     focusedIdx: focusedIdx
                                 )
                             } label: {
@@ -2210,42 +2309,13 @@ struct OperableTrendChart: View {
 
             // Apple Health-Caliber Continuous Scrollable Bar Chart + Dynamic @Animatable Y-Axis + Liquid Glass Loupe + Pinch-to-Zoom
             if totalItems > 0 && !typeSize.isAccessibilitySize {
-                let windowPoints: [StudioAudioGraphPoint] = (clampedWindowStart...max(clampedWindowStart, clampedWindowEnd)).compactMap { idx in
-                    guard idx >= 0 && idx < totalItems else { return nil }
-                    return StudioAudioGraphPoint(
-                        label: periodHeading(itemDate(at: idx, periods: periods)),
-                        value: itemSeconds(at: idx, periods: periods) / 60.0
-                    )
-                }
-                let maPoints: [StudioAudioGraphPoint] = (showRollingAvg && unit == .day)
-                    ? (clampedWindowStart...max(clampedWindowStart, clampedWindowEnd)).compactMap { idx in
-                        guard idx >= 0 && idx < totalItems, report.insights.rollingAverage.indices.contains(idx) else { return nil }
-                        return StudioAudioGraphPoint(
-                            label: periodHeading(itemDate(at: idx, periods: periods)),
-                            value: report.insights.rollingAverage[idx] / 60.0
-                        )
-                    }
-                    : []
-                let trendDescriptor = StudioAudioGraphDescriptor.duration(
-                    StudioDurationSeriesAudioGraph(
-                        title: title,
-                        summary: windowStats.avg > 0 ? L10n.fmt("chart.window_avg_fmt", duration(windowStats.avg)) : nil,
-                        xAxisTitle: unit.localizedLabel,
-                        seriesName: L10n.tr("lens.duration"),
-                        points: windowPoints,
-                        secondarySeriesName: maPoints.isEmpty ? nil : L10n.tr("chart.ma7"),
-                        secondaryPoints: maPoints,
-                        isContinuous: false
-                    )
-                )
-
                 VStack(spacing: 8) {
                     continuousHealthPlot(
                         periods: periods,
                         totalItems: totalItems,
                         effectiveVisibleCount: effectiveVisibleCount,
                         maxScroll: maxScroll,
-                        defaultScroll: defaultScroll,
+                        defaultScroll: scrollIndex ?? computeDefaultScrollIndex(for: unit, periods: periods),
                         currentScroll: currentScroll,
                         yMaxHours: animatedYMax,
                         activeIdx: activeIdx,
@@ -2253,7 +2323,36 @@ struct OperableTrendChart: View {
                         resetToken: resetToken
                     )
                     .frame(height: plotHeight)
-                    .studioAudioGraph(trendDescriptor)
+                    .studioAudioGraph(lazy: {
+                        let windowPoints: [StudioAudioGraphPoint] = (clampedWindowStart...max(clampedWindowStart, clampedWindowEnd)).compactMap { idx in
+                            guard idx >= 0 && idx < totalItems else { return nil }
+                            return StudioAudioGraphPoint(
+                                label: periodHeading(itemDate(at: idx, periods: periods)),
+                                value: itemSeconds(at: idx, periods: periods) / 60.0
+                            )
+                        }
+                        let maPoints: [StudioAudioGraphPoint] = (showRollingAvg && unit == .day)
+                            ? (clampedWindowStart...max(clampedWindowStart, clampedWindowEnd)).compactMap { idx in
+                                guard idx >= 0 && idx < totalItems, report.insights.rollingAverage.indices.contains(idx) else { return nil }
+                                return StudioAudioGraphPoint(
+                                    label: periodHeading(itemDate(at: idx, periods: periods)),
+                                    value: report.insights.rollingAverage[idx] / 60.0
+                                )
+                            }
+                            : []
+                        return .duration(
+                            StudioDurationSeriesAudioGraph(
+                                title: title,
+                                summary: windowStats.avg > 0 ? L10n.fmt("chart.window_avg_fmt", duration(windowStats.avg)) : nil,
+                                xAxisTitle: unit.localizedLabel,
+                                seriesName: L10n.tr("lens.duration"),
+                                points: windowPoints,
+                                secondarySeriesName: maPoints.isEmpty ? nil : L10n.tr("chart.ma7"),
+                                secondaryPoints: maPoints,
+                                isContinuous: false
+                            )
+                        )
+                    })
                     .accessibilityIdentifier("\(accessibilityPrefix)-plot")
                     .accessibilityAdjustableAction { direction in
                         switch direction {
@@ -2281,7 +2380,7 @@ struct OperableTrendChart: View {
                                             to: target,
                                             currentPeriods: periods,
                                             currentScroll: currentScroll,
-                                            defaultScroll: defaultScroll,
+                                            defaultScroll: scrollIndex ?? computeDefaultScrollIndex(for: unit, periods: periods),
                                             focusedIdx: focusedIdx
                                         )
                                     }
@@ -2293,7 +2392,7 @@ struct OperableTrendChart: View {
                                             to: target,
                                             currentPeriods: periods,
                                             currentScroll: currentScroll,
-                                            defaultScroll: defaultScroll,
+                                            defaultScroll: scrollIndex ?? computeDefaultScrollIndex(for: unit, periods: periods),
                                             focusedIdx: focusedIdx
                                         )
                                     }
@@ -2609,33 +2708,54 @@ struct OperableTrendChart: View {
     }
 }
 
-@Observable
-private final class HourlyScrubState {
-    var hour: Int?
-    var isDragging = false
-}
-
-// MARK: - Luminous Continuous 24-Hour Circadian Soundwave Chart (Replaces Blunt Grey Sticks!)
+// MARK: - Precision 24-Hour Capsule Bar Chart (24-Hour Distribution)
 
 struct OperableHourlyChart: View {
     let hours: [Double]
     let duration: (Double) -> String
     var title: String = L10n.tr("chart.hourly_title")
     var fillsHeight: Bool = false
+    /// When set (e.g. 3600s for Today's single-day view), fixes the Y-axis ceiling to 1 hour.
+    var fixedCeilingSeconds: Double? = nil
+    /// Optional current clock hour (0...23) for single-day Today view.
+    var currentHour: Int? = nil
+    var externalFocusedHour: Binding<Int?>? = nil
+    var animateReveal: Bool = true
     var onOpenDetail: (() -> Void)? = nil
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @Environment(\.colorScheme) private var scheme
     @Environment(\.locale) private var locale
     @Environment(\.appThemeColor) private var themeColor
-    @State private var scrubState = HourlyScrubState()
+    @State private var localFocusedHour: Int?
+    @State private var isScrubbing = false
+    @State private var revealProgress: Double = 0
+
+    private static let niceCeilings: [Double] = [
+        600, 1200, 1800, 3600,
+        7200, 10800, 14400, 21600, 28800, 36000,
+        43200, 57600, 72000, 86400,
+        108000, 144000, 216000, 288000, 360000, 540000, 720000
+    ]
+
+    private var focusedHour: Int? {
+        get { externalFocusedHour?.wrappedValue ?? localFocusedHour }
+        nonmutating set {
+            if let externalFocusedHour {
+                externalFocusedHour.wrappedValue = newValue
+            } else {
+                localFocusedHour = newValue
+            }
+        }
+    }
 
     private var plotHeight: CGFloat {
-        if verticalSizeClass == .compact { return 124 }
-        if horizontalSizeClass == .regular && verticalSizeClass == .regular { return 188 }
-        return 148
+        if verticalSizeClass == .compact { return 108 }
+        if horizontalSizeClass == .regular && verticalSizeClass == .regular { return 148 }
+        return 126
     }
 
     private var peakHour: Int {
@@ -2644,6 +2764,19 @@ struct OperableHourlyChart: View {
 
     private var totalSeconds: Double {
         hours.reduce(0, +)
+    }
+
+    private var ceilingSeconds: Double {
+        if let fixed = fixedCeilingSeconds, fixed > 0 {
+            return fixed
+        }
+        let rawMax = hours.max() ?? 0
+        guard rawMax > 0 else { return 3600 }
+        let target = rawMax * 1.06
+        if let match = Self.niceCeilings.first(where: { $0 >= target }) {
+            return match
+        }
+        return ceil(target / 72000.0) * 72000.0
     }
 
     private var audioGraphDescriptor: StudioAudioGraphDescriptor {
@@ -2663,14 +2796,38 @@ struct OperableHourlyChart: View {
                 xAxisTitle: L10n.tr("dial.title"),
                 seriesName: L10n.tr("lens.duration"),
                 points: points,
-                isContinuous: true
+                isContinuous: false
             )
         )
+    }
+
+    private func resetFocus() {
+        guard focusedHour != nil else { return }
+        TactileEngine.shared.faderDetent()
+        withAnimation(reduceMotion ? nil : Motion.snappy) {
+            focusedHour = nil
+            isScrubbing = false
+        }
+    }
+
+    private func selectHour(_ hour: Int, allowToggleOff: Bool) {
+        if allowToggleOff && focusedHour == hour {
+            resetFocus()
+            return
+        }
+        guard focusedHour != hour else { return }
+        let sec = hours.indices.contains(hour) ? hours[hour] : 0
+        let norm = Float(min(max(sec / max(ceilingSeconds, 1), 0.22), 1.0))
+        TactileEngine.shared.dialTick(intensityNormalized: norm)
+        withAnimation(reduceMotion ? nil : Motion.snappy) {
+            focusedHour = hour
+        }
     }
 
     var body: some View {
         let _ = locale
         let _ = themeColor
+        let activeHour = focusedHour ?? peakHour
 
         SculptedBentoCard(padding: 20, cornerRadius: 28, spacing: 14, fillsHeight: fillsHeight) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -2695,99 +2852,124 @@ struct OperableHourlyChart: View {
                     .accessibilityIdentifier("open-hourly-detail")
                 }
             }
+            .contentShape(Rectangle())
+            .onTapGesture { resetFocus() }
 
             HourlyReadoutHeader(
                 hours: hours,
                 peakHour: peakHour,
                 totalSeconds: totalSeconds,
-                scrubState: scrubState,
-                duration: duration,
-                reduceMotion: reduceMotion
+                focusedHour: focusedHour,
+                duration: duration
             )
+            .contentShape(Rectangle())
+            .onTapGesture { resetFocus() }
+
+            if fillsHeight {
+                Spacer(minLength: 0)
+            }
 
             if !typeSize.isAccessibilitySize {
-                let maxSec = max(hours.max() ?? 1, 1)
-                Chart {
-                    ForEach(0..<24, id: \.self) { h in
-                        let val = hours[h] / maxSec
-                        AreaMark(
-                            x: .value("Hour", h),
-                            y: .value("Duration", val)
-                        )
-                        .interpolationMethod(.catmullRom)
-                        .foregroundStyle(
-                            LinearGradient(
-                                colors: [Palette.accent.opacity(0.36), Palette.accentBright.opacity(0.06), .clear],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
+                let topLabel = L10n.compactLoupeDuration(ceilingSeconds)
+                let midLabel = L10n.compactLoupeDuration(ceilingSeconds * 0.5)
+                GeometryReader { geo in
+                    let m = HourlyBarLayout.metrics(for: geo.size)
+                    ZStack(alignment: .topLeading) {
+                        HourlyBarStaticBackdropCanvas(
+                            topLabel: topLabel,
+                            midLabel: midLabel,
+                            isDark: scheme == .dark
                         )
 
-                        LineMark(
-                            x: .value("Hour", h),
-                            y: .value("Duration", val)
+                        HourlyBarPlotCanvas(
+                            hours: hours,
+                            ceilingSeconds: ceilingSeconds,
+                            peakHour: peakHour,
+                            selectedHour: focusedHour,
+                            isScrubbing: isScrubbing,
+                            accent: Palette.accent,
+                            accentBright: Palette.accentBright,
+                            accentDeep: Palette.accentDeep,
+                            isDark: scheme == .dark,
+                            revealProgress: (reduceMotion || !animateReveal) ? 1.0 : revealProgress,
+                            focusProgress: focusedHour != nil ? 1.0 : 0.0
                         )
-                        .interpolationMethod(.catmullRom)
-                        .foregroundStyle(
-                            totalSeconds > 0
-                                ? LinearGradient(
-                                    colors: [Palette.accentBright, Palette.accent],
-                                    startPoint: .leading,
-                                    endPoint: .trailing
-                                )
-                                : LinearGradient(
-                                    colors: [Palette.hairline, Palette.hairline],
-                                    startPoint: .leading,
-                                    endPoint: .trailing
-                                )
-                        )
-                        .lineStyle(StrokeStyle(lineWidth: totalSeconds > 0 ? 2.6 : 1.5, lineCap: .round))
-                    }
-                }
-                .chartXScale(domain: 0...23)
-                .chartYScale(domain: 0...1.15)
-                .chartYAxis(.hidden)
-                .animation(reduceMotion ? nil : .spring(duration: 0.48, bounce: 0.08), value: hours)
-                .chartXAxis {
-                    AxisMarks(values: [0, 6, 12, 18, 23]) { value in
-                        if let h = value.as(Int.self) {
-                            AxisValueLabel {
-                                Text(L10n.hourAxis(h))
-                                    .font(.caption2)
+                        .animation(reduceMotion ? nil : .spring(duration: 0.24, bounce: 0.0), value: focusedHour != nil)
+
+                        if isScrubbing, let hr = focusedHour {
+                            let sec = hours.indices.contains(hr) ? hours[hr] : 0
+                            let cx = m.barCenterX(for: hr)
+                            let clampedX = min(max(64, cx), max(64, m.plotW - 64))
+                            HStack(spacing: 6) {
+                                Text(String(format: "%02d:00–%02d:00", hr, hr + 1))
+                                    .font(.caption2.weight(.semibold))
                                     .monospacedDigit()
-                                    .foregroundStyle(Palette.subtleInk)
+                                    .foregroundStyle(Palette.muted)
+                                Text(sec > 0 ? L10n.compactLoupeDuration(sec) : "—")
+                                    .font(.caption.weight(.bold))
+                                    .monospacedDigit()
+                                    .foregroundStyle(sec > 0 ? Color.primary : Palette.muted)
                             }
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .studioFloatingLoupe()
+                            .position(x: clampedX, y: max(14, m.plotTop + 10))
+                            .allowsHitTesting(false)
                         }
+
+                        HourlyMatrixGestureOverlay(
+                            onTap: { pt, size in
+                                if let hr = HourlyBarLayout.hour(at: pt, in: size) {
+                                    if isScrubbing { isScrubbing = false }
+                                    selectHour(hr, allowToggleOff: true)
+                                } else {
+                                    resetFocus()
+                                }
+                            },
+                            onScrub: { pt, size in
+                                guard let hr = HourlyBarLayout.hour(at: pt, in: size, clampToGrid: true) else { return }
+                                if !isScrubbing { isScrubbing = true }
+                                selectHour(hr, allowToggleOff: false)
+                            },
+                            onScrubEnd: {
+                                guard isScrubbing else { return }
+                                withAnimation(reduceMotion ? nil : Motion.snappy) {
+                                    isScrubbing = false
+                                }
+                            }
+                        )
                     }
                 }
-                .chartOverlay { proxy in
-                    HourlyChartScrubOverlay(
-                        proxy: proxy,
-                        hours: hours,
-                        peakHour: peakHour,
-                        maxSec: maxSec,
-                        totalSeconds: totalSeconds,
-                        scrubState: scrubState,
-                        duration: duration,
-                        reduceMotion: reduceMotion
-                    )
+                .frame(height: plotHeight)
+                .task {
+                    guard revealProgress < 0.999 else { return }
+                    if reduceMotion || !animateReveal {
+                        revealProgress = 1.0
+                        return
+                    }
+                    try? await Task.sleep(for: .milliseconds(60))
+                    guard !Task.isCancelled else { return }
+                    withAnimation(.timingCurve(0.22, 0.85, 0.32, 1.0, duration: 0.72)) {
+                        revealProgress = 1.0
+                    }
                 }
-                .frame(minHeight: plotHeight, maxHeight: fillsHeight ? .infinity : plotHeight)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(title)
                 .accessibilityValue(
                     totalSeconds > 0
-                        ? "\(String(format: "%02d:00–%02d:00", scrubState.hour ?? peakHour, (scrubState.hour ?? peakHour) + 1)), \(duration(hours[scrubState.hour ?? peakHour]))"
+                        ? "\(String(format: "%02d:00–%02d:00", activeHour, activeHour + 1)), \(duration(hours.indices.contains(activeHour) ? hours[activeHour] : 0))"
                         : L10n.tr("chart.hourly_no_data")
                 )
-                .studioAudioGraph(audioGraphDescriptor)
+                .studioAudioGraph(lazy: { audioGraphDescriptor })
                 .accessibilityAdjustableAction { direction in
-                    let current = scrubState.hour ?? peakHour
+                    let current = focusedHour ?? peakHour
                     let next = direction == .increment ? (current + 1) % 24 : (current + 23) % 24
-                    let norm = Float(min(max(hours[next] / maxSec, 0.2), 1.0))
-                    TactileEngine.shared.dialTick(intensityNormalized: norm)
-                    scrubState.hour = next
+                    selectHour(next, allowToggleOff: false)
                 }
+            }
+
+            if fillsHeight {
+                Spacer(minLength: 0)
             }
         }
     }
@@ -2797,12 +2979,11 @@ private struct HourlyReadoutHeader: View {
     let hours: [Double]
     let peakHour: Int
     let totalSeconds: Double
-    let scrubState: HourlyScrubState
+    let focusedHour: Int?
     let duration: (Double) -> String
-    let reduceMotion: Bool
 
     var body: some View {
-        let activeHour = scrubState.hour ?? peakHour
+        let activeHour = focusedHour ?? peakHour
         let activeSec = hours.indices.contains(activeHour) ? hours[activeHour] : 0
         let activeShare = totalSeconds > 0 ? activeSec / totalSeconds : 0
 
@@ -2820,13 +3001,13 @@ private struct HourlyReadoutHeader: View {
                             .minimumScaleFactor(0.75)
                     }
                 }
-                Text(scrubState.hour != nil
+                Text(focusedHour != nil
                      ? String(format: "%02d:00–%02d:00", activeHour, activeHour + 1)
                      : (totalSeconds > 0
                         ? L10n.fmt("chart.daily_peak_fmt", String(format: "%02d:00–%02d:00", peakHour, peakHour + 1))
                         : "00:00–24:00"))
                     .font(.caption.weight(.medium))
-                    .foregroundStyle(scrubState.hour != nil ? Palette.accent : Palette.muted)
+                    .foregroundStyle(focusedHour != nil ? Palette.accent : Palette.muted)
                     .monospacedDigit()
             }
             Spacer()
@@ -2843,85 +3024,332 @@ private struct HourlyReadoutHeader: View {
     }
 }
 
-private struct HourlyChartScrubOverlay: View {
-    let proxy: ChartProxy
-    let hours: [Double]
-    let peakHour: Int
-    let maxSec: Double
-    let totalSeconds: Double
-    let scrubState: HourlyScrubState
-    let duration: (Double) -> String
-    let reduceMotion: Bool
+private enum HourlyBarLayout {
+    struct Metrics {
+        let plotW: CGFloat
+        let colStep: CGFloat
+        let barW: CGFloat
+        let plotTop: CGFloat
+        let plotBottom: CGFloat
+        let plotH: CGFloat
+
+        func barCenterX(for hour: Int) -> CGFloat {
+            (CGFloat(hour) + 0.5) * colStep
+        }
+    }
+
+    static func metrics(for size: CGSize) -> Metrics {
+        let rightAxisW: CGFloat = 40
+        let axisGap: CGFloat = 8
+        let topPad: CGFloat = 8
+        let bottomAxisH: CGFloat = 22
+        let plotW = max(1, size.width - rightAxisW - axisGap)
+        let plotTop = topPad
+        let plotBottom = max(topPad + 1, size.height - bottomAxisH)
+        let plotH = max(1, plotBottom - plotTop)
+        let colStep = plotW / 24.0
+        let barW = max(3.5, min(11.0, colStep * 0.62))
+        return Metrics(
+            plotW: plotW,
+            colStep: colStep,
+            barW: barW,
+            plotTop: plotTop,
+            plotBottom: plotBottom,
+            plotH: plotH
+        )
+    }
+
+    static func hour(at point: CGPoint, in size: CGSize, clampToGrid: Bool = false) -> Int? {
+        let m = metrics(for: size)
+        if !clampToGrid {
+            guard point.x >= -4,
+                  point.x <= m.plotW + 4,
+                  point.y >= m.plotTop - 8,
+                  point.y <= m.plotBottom + 8 else {
+                return nil
+            }
+        }
+        let clampedX = min(max(point.x, 0), max(0, m.plotW - 0.01))
+        return max(0, min(23, Int(floor(clampedX / m.colStep))))
+    }
+}
+
+private struct HourlyBarStaticBackdropCanvas: View {
+    let topLabel: String
+    let midLabel: String
+    let isDark: Bool
 
     var body: some View {
-        let activeHour = scrubState.hour ?? peakHour
-        let activeVal = hours.indices.contains(activeHour) ? hours[activeHour] / maxSec : 0
+        Canvas { context, size in
+            let m = HourlyBarLayout.metrics(for: size)
+            let gridInk = isDark ? Color.white : Color(red: 0.07, green: 0.09, blue: 0.14)
+            let vGuideColor = gridInk.opacity(isDark ? 0.075 : 0.06)
+            let hGuideColor = gridInk.opacity(isDark ? 0.11 : 0.085)
+            let baselineColor = gridInk.opacity(isDark ? 0.16 : 0.12)
+            let axisTextColor = gridInk.opacity(isDark ? 0.46 : 0.45)
 
-        GeometryReader { geo in
-            if let anchor = proxy.plotFrame {
-                let plot = geo[anchor]
-                ZStack(alignment: .topLeading) {
-                    if totalSeconds > 0, let ptX = proxy.position(forX: activeHour), let ptY = proxy.position(forY: activeVal) {
-                        Path { path in
-                            path.move(to: CGPoint(x: plot.minX + ptX, y: plot.minY + 6))
-                            path.addLine(to: CGPoint(x: plot.minX + ptX, y: plot.maxY))
-                        }
-                        .stroke(Palette.accent.opacity(0.45), style: StrokeStyle(lineWidth: 1.2, dash: [3, 3]))
-                        .allowsHitTesting(false)
+            // 1. Subtle 6-hour vertical rhythm dividers matching TodayPaceTrajectoryCard
+            var vGuides = Path()
+            for hr in [0, 6, 12, 18, 24] {
+                let gx = min(max(0.5, CGFloat(hr) * m.colStep), m.plotW - 0.5)
+                vGuides.move(to: CGPoint(x: gx, y: m.plotTop))
+                vGuides.addLine(to: CGPoint(x: gx, y: m.plotBottom))
+            }
+            context.stroke(vGuides, with: .color(vGuideColor), lineWidth: 0.6)
 
-                        Circle()
-                            .fill(Palette.accent)
-                            .frame(width: 9, height: 9)
-                            .overlay(Circle().strokeBorder(Palette.surfaceElevated, lineWidth: 1.5))
-                            .position(x: plot.minX + ptX, y: plot.minY + ptY)
-                            .allowsHitTesting(false)
-                    }
+            // 2. Dashed horizontal reference lines at top & midpoint + solid baseline
+            let midY = (m.plotTop + m.plotBottom) * 0.5
+            var hGuides = Path()
+            for y in [m.plotTop, midY] {
+                hGuides.move(to: CGPoint(x: 0, y: y))
+                hGuides.addLine(to: CGPoint(x: m.plotW, y: y))
+            }
+            context.stroke(
+                hGuides,
+                with: .color(hGuideColor),
+                style: StrokeStyle(lineWidth: 0.6, dash: [3.0, 3.5])
+            )
 
-                    if scrubState.isDragging, let h = scrubState.hour {
-                        let frac = CGFloat(h) / 23.0
-                        let clampedX = min(max(plot.minX + 60, plot.minX + plot.width * frac), plot.maxX - 60)
-                        HStack(spacing: 5) {
-                            Text(String(format: "%02d:00", h))
-                                .font(.caption2.weight(.semibold))
-                                .monospacedDigit()
-                                .foregroundStyle(Palette.muted)
-                            Text(hours[h] > 0 ? duration(hours[h]) : L10n.tr("common.no_record"))
-                                .font(.caption.weight(.bold))
-                                .monospacedDigit()
-                        }
-                        .padding(.horizontal, 11).padding(.vertical, 6)
-                        .studioFloatingLoupe()
-                        .position(x: clampedX, y: max(16, plot.minY + 12))
-                        .transition(.opacity.combined(with: .scale(scale: 0.94)))
-                        .allowsHitTesting(false)
-                    }
+            var baseline = Path()
+            baseline.move(to: CGPoint(x: 0, y: m.plotBottom))
+            baseline.addLine(to: CGPoint(x: m.plotW, y: m.plotBottom))
+            context.stroke(baseline, with: .color(baselineColor), lineWidth: 0.75)
 
-                    HorizontalPlotScrubber(
-                        onChange: { x in
-                            guard plot.width > 0 else { return }
-                            let h = max(0, min(Int(round(x / plot.width * 23.0)), 23))
-                            if scrubState.hour != h || !scrubState.isDragging {
-                                if scrubState.hour != h {
-                                    let norm = Float(min(max(hours[h] / maxSec, 0.2), 1.0))
-                                    TactileEngine.shared.dialTick(intensityNormalized: norm)
-                                }
-                                if !scrubState.isDragging {
-                                    withAnimation(reduceMotion ? nil : Motion.snappy) {
-                                        scrubState.isDragging = true
-                                    }
-                                }
-                                scrubState.hour = h
-                            }
-                        },
-                        onEnd: {
-                            withAnimation(reduceMotion ? nil : Motion.fluid) {
-                                scrubState.isDragging = false
-                            }
-                        }
+            // 3. Right-aligned Y-axis scale ticks (static, zero redraws during 120Hz reveal/focus)
+            let yTicks: [(String, CGFloat)] = [
+                (topLabel, m.plotTop + 1),
+                (midLabel, midY),
+                ("0", m.plotBottom - 1)
+            ]
+            for (text, ty) in yTicks {
+                let resolved = context.resolve(
+                    Text(text)
+                        .font(.system(size: 10, weight: .medium))
+                        .monospacedDigit()
+                        .foregroundStyle(axisTextColor)
+                )
+                context.draw(resolved, at: CGPoint(x: size.width - 1, y: ty), anchor: .trailing)
+            }
+
+            // 4. Bottom X-axis 6-hour clock marks
+            let axisY = m.plotBottom + 13.5
+            let xTicks: [(Int, CGFloat, UnitPoint)] = [
+                (0, 0, .leading),
+                (6, CGFloat(6) * m.colStep, .center),
+                (12, CGFloat(12) * m.colStep, .center),
+                (18, CGFloat(18) * m.colStep, .center),
+                (23, m.plotW, .trailing)
+            ]
+            for (hourVal, tx, anchor) in xTicks {
+                let resolved = context.resolve(
+                    Text(L10n.hourAxis(hourVal))
+                        .font(.system(size: 10, weight: .medium))
+                        .monospacedDigit()
+                        .foregroundStyle(axisTextColor)
+                )
+                context.draw(resolved, at: CGPoint(x: tx, y: axisY), anchor: anchor)
+            }
+        }
+    }
+}
+
+private struct HourlyBarPlotCanvas: View, Animatable {
+    let hours: [Double]
+    let ceilingSeconds: Double
+    let peakHour: Int
+    let selectedHour: Int?
+    let isScrubbing: Bool
+    let accent: Color
+    let accentBright: Color
+    let accentDeep: Color
+    let isDark: Bool
+
+    var revealProgress: Double
+    var focusProgress: Double
+
+    var animatableData: AnimatablePair<Double, Double> {
+        get { AnimatablePair(revealProgress, focusProgress) }
+        set {
+            revealProgress = newValue.first
+            focusProgress = newValue.second
+        }
+    }
+
+    var body: some View {
+        let safeCeiling = max(1.0, ceilingSeconds)
+        let heroTop = isDark
+            ? accentBright.mix(with: .white, by: 0.12, in: .perceptual)
+            : accentBright
+        let heroMid = isDark ? accentBright : accent
+        let heroBottom = isDark ? accent : accentDeep
+
+        Canvas { context, size in
+            let m = HourlyBarLayout.metrics(for: size)
+
+            // 1. Selected column crisp spotlight band & guide
+            if let sel = selectedHour, sel >= 0, sel < 24 {
+                let colRect = CGRect(
+                    x: CGFloat(sel) * m.colStep,
+                    y: m.plotTop,
+                    width: m.colStep,
+                    height: m.plotH
+                )
+                let pill = Path(roundedRect: colRect, cornerRadius: 4.5)
+                context.fill(
+                    pill,
+                    with: .color(accent.opacity((isDark ? 0.14 : 0.085) * focusProgress))
+                )
+                let cx = m.barCenterX(for: sel)
+                var guide = Path()
+                guide.move(to: CGPoint(x: cx, y: m.plotTop))
+                guide.addLine(to: CGPoint(x: cx, y: m.plotBottom))
+                context.stroke(
+                    guide,
+                    with: .color(accent.opacity((isScrubbing ? 0.45 : 0.28) * focusProgress)),
+                    lineWidth: isScrubbing ? 1.0 : 0.75
+                )
+            }
+
+            // 2. 24 precision rounded-top vertical bars with smooth wave rise & luminous depth
+            for h in 0..<24 {
+                let sec = hours.indices.contains(h) ? max(0.0, hours[h]) : 0.0
+                guard sec > 0 else { continue }
+
+                let colStart = (Double(h) / 24.0) * 0.34
+                let localP = min(max((revealProgress - colStart) / 0.66, 0.0), 1.0)
+                let easedP = 1.0 - pow(1.0 - localP, 3.0)
+                guard easedP > 0.01 else { continue }
+
+                let rawFrac = min(1.0, max(0.0, sec / safeCeiling))
+                let targetH = max(4.0, CGFloat(rawFrac) * m.plotH)
+                let animH = max(2.0, targetH * CGFloat(easedP))
+
+                let cx = m.barCenterX(for: h)
+                let rect = CGRect(
+                    x: cx - m.barW * 0.5,
+                    y: m.plotBottom - animH,
+                    width: m.barW,
+                    height: animH
+                )
+
+                let topR = min(4.5, m.barW * 0.48, animH * 0.5)
+                let bottomR = min(1.2, animH * 0.22)
+                let barPath = UnevenRoundedRectangle(
+                    topLeadingRadius: topR,
+                    bottomLeadingRadius: bottomR,
+                    bottomTrailingRadius: bottomR,
+                    topTrailingRadius: topR,
+                    style: .continuous
+                ).path(in: rect)
+
+                let isSelected = (selectedHour == h)
+                let isHeroBar = (selectedHour != nil) ? isSelected : (h == peakHour)
+                let colAlpha: Double = (selectedHour == nil)
+                    ? 1.0
+                    : (isSelected ? 1.0 : max(0.26, 1.0 - 0.72 * focusProgress))
+
+                let gradientColors: [Color] = isHeroBar
+                    ? [
+                        heroTop.opacity(colAlpha),
+                        heroMid.opacity(0.96 * colAlpha),
+                        heroBottom.opacity(0.84 * colAlpha)
+                    ]
+                    : (isDark
+                        ? [accentBright.opacity(0.82 * colAlpha), accent.opacity(0.54 * colAlpha)]
+                        : [accent.opacity(0.78 * colAlpha), accentDeep.opacity(0.52 * colAlpha)])
+
+                context.fill(
+                    barPath,
+                    with: .linearGradient(
+                        Gradient(colors: gradientColors),
+                        startPoint: CGPoint(x: cx, y: rect.minY),
+                        endPoint: CGPoint(x: cx, y: rect.maxY)
                     )
-                    .frame(width: plot.width, height: plot.height)
-                    .position(x: plot.midX, y: plot.midY)
+                )
+
+                if isHeroBar {
+                    context.stroke(
+                        barPath,
+                        with: .color(Color.white.opacity((isDark ? 0.24 : 0.22) * colAlpha)),
+                        lineWidth: 0.65
+                    )
                 }
+            }
+        }
+    }
+}
+
+// MARK: - Scroll-Safe Tap & Horizontal Swipe Gesture Overlay for 24×6 Matrix
+
+private struct HourlyMatrixGestureOverlay: UIViewRepresentable {
+    let onTap: (CGPoint, CGSize) -> Void
+    let onScrub: (CGPoint, CGSize) -> Void
+    let onScrubEnd: () -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(onTap: onTap, onScrub: onScrub, onScrubEnd: onScrubEnd)
+    }
+
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        view.backgroundColor = .clear
+        view.isAccessibilityElement = false
+
+        let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleTap(_:)))
+        view.addGestureRecognizer(tap)
+
+        let pan = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handlePan(_:)))
+        pan.maximumNumberOfTouches = 1
+        pan.delegate = context.coordinator
+        view.addGestureRecognizer(pan)
+
+        return view
+    }
+
+    func updateUIView(_ uiView: UIView, context: Context) {
+        context.coordinator.onTap = onTap
+        context.coordinator.onScrub = onScrub
+        context.coordinator.onScrubEnd = onScrubEnd
+    }
+
+    @MainActor final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        var onTap: (CGPoint, CGSize) -> Void
+        var onScrub: (CGPoint, CGSize) -> Void
+        var onScrubEnd: () -> Void
+
+        init(
+            onTap: @escaping (CGPoint, CGSize) -> Void,
+            onScrub: @escaping (CGPoint, CGSize) -> Void,
+            onScrubEnd: @escaping () -> Void
+        ) {
+            self.onTap = onTap
+            self.onScrub = onScrub
+            self.onScrubEnd = onScrubEnd
+        }
+
+        func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
+            guard let pan = gesture as? UIPanGestureRecognizer else { return true }
+            let v = pan.velocity(in: pan.view)
+            let t = pan.translation(in: pan.view)
+            let dx = abs(t.x) > 1 ? abs(t.x) : abs(v.x)
+            let dy = abs(t.y) > 1 ? abs(t.y) : abs(v.y)
+            return dx > dy * 1.25
+        }
+
+        @objc func handleTap(_ gesture: UITapGestureRecognizer) {
+            guard gesture.state == .ended, let view = gesture.view else { return }
+            onTap(gesture.location(in: view), view.bounds.size)
+        }
+
+        @objc func handlePan(_ gesture: UIPanGestureRecognizer) {
+            guard let view = gesture.view else { return }
+            switch gesture.state {
+            case .began, .changed:
+                onScrub(gesture.location(in: view), view.bounds.size)
+            case .ended, .cancelled, .failed:
+                onScrubEnd()
+            default:
+                break
             }
         }
     }
@@ -2932,6 +3360,7 @@ private struct HourlyChartScrubOverlay: View {
 struct HorizontalPlotScrubber: UIViewRepresentable {
     var allowsTap: Bool = true
     let onChange: (CGFloat) -> Void
+    var onTap: ((CGFloat) -> Void)? = nil
     var onEnd: (() -> Void)? = nil
 
     init(allowsTap: Bool = true, select: @escaping (CGFloat) -> Void) {
@@ -2940,13 +3369,19 @@ struct HorizontalPlotScrubber: UIViewRepresentable {
         self.onEnd = nil
     }
 
-    init(allowsTap: Bool = true, onChange: @escaping (CGFloat) -> Void, onEnd: (() -> Void)? = nil) {
+    init(
+        allowsTap: Bool = true,
+        onChange: @escaping (CGFloat) -> Void,
+        onTap: ((CGFloat) -> Void)? = nil,
+        onEnd: (() -> Void)? = nil
+    ) {
         self.allowsTap = allowsTap
         self.onChange = onChange
+        self.onTap = onTap
         self.onEnd = onEnd
     }
 
-    func makeCoordinator() -> Coordinator { Coordinator(onChange: onChange, onEnd: onEnd) }
+    func makeCoordinator() -> Coordinator { Coordinator(onChange: onChange, onTap: onTap, onEnd: onEnd) }
 
     func makeUIView(context: Context) -> UIView {
         let view = UIView()
@@ -2971,16 +3406,19 @@ struct HorizontalPlotScrubber: UIViewRepresentable {
 
     func updateUIView(_ view: UIView, context: Context) {
         context.coordinator.onChange = onChange
+        context.coordinator.onTap = onTap
         context.coordinator.onEnd = onEnd
     }
 
     @MainActor final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         var onChange: (CGFloat) -> Void
+        var onTap: ((CGFloat) -> Void)?
         var onEnd: (() -> Void)?
         weak var panRecognizer: UIPanGestureRecognizer?
 
-        init(onChange: @escaping (CGFloat) -> Void, onEnd: (() -> Void)?) {
+        init(onChange: @escaping (CGFloat) -> Void, onTap: ((CGFloat) -> Void)?, onEnd: (() -> Void)?) {
             self.onChange = onChange
+            self.onTap = onTap
             self.onEnd = onEnd
         }
 
@@ -3026,6 +3464,12 @@ struct HorizontalPlotScrubber: UIViewRepresentable {
         }
 
         @objc func picked(_ gesture: UIGestureRecognizer) {
+            if gesture is UITapGestureRecognizer, let onTap {
+                if gesture.state == .recognized {
+                    onTap(gesture.location(in: gesture.view).x)
+                }
+                return
+            }
             switch gesture.state {
             case .began:
                 if gesture is UILongPressGestureRecognizer {
@@ -3523,8 +3967,9 @@ private struct ContinuousTrendPlotCanvas: View, Animatable {
                 )
             }
 
-            // 2. Clipped Plot Region: Bars (Normal Fast Path or Temporal Morph), 7-Day MA & Selection Rule
-            ctx.drawLayer { layerCtx in
+            // 2. Clipped Plot Region: Zero-Offscreen Clip (direct context copy, no render-target switch!)
+            do {
+                var layerCtx = ctx
                 let plotClip = CGRect(x: plotX, y: 0, width: plotW, height: baselineY + 1)
                 layerCtx.clip(to: Path(plotClip))
 
@@ -3722,11 +4167,10 @@ private struct ContinuousTrendPlotCanvas: View, Animatable {
                 }
             }
 
-            // 3. Clipped Scrolling X-Axis Labels (calendar-anchored with collision guard & smooth edge fade!)
-            ctx.drawLayer { axisCtx in
-                if isMorphing {
-                    axisCtx.opacity = Double(smoothstep(0.25, 0.85, rawT))
-                }
+            // 3. Clipped Scrolling X-Axis Labels (zero-offscreen direct clip on 120Hz scroll path!)
+            do {
+                var axisCtx = ctx
+                let axisAlpha = isMorphing ? Double(smoothstep(0.25, 0.85, rawT)) : 1.0
                 let axisClip = CGRect(x: plotX, y: baselineY, width: plotW, height: xAxisHeight)
                 axisCtx.clip(to: Path(axisClip))
 
@@ -3763,7 +4207,7 @@ private struct ContinuousTrendPlotCanvas: View, Animatable {
                     let distFromLeft = cx - plotX
                     let distFromRight = (plotX + plotW) - cx
                     let minEdgeDist = min(distFromLeft, distFromRight)
-                    let edgeFade = isSelected ? 1.0 : min(1.0, max(0.0, Double((minEdgeDist - 12.0) / 14.0)))
+                    let edgeFade = (isSelected ? 1.0 : min(1.0, max(0.0, Double((minEdgeDist - 12.0) / 14.0)))) * axisAlpha
                     guard edgeFade > 0.02 else { continue }
 
                     let text = tickLabel(dt, isJan)
@@ -3837,12 +4281,21 @@ private struct ContinuousTrendPlotCanvas: View, Animatable {
 // MARK: - Interactive Horizontal Time Pager (For Calendar Month Grid & Year Jump Grid)
 
 struct HorizontalSwipePanGesture: UIGestureRecognizerRepresentable {
+    struct Sample {
+        let translation: CGPoint
+        let velocity: CGPoint
+        let origin: CGPoint
+    }
+
     var isEnabled: Bool = true
-    var onChanged: (CGFloat, CGFloat) -> Void
-    var onEnded: (CGFloat, CGFloat) -> Void
+    var backDirection: LayoutDirection? = nil
+    var onChanged: (Sample) -> Void
+    var onEnded: (Sample?) -> Void
 
     func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator {
-        Coordinator()
+        let coordinator = Coordinator()
+        coordinator.backDirection = backDirection
+        return coordinator
     }
 
     func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
@@ -3855,28 +4308,51 @@ struct HorizontalSwipePanGesture: UIGestureRecognizerRepresentable {
 
     func updateUIGestureRecognizer(_ recognizer: UIPanGestureRecognizer, context: Context) {
         recognizer.isEnabled = isEnabled
+        context.coordinator.backDirection = backDirection
     }
 
     func handleUIGestureRecognizerAction(_ recognizer: UIPanGestureRecognizer, context: Context) {
-        let tx = recognizer.translation(in: recognizer.view).x
-        let vx = recognizer.velocity(in: recognizer.view).x
+        let translation = context.converter.localTranslation ?? recognizer.translation(in: recognizer.view)
+        let velocity = context.converter.localVelocity ?? recognizer.velocity(in: recognizer.view)
+        let location = context.converter.localLocation
+        let sample = Sample(
+            translation: translation,
+            velocity: velocity,
+            origin: CGPoint(x: location.x - translation.x, y: location.y - translation.y)
+        )
         switch recognizer.state {
         case .began, .changed:
-            onChanged(tx, vx)
+            onChanged(sample)
         case .ended:
-            onEnded(tx, vx)
+            onEnded(sample)
         case .cancelled, .failed:
-            onEnded(0, 0)
+            onEnded(nil)
         default:
             break
         }
     }
 
     @MainActor final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        var backDirection: LayoutDirection?
+
         func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
             guard let pan = gestureRecognizer as? UIPanGestureRecognizer else { return true }
             let v = pan.velocity(in: pan.view)
-            return abs(v.x) > abs(v.y) * 1.25
+            let forward = switch backDirection {
+            case .leftToRight?: v.x
+            case .rightToLeft?: -v.x
+            default: abs(v.x)
+            }
+            return forward > abs(v.y) * 1.25
+        }
+
+        func gestureRecognizer(
+            _ gestureRecognizer: UIGestureRecognizer,
+            shouldBeRequiredToFailBy other: UIGestureRecognizer
+        ) -> Bool {
+            guard backDirection != nil, other is UIPanGestureRecognizer,
+                  let view = gestureRecognizer.view, let child = other.view else { return false }
+            return child.isDescendant(of: view)
         }
     }
 }
@@ -4025,17 +4501,17 @@ struct InteractiveTimePager<ResetID: Equatable, PageContent: View>: View {
         .gesture(
             HorizontalSwipePanGesture(
                 isEnabled: pageCount > 1,
-                onChanged: { tx, vx in
-                    handlePanChanged(translationX: tx, velocityX: vx)
+                onChanged: { pan in
+                    handlePanChanged(translationX: pan.translation.x)
                 },
-                onEnded: { tx, vx in
-                    handlePanEnded(translationX: tx, velocityX: vx)
+                onEnded: { pan in
+                    handlePanEnded(translationX: pan?.translation.x ?? 0, velocityX: pan?.velocity.x ?? 0)
                 }
             )
         )
     }
 
-    private func handlePanChanged(translationX tx: CGFloat, velocityX _: CGFloat) {
+    private func handlePanChanged(translationX tx: CGFloat) {
         guard pageCount > 0 else { return }
         let width = max(containerWidth, 240)
         let stride = width + pageGap
@@ -4143,17 +4619,49 @@ struct InteractiveTimePager<ResetID: Equatable, PageContent: View>: View {
 
 // MARK: - Custom Date Range Sheet, Loading Skeleton & Methodology
 
+@Observable final class ListeningFilterDraft {
+    var range: ListeningRange
+    var dates: ClosedRange<Date>
+    var selectedDevice: String
+    let showsRange: Bool
+
+    init(range: ListeningRange, dates: ClosedRange<Date>, selectedDevice: String, showsRange: Bool) {
+        self.range = range
+        self.dates = dates
+        self.selectedDevice = selectedDevice
+        self.showsRange = showsRange
+    }
+}
+
 struct UnifiedFilterSheet: View {
-    @Binding var selectedDevice: String
-    @Binding var range: ListeningRange
-    @Binding var customStart: Date
-    @Binding var customEnd: Date
-    let scopeDevices: [DeviceListeningTotal]
+    private struct PreviewRequest: Equatable, Sendable {
+        let revision: Int
+        let range: ListeningRange
+        let dates: ClosedRange<Date>?
+        let today: Date
+        let calendar: Calendar
+    }
+
+    private struct DevicePreview {
+        let request: PreviewRequest
+        let totals: [String: Double]
+    }
+
+    private struct DeviceOption: Identifiable, Equatable {
+        let headphone: Headphones
+        let seconds: Double?
+        var id: String { headphone.id }
+    }
+
+    let draft: ListeningFilterDraft
+    let samples: [ListeningSample]
+    let revision: Int
+    let today: Date
+    let initialDeviceTotals: [DeviceListeningTotal]
     let allHeadphones: [Headphones]
     let appliesDeviceToActiveSpace: Bool
     let shortRangeLabel: (ListeningRange) -> String
     let duration: (Double) -> String
-    let onReset: () -> Void
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.calendar) private var calendar
@@ -4161,53 +4669,89 @@ struct UnifiedFilterSheet: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    @State private var draftStart: Date
-    @State private var draftEnd: Date
-    @State private var customExpanded: Bool
+    @State private var sheetDetent: PresentationDetent
+    @State private var deviceTotals: [String: Double]?
+    @State private var previews: [ListeningRange: DevicePreview] = [:]
 
     init(
-        selectedDevice: Binding<String>,
-        range: Binding<ListeningRange>,
-        customStart: Binding<Date>,
-        customEnd: Binding<Date>,
-        scopeDevices: [DeviceListeningTotal],
+        draft: ListeningFilterDraft,
+        samples: [ListeningSample],
+        revision: Int,
+        today: Date,
+        initialDeviceTotals: [DeviceListeningTotal],
         allHeadphones: [Headphones],
         appliesDeviceToActiveSpace: Bool,
         shortRangeLabel: @escaping (ListeningRange) -> String,
-        duration: @escaping (Double) -> String,
-        onReset: @escaping () -> Void
+        duration: @escaping (Double) -> String
     ) {
-        self._selectedDevice = selectedDevice
-        self._range = range
-        self._customStart = customStart
-        self._customEnd = customEnd
-        self.scopeDevices = scopeDevices
+        self.draft = draft
+        self.samples = samples
+        self.revision = revision
+        self.today = today
+        self.initialDeviceTotals = initialDeviceTotals
         self.allHeadphones = allHeadphones
         self.appliesDeviceToActiveSpace = appliesDeviceToActiveSpace
         self.shortRangeLabel = shortRangeLabel
         self.duration = duration
-        self.onReset = onReset
-        let lo = min(customStart.wrappedValue, customEnd.wrappedValue)
-        let hi = max(customStart.wrappedValue, customEnd.wrappedValue)
-        self._draftStart = State(initialValue: lo)
-        self._draftEnd = State(initialValue: hi)
-        self._customExpanded = State(initialValue: range.wrappedValue == .custom)
+        self._sheetDetent = State(initialValue: draft.showsRange && draft.range == .custom ? .large : .medium)
     }
 
     private var hasActiveFilter: Bool {
-        selectedDevice != "all" || range != .all
+        draft.selectedDevice != "all" || (draft.showsRange && draft.range != .all)
     }
 
-    private var dayCount: Int {
-        let s = calendar.startOfDay(for: min(draftStart, draftEnd))
-        let e = calendar.startOfDay(for: max(draftStart, draftEnd))
-        return (calendar.dateComponents([.day], from: s, to: e).day ?? 0) + 1
+    private var selectedDays: ClosedRange<Date> {
+        let start = min(calendar.startOfDay(for: draft.dates.lowerBound), today)
+        let end = min(calendar.startOfDay(for: draft.dates.upperBound), today)
+        return start...end
     }
 
-    private var remainingHeadphones: [Headphones] {
-        allHeadphones.filter { hp in
-            !scopeDevices.contains(where: { $0.id == hp.id })
+    private var previewRequest: PreviewRequest? {
+        guard draft.showsRange else { return nil }
+        let range = draft.range
+        let dates = range == .custom ? selectedDays : nil
+        return PreviewRequest(revision: revision, range: range, dates: dates, today: today, calendar: calendar)
+    }
+
+    private func updateDevicePreview(_ request: PreviewRequest) async {
+        guard !Task.isCancelled else { return }
+        if samples.isEmpty {
+            deviceTotals = nil
+            return
         }
+        if let preview = previews[request.range], preview.request == request {
+            deviceTotals = preview.totals
+            return
+        }
+
+        let samples = samples
+        let worker = Task.detached(priority: .userInitiated) {
+            ListeningReport.deviceSeconds(samples, range: request.range, today: request.today,
+                                          calendar: request.calendar, custom: request.dates)
+        }
+        let totals = await withTaskCancellationHandler { await worker.value } onCancel: { worker.cancel() }
+        guard !Task.isCancelled, previewRequest == request else { return }
+        previews[request.range] = DevicePreview(request: request, totals: totals)
+        deviceTotals = totals
+    }
+
+    private var deviceOptions: [DeviceOption] {
+        if !draft.showsRange {
+            return allHeadphones.map { DeviceOption(headphone: $0, seconds: nil) }
+        }
+        let deviceTotals = deviceTotals ?? Dictionary(uniqueKeysWithValues: initialDeviceTotals.map { ($0.id, $0.seconds) })
+        var options = allHeadphones.compactMap { headphone -> DeviceOption? in
+            guard let seconds = deviceTotals[headphone.id] else { return nil }
+            return DeviceOption(headphone: headphone, seconds: seconds)
+        }.sorted {
+            if $0.seconds == $1.seconds { return $0.headphone.name < $1.headphone.name }
+            return ($0.seconds ?? 0) > ($1.seconds ?? 0)
+        }
+        if deviceTotals[draft.selectedDevice] == nil,
+           let selected = allHeadphones.first(where: { $0.id == draft.selectedDevice }) {
+            options.append(DeviceOption(headphone: selected, seconds: nil))
+        }
+        return options
     }
 
     var body: some View {
@@ -4217,122 +4761,148 @@ struct UnifiedFilterSheet: View {
             count: typeSize.isAccessibilitySize ? 2 : 3
         )
 
+        let isCustomVisible = draft.showsRange && draft.range == .custom
+        let request = previewRequest
+        let disclosureSpring: Animation? = reduceMotion ? nil : .smooth(duration: 0.24)
+        let options = deviceOptions
+
         NavigationStack {
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 14) {
-                    SculptedBentoCard(padding: 16, cornerRadius: 24, spacing: 12) {
-                        HStack(spacing: 6) {
-                            Image(systemName: "calendar")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(Palette.accent)
-                            Text(L10n.tr("menu.range_title"))
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(.primary)
-                            Spacer(minLength: 4)
-                            if range == .custom || customExpanded {
-                                Text(L10n.fmt("custom.selected_days_fmt", dayCount))
-                                    .font(.caption2.weight(.semibold))
-                                    .monospacedDigit()
+                    if draft.showsRange {
+                        SculptedBentoCard(padding: 16, cornerRadius: 24, spacing: 0) {
+                            HStack(spacing: 6) {
+                                Image(systemName: "calendar")
+                                    .font(.caption.weight(.semibold))
                                     .foregroundStyle(Palette.accent)
-                            }
-                        }
-
-                        LazyVGrid(columns: rangeColumns, spacing: 8) {
-                            ForEach(quickRanges) { item in
-                                let isSelected = (item == .custom)
-                                    ? (range == .custom || customExpanded)
-                                    : (!customExpanded && range == item)
-                                Button {
-                                    TactileEngine.shared.faderDetent()
-                                    if item == .custom {
-                                        withAnimation(reduceMotion ? nil : Motion.fluid) {
-                                            customExpanded = true
-                                            applyCustomDates()
-                                        }
-                                    } else {
-                                        withAnimation(reduceMotion ? nil : Motion.fluid) {
-                                            customExpanded = false
-                                            range = item
-                                        }
-                                    }
-                                } label: {
-                                    Text(shortRangeLabel(item))
-                                        .font(.subheadline.weight(isSelected ? .bold : .medium))
-                                        .foregroundStyle(isSelected ? Palette.accent : .primary)
+                                Text(L10n.tr("menu.range_title"))
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(.primary)
+                                Spacer(minLength: 4)
+                                if let dates = request?.dates {
+                                    let dayCount = (calendar.dateComponents([.day], from: dates.lowerBound, to: dates.upperBound).day ?? 0) + 1
+                                    Text(L10n.fmt("custom.selected_days_fmt", dayCount))
+                                        .font(.caption2.weight(.semibold))
+                                        .monospacedDigit()
+                                        .foregroundStyle(Palette.accent)
                                         .lineLimit(1)
-                                        .minimumScaleFactor(0.80)
-                                        .frame(maxWidth: .infinity)
-                                        .frame(minHeight: 42)
-                                        .padding(.horizontal, 8)
-                                        .background(
-                                            isSelected
-                                                ? Palette.accent.opacity(scheme == .dark ? 0.16 : 0.10)
-                                                : Palette.innerWell,
-                                            in: RoundedRectangle(cornerRadius: 13, style: .continuous)
-                                        )
-                                        .overlay {
-                                            RoundedRectangle(cornerRadius: 13, style: .continuous)
-                                                .strokeBorder(isSelected ? Palette.accent.opacity(0.62) : Color.clear, lineWidth: 1.2)
-                                        }
+                                        .contentTransition(reduceMotion ? .identity : .numericText())
+                                        .animation(reduceMotion ? nil : Motion.snappy, value: dayCount)
                                 }
-                                .buttonStyle(TactileCardPressStyle(reduceMotion: reduceMotion, scale: 0.97))
-                                .accessibilityAddTraits(isSelected ? .isSelected : [])
-                                .accessibilityLabel(item.label)
-                                .accessibilityIdentifier("filter-range-\(item.rawValue)")
                             }
-                        }
+                            .padding(.bottom, 12)
 
-                        if customExpanded || range == .custom {
-                            EditorialRule()
-
-                            VStack(alignment: .leading, spacing: 10) {
-                                ScrollView(.horizontal, showsIndicators: false) {
-                                    HStack(spacing: 8) {
-                                        preset(L10n.tr("custom.last_14")) {
-                                            draftEnd = .now
-                                            draftStart = calendar.date(byAdding: .day, value: -13, to: .now) ?? .now
-                                            applyCustomDates()
+                            LazyVGrid(columns: rangeColumns, spacing: 8) {
+                                ForEach(quickRanges) { item in
+                                    let isSelected = draft.range == item
+                                    Button {
+                                        TactileEngine.shared.faderDetent()
+                                        if item == .custom {
+                                            sheetDetent = .large
                                         }
-                                        preset(L10n.tr("custom.this_month")) {
-                                            draftEnd = .now
-                                            draftStart = calendar.dateInterval(of: .month, for: .now)?.start ?? .now
-                                            applyCustomDates()
-                                        }
-                                        preset(L10n.tr("custom.last_month")) {
-                                            if let cur = calendar.dateInterval(of: .month, for: .now)?.start,
-                                               let pEnd = calendar.date(byAdding: .day, value: -1, to: cur),
-                                               let pStart = calendar.dateInterval(of: .month, for: pEnd)?.start {
-                                                draftStart = pStart
-                                                draftEnd = pEnd
-                                                applyCustomDates()
+                                        if !isSelected { draft.range = item }
+                                    } label: {
+                                        Text(shortRangeLabel(item))
+                                            .font(.subheadline.weight(.semibold))
+                                            .foregroundStyle(isSelected ? Palette.accent : .primary)
+                                            .lineLimit(1)
+                                            .minimumScaleFactor(0.80)
+                                            .frame(maxWidth: .infinity)
+                                            .frame(minHeight: 42)
+                                            .padding(.horizontal, 8)
+                                            .background(
+                                                isSelected
+                                                    ? Palette.accent.opacity(scheme == .dark ? 0.16 : 0.10)
+                                                    : Palette.innerWell,
+                                                in: RoundedRectangle(cornerRadius: 13, style: .continuous)
+                                            )
+                                            .overlay {
+                                                RoundedRectangle(cornerRadius: 13, style: .continuous)
+                                                    .strokeBorder(isSelected ? Palette.accent.opacity(0.62) : Color.clear, lineWidth: 1.2)
                                             }
-                                        }
-                                        preset(L10n.tr("custom.ytd")) {
-                                            draftEnd = .now
-                                            draftStart = calendar.dateInterval(of: .year, for: .now)?.start ?? .now
-                                            applyCustomDates()
-                                        }
                                     }
-                                    .padding(.vertical, 2)
+                                    .animation(reduceMotion ? nil : Motion.snappy, value: isSelected)
+                                    .buttonStyle(TactileCardPressStyle(reduceMotion: reduceMotion, scale: 0.97))
+                                    .accessibilityAddTraits(isSelected ? .isSelected : [])
+                                    .accessibilityLabel(item.label)
+                                    .accessibilityIdentifier("filter-range-\(item.rawValue)")
                                 }
-
-                                VStack(spacing: 0) {
-                                    DatePicker(L10n.tr("custom.start_date"), selection: $draftStart, in: ...Date.now, displayedComponents: .date)
-                                        .padding(.horizontal, 12)
-                                        .padding(.vertical, 8)
-                                    EditorialRule()
-                                        .padding(.horizontal, 12)
-                                    DatePicker(L10n.tr("custom.end_date"), selection: $draftEnd, in: min(draftStart, Date.now)...Date.now, displayedComponents: .date)
-                                        .padding(.horizontal, 12)
-                                        .padding(.vertical, 8)
-                                }
-                                .background(Palette.innerWell, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                             }
-                            .transition(.opacity.combined(with: .move(edge: .top)))
+
+                            VStack(spacing: 0) {
+                                if isCustomVisible {
+                                    VStack(alignment: .leading, spacing: 10) {
+                                        EditorialRule()
+
+                                        ScrollView(.horizontal, showsIndicators: false) {
+                                            HStack(spacing: 8) {
+                                                preset(L10n.tr("custom.last_14")) {
+                                                    let now = today
+                                                    setCustomDates(start: calendar.date(byAdding: .day, value: -13, to: now) ?? now, end: now)
+                                                }
+                                                preset(L10n.tr("custom.this_month")) {
+                                                    let now = today
+                                                    setCustomDates(start: calendar.dateInterval(of: .month, for: now)?.start ?? now, end: now)
+                                                }
+                                                preset(L10n.tr("custom.last_month")) {
+                                                    if let cur = calendar.dateInterval(of: .month, for: today)?.start,
+                                                       let pEnd = calendar.date(byAdding: .day, value: -1, to: cur),
+                                                       let pStart = calendar.dateInterval(of: .month, for: pEnd)?.start {
+                                                        setCustomDates(start: pStart, end: pEnd)
+                                                    }
+                                                }
+                                                preset(L10n.tr("custom.ytd")) {
+                                                    let now = today
+                                                    setCustomDates(start: calendar.dateInterval(of: .year, for: now)?.start ?? now, end: now)
+                                                }
+                                            }
+                                            .padding(.vertical, 2)
+                                        }
+
+                                        VStack(spacing: 0) {
+                                            DatePicker(
+                                                L10n.tr("custom.start_date"),
+                                                selection: Binding {
+                                                    selectedDays.lowerBound
+                                                } set: { start in
+                                                    let day = calendar.startOfDay(for: start)
+                                                    setCustomDates(start: day, end: max(day, selectedDays.upperBound))
+                                                },
+                                                in: ...today,
+                                                displayedComponents: .date
+                                            )
+                                            .padding(.horizontal, 12)
+                                            .padding(.vertical, 8)
+                                            EditorialRule()
+                                                .padding(.horizontal, 12)
+                                            DatePicker(
+                                                L10n.tr("custom.end_date"),
+                                                selection: Binding {
+                                                    selectedDays.upperBound
+                                                } set: { end in
+                                                    let start = selectedDays.lowerBound
+                                                    setCustomDates(start: start, end: max(start, calendar.startOfDay(for: end)))
+                                                },
+                                                in: selectedDays.lowerBound...today,
+                                                displayedComponents: .date
+                                            )
+                                            .padding(.horizontal, 12)
+                                            .padding(.vertical, 8)
+                                        }
+                                        .background(Palette.innerWell, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                    }
+                                    .frame(maxWidth: .infinity, alignment: .top)
+                                    .padding(.top, 12)
+                                    .transition(reduceMotion ? .identity : .opacity)
+                                }
+                            }
+                            .frame(maxWidth: .infinity, alignment: .top)
+                            .clipped()
                         }
+                        .zIndex(1)
+                        .accessibilityElement(children: .contain)
+                        .accessibilityIdentifier("filter-range-card")
                     }
-                    .accessibilityElement(children: .contain)
-                    .accessibilityIdentifier("filter-range-card")
 
                     if allHeadphones.count >= 2 {
                         SculptedBentoCard(padding: 16, cornerRadius: 24, spacing: 10) {
@@ -4356,7 +4926,7 @@ struct UnifiedFilterSheet: View {
                             VStack(spacing: 6) {
                                 deviceOptionRow(
                                     id: "filter-device-all",
-                                    isSelected: selectedDevice == "all",
+                                    isSelected: draft.selectedDevice == "all",
                                     title: L10n.tr("common.all_headphones"),
                                     detail: nil,
                                     headphone: nil
@@ -4364,39 +4934,41 @@ struct UnifiedFilterSheet: View {
                                     selectDevice("all")
                                 }
 
-                                ForEach(scopeDevices) { item in
+                                ForEach(options) { item in
                                     deviceOptionRow(
                                         id: "filter-device-\(item.id)",
-                                        isSelected: selectedDevice == item.id,
+                                        isSelected: draft.selectedDevice == item.id,
                                         title: item.headphone.shortDisambiguatedName(among: allHeadphones),
-                                        detail: duration(item.seconds),
+                                        detail: item.seconds.map(duration),
                                         headphone: item.headphone
                                     ) {
                                         selectDevice(item.id)
                                     }
+                                    .transition(reduceMotion ? .identity : .opacity)
                                 }
 
-                                ForEach(remainingHeadphones) { hp in
-                                    deviceOptionRow(
-                                        id: "filter-device-\(hp.id)",
-                                        isSelected: selectedDevice == hp.id,
-                                        title: hp.shortDisambiguatedName(among: allHeadphones),
-                                        detail: nil,
-                                        headphone: hp
-                                    ) {
-                                        selectDevice(hp.id)
-                                    }
+                                if draft.showsRange && (deviceTotals?.isEmpty ?? initialDeviceTotals.isEmpty) {
+                                    Text(L10n.tr("gear.empty_desc"))
+                                        .font(.caption)
+                                        .foregroundStyle(Palette.muted)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                        .padding(.vertical, 4)
+                                        .transition(reduceMotion ? .identity : .opacity)
                                 }
                             }
                         }
+                        .zIndex(0)
                         .accessibilityElement(children: .contain)
                         .accessibilityIdentifier("filter-headphones-card")
+                        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: options)
                     }
                 }
+                .animation(disclosureSpring, value: isCustomVisible)
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
                 .padding(.bottom, 20)
             }
+            .transaction { $0.scrollContentOffsetAdjustmentBehavior = .disabled }
             .background(Palette.canvas.ignoresSafeArea())
             .navigationTitle(L10n.tr("filter.title"))
             .navigationBarTitleDisplayMode(.inline)
@@ -4404,56 +4976,38 @@ struct UnifiedFilterSheet: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(L10n.tr("menu.reset_filters")) {
                         TactileEngine.shared.lockConfirm()
-                        withAnimation(reduceMotion ? nil : Motion.fluid) {
-                            customExpanded = false
-                            onReset()
-                        }
+                        if draft.showsRange { draft.range = .all }
+                        draft.selectedDevice = "all"
                     }
-                    .disabled(!hasActiveFilter && !customExpanded)
+                    .disabled(!hasActiveFilter)
                     .accessibilityIdentifier("filter-reset-button")
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(L10n.tr("common.done")) {
                         TactileEngine.shared.faderDetent()
-                        if customExpanded {
-                            applyCustomDates()
-                        }
                         dismiss()
                     }
                     .fontWeight(.semibold)
                     .accessibilityIdentifier("filter-done-button")
                 }
             }
-            .onChange(of: draftStart) { _, newStart in
-                if draftEnd < newStart {
-                    draftEnd = newStart
-                }
-                if customExpanded || range == .custom {
-                    applyCustomDates()
-                }
-            }
-            .onChange(of: draftEnd) { _, _ in
-                if customExpanded || range == .custom {
-                    applyCustomDates()
-                }
-            }
         }
-        .presentationDetents(customExpanded ? [.large] : [.medium, .large])
+        .task(id: allHeadphones.count >= 2 ? request : nil) {
+            if let request, allHeadphones.count >= 2 { await updateDevicePreview(request) }
+        }
+        .presentationDetents([.medium, .large], selection: $sheetDetent)
         .presentationDragIndicator(.visible)
         .presentationCornerRadius(32)
     }
 
     private func selectDevice(_ id: String) {
         TactileEngine.shared.faderDetent()
-        withAnimation(reduceMotion ? nil : Motion.fluid) {
-            selectedDevice = id
-        }
+        if draft.selectedDevice != id { draft.selectedDevice = id }
     }
 
-    private func applyCustomDates() {
-        customStart = min(draftStart, draftEnd)
-        customEnd = max(draftStart, draftEnd)
-        range = .custom
+    private func setCustomDates(start: Date, end: Date) {
+        let dates = start...end
+        if draft.dates != dates { draft.dates = dates }
     }
 
     private func deviceOptionRow(
@@ -4482,9 +5036,10 @@ struct UnifiedFilterSheet: View {
                 }
 
                 Text(title)
-                    .font(.subheadline.weight(isSelected ? .semibold : .medium))
+                    .font(.subheadline.weight(.medium))
                     .foregroundStyle(.primary)
                     .lineLimit(1)
+                    .allowsTightening(true)
                     .minimumScaleFactor(0.84)
                     .truncationMode(.tail)
 
@@ -4496,11 +5051,15 @@ struct UnifiedFilterSheet: View {
                         .monospacedDigit()
                         .foregroundStyle(Palette.muted)
                         .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .layoutPriority(1)
+                        .contentTransition(reduceMotion ? .identity : .opacity)
                 }
 
                 Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                    .font(.body.weight(isSelected ? .semibold : .regular))
+                    .font(.body)
                     .foregroundStyle(isSelected ? Palette.accent : Palette.subtleInk.opacity(0.65))
+                    .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 9)
@@ -4516,6 +5075,7 @@ struct UnifiedFilterSheet: View {
                     .strokeBorder(isSelected ? Palette.accent.opacity(0.56) : Color.clear, lineWidth: 1.1)
             }
         }
+        .animation(reduceMotion ? nil : Motion.snappy, value: isSelected)
         .buttonStyle(TactileCardPressStyle(reduceMotion: reduceMotion, scale: 0.985))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityIdentifier(id)
@@ -4734,6 +5294,11 @@ struct DashboardLoadingPlaceholder: View {
             guard !reduceMotion else { return }
             withAnimation(.easeInOut(duration: 1.05).repeatForever(autoreverses: true)) { pulse = true }
         }
+        .onDisappear {
+            var t = Transaction()
+            t.disablesAnimations = true
+            withTransaction(t) { pulse = false }
+        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(L10n.tr("loading.stats"))
     }
@@ -4897,7 +5462,7 @@ struct MethodologyContent: View {
                         VStack(alignment: .leading, spacing: 0) {
                             Button {
                                 TactileEngine.shared.faderDetent()
-                                withAnimation(reduceMotion ? nil : Motion.fluid) {
+                                withAnimation(reduceMotion ? nil : .smooth(duration: 0.30, extraBounce: 0.0)) {
                                     expandedFAQID = isExpanded ? nil : item.id
                                 }
                             } label: {
@@ -4922,23 +5487,35 @@ struct MethodologyContent: View {
                                 .padding(.vertical, 13)
                                 .contentShape(Rectangle())
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(TactileCardPressStyle(reduceMotion: reduceMotion, scale: 0.99))
+                            .zIndex(2)
                             .accessibilityAddTraits(isExpanded ? .isSelected : [])
                             .accessibilityIdentifier("faq-item-\(item.id)")
 
-                            if isExpanded {
-                                Text(item.answer)
-                                    .font(.footnote)
-                                    .foregroundStyle(Palette.muted)
-                                    .lineSpacing(4.5)
-                                    .fixedSize(horizontal: false, vertical: true)
-                                    .padding(.leading, 56)
-                                    .padding(.trailing, 16)
-                                    .padding(.bottom, 14)
-                                    .transition(.opacity.combined(with: .move(edge: .top)))
+                            VStack(alignment: .leading, spacing: 0) {
+                                if isExpanded {
+                                    Text(item.answer)
+                                        .font(.footnote)
+                                        .foregroundStyle(Palette.muted)
+                                        .lineSpacing(4.5)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                        .padding(.leading, 56)
+                                        .padding(.trailing, 16)
+                                        .padding(.bottom, 14)
+                                        .transition(
+                                            reduceMotion
+                                                ? .identity
+                                                : .asymmetric(
+                                                    insertion: .opacity.animation(.easeOut(duration: 0.20).delay(0.06)),
+                                                    removal: .opacity.animation(.easeIn(duration: 0.10))
+                                                )
+                                        )
+                                }
                             }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .clipped()
+                            .zIndex(1)
                         }
-                        .clipped()
 
                         if idx < faqItems.count - 1 {
                             EditorialRule()

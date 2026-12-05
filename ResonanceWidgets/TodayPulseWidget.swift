@@ -72,6 +72,7 @@ private struct TodayPulseWidgetView: View {
             let todaySec = snap.effectiveTodaySeconds(at: entry.date, calendar: calendar)
             let todayDB = snap.effectiveTodayDecibels(at: entry.date, calendar: calendar)
             let todayHours = snap.effectiveTodayHours24(at: entry.date, calendar: calendar)
+            let streak = snap.effectiveCurrentStreak(at: entry.date, calendar: calendar)
             let peakHr = todayHours.indices.max(by: { todayHours[$0] < todayHours[$1] }).flatMap { todayHours[$0] > 0 ? $0 : nil }
 
             VStack(alignment: .leading, spacing: 0) {
@@ -131,11 +132,11 @@ private struct TodayPulseWidgetView: View {
                         .font(.system(size: 9, weight: .medium))
                         .foregroundStyle(palette.subtle)
                     Spacer()
-                    if snap.currentStreak >= 2 {
+                    if streak >= 2 {
                         HStack(spacing: 2) {
                             Image(systemName: "flame.fill")
                                 .font(.system(size: 8.5, weight: .bold))
-                            Text(L10n.fmt("widget.streak_short_fmt", snap.currentStreak))
+                            Text(L10n.fmt("widget.streak_short_fmt", streak))
                                 .font(.system(size: 9.5, weight: .bold))
                         }
                         .monospacedDigit()
@@ -165,21 +166,22 @@ private struct TodayPulseWidgetView: View {
             let todayDB = snap.effectiveTodayDecibels(at: entry.date, calendar: calendar)
             let todayHours = snap.effectiveTodayHours24(at: entry.date, calendar: calendar)
             let todaySessions = snap.effectiveTodaySessions(at: entry.date, calendar: calendar)
+            let streak = snap.effectiveCurrentStreak(at: entry.date, calendar: calendar)
             let peakHr = todayHours.indices.max(by: { todayHours[$0] < todayHours[$1] }).flatMap { todayHours[$0] > 0 ? $0 : nil }
 
             VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .center, spacing: 6) {
-                    let hasBothBadges = snap.currentStreak >= 2 && todayDB != nil
+                    let hasBothBadges = streak >= 2 && todayDB != nil
                     let headerTitle = hasBothBadges
                         ? L10n.tr("widget.today.title")
                         : "\(L10n.tr("widget.today.title")) · \(L10n.tr("app.title"))"
                     WidgetKickerHeader(title: headerTitle, palette: palette)
                     Spacer(minLength: 4)
-                    if snap.currentStreak >= 2 {
+                    if streak >= 2 {
                         HStack(spacing: 2.5) {
                             Image(systemName: "flame.fill")
                                 .font(.system(size: 8.5, weight: .bold))
-                            Text(L10n.days(snap.currentStreak))
+                            Text(L10n.days(streak))
                                 .font(.system(size: 9.5, weight: .bold))
                         }
                         .monospacedDigit()
@@ -292,11 +294,12 @@ private struct TodayPulseWidgetView: View {
         if let snap = entry.snapshot {
             let todaySec = snap.effectiveTodaySeconds(at: entry.date, calendar: calendar)
             let todayDB = snap.effectiveTodayDecibels(at: entry.date, calendar: calendar)
+            let streak = snap.effectiveCurrentStreak(at: entry.date, calendar: calendar)
             if todaySec > 0 {
                 let dbSuffix = todayDB.map { " · \(Int($0.rounded())) dB" } ?? ""
                 Label("\(L10n.tr("widget.today.title")) \(WidgetFormat.compactHM(todaySec))\(dbSuffix)", systemImage: "headphones")
-            } else if snap.currentStreak >= 2 {
-                Label("\(L10n.tr("widget.today.no_playback")) · \(L10n.fmt("widget.streak_short_fmt", snap.currentStreak))", systemImage: "headphones")
+            } else if streak >= 2 {
+                Label("\(L10n.tr("widget.today.no_playback")) · \(L10n.fmt("widget.streak_short_fmt", streak))", systemImage: "headphones")
             } else {
                 Label(L10n.tr("widget.today.no_playback"), systemImage: "headphones")
             }
@@ -342,7 +345,7 @@ private struct TodayPulseWidgetView: View {
         if let snap = entry.snapshot {
             let todaySec = snap.effectiveTodaySeconds(at: entry.date, calendar: calendar)
             let todayDB = snap.effectiveTodayDecibels(at: entry.date, calendar: calendar)
-            let bars = snap.last7Days
+            let bars = snap.week(at: entry.date, calendar: calendar).bars
             let maxBar = max(bars.map(\.seconds).max() ?? 1, 1)
 
             VStack(alignment: .leading, spacing: 5) {

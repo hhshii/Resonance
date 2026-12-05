@@ -430,14 +430,14 @@ import Foundation
             ("vivo TWS 4 Hi-Fi", nil, nil, "vivo TWS 4 Hi-Fi", "HardwareVivoTWS", "vivo"),
             ("vivo TWS 5 Pro", nil, nil, "vivo TWS 5 Pro", "HardwareVivoTWS", "vivo"),
             ("vivo TWS Air3 Pro", nil, nil, "vivo TWS Air3 Pro", "HardwareVivoTWSAir", "vivo"),
-            ("vivo Buds Clip", nil, nil, "vivo Buds Clip", "HardwareGenericOpenEar", "vivo"),
+            ("vivo Buds Clip", nil, nil, "vivo Buds Clip", "HardwareGenericEarClip", "vivo"),
             ("iQOO TWS 2", nil, nil, "iQOO TWS 2", "HardwareIQOOTWS", "iQOO"),
             ("iQOO TWS Air3", nil, nil, "iQOO TWS Air3", "HardwareVivoTWSAir", "iQOO"),
             ("HONOR Earbuds 4", nil, nil, "HONOR Earbuds 4", "HardwareHonorEarbuds", "HONOR"),
             ("HONOR Earbuds 3 Pro", nil, nil, "HONOR Earbuds 3 Pro", "HardwareHonorEarbuds", "HONOR"),
             ("HONOR Earbuds X9", nil, nil, "HONOR Earbuds X9", "HardwareHonorOpenFit", "HONOR"),
             ("HONOR Earbuds Open", nil, nil, "HONOR Earbuds Open", "HardwareHonorOpen", "HONOR"),
-            ("HONOR FlyClip", nil, nil, "HONOR FlyClip", "HardwareGenericOpenEar", "HONOR"),
+            ("HONOR FlyClip", nil, nil, "HONOR FlyClip", "HardwareGenericEarClip", "HONOR"),
             ("realme Buds Air 8 Pro", nil, nil, "realme Buds Air 8 Pro", "HardwareRealmeBuds", "realme"),
             ("realme Buds Air 6 Pro", nil, "RMA2401", "realme Buds Air 6 Pro", "HardwareRealmeBuds", "realme"),
             ("MEIZU LIVE AI", nil, nil, "MEIZU LIVE AI", "HardwareMeizuBuds", "MEIZU"),
@@ -453,6 +453,43 @@ import Foundation
             seenChinaAssets.insert(hp.productAssetName)
         }
         precondition(seenChinaAssets.filter { !$0.hasPrefix("HardwareGeneric") }.count == 27, "All 27 dedicated China phone brand hardware assets must be covered, got \(seenChinaAssets.filter { !$0.hasPrefix("HardwareGeneric") }.count)")
+
+        let freeClip2 = HeadphoneCatalog.resolve(name: "HUAWEI FreeClip 2", manufacturer: "HUAWEI", model: nil, hardwareVersion: nil)!
+        for name in ["HUAWEI FreeClip2", "LE_FreeClip2 (4A2F)", "华为FreeClip2"] {
+            let variant = HeadphoneCatalog.resolve(name: name, manufacturer: "HUAWEI", model: nil, hardwareVersion: nil)!
+            precondition(variant.id == freeClip2.id && variant.productAssetName == "HardwareHuaweiFreeClip",
+                         "\(name) should display as FreeClip 2, got \(variant.name) with \(variant.productAssetName)")
+        }
+
+        let mainlandArtworkCases: [(name: String, maker: String?, model: String, asset: String)] = [
+            ("OpenDots 2", "Shokz", "Shokz OpenDots 2", "HardwareGenericEarClip"),
+            ("LE_EDIFIER X3 Air (4A2F)", "Edifier", "Edifier X3 Air", "HardwareEdifierBuds"),
+            ("REDMI Buds SE", nil, "Redmi Buds SE", "HardwareRedmiBuds"),
+            ("vivo TWS A4", "vivo", "vivo TWS A4", "HardwareVivoTWSAir"),
+            ("REDMI Clip Neo", "Xiaomi", "Redmi Clip Neo", "HardwareGenericEarClip"),
+            ("vivo Buds Clip", "vivo", "vivo Buds Clip", "HardwareGenericEarClip"),
+            ("Acme 耳夹式耳机", "Acme", "Acme 耳夹式耳机", "HardwareGenericEarClip"),
+            ("Sony LinkBuds Clip", "Sony", "Sony LinkBuds Clip", "HardwareGenericEarClip"),
+        ]
+        for tc in mainlandArtworkCases {
+            let hp = HeadphoneCatalog.resolve(name: tc.name, manufacturer: tc.maker, model: nil, hardwareVersion: nil)!
+            precondition(hp.name == tc.model && hp.productAssetName == tc.asset,
+                         "\(tc.name) should display as \(tc.model) with \(tc.asset), got \(hp.name) with \(hp.productAssetName)")
+        }
+
+        let priorArtworkIDs = [
+            ("headphone|huawei freeclip2|huawei|", "HUAWEI FreeClip 2"),
+            ("headphone|opendots 2|shokz|", "Shokz OpenDots 2"),
+            ("headphone|edifier x3 air|edifier|", "Edifier X3 Air"),
+            ("headphone|redmi buds se|redmi|", "Redmi Buds SE"),
+            ("headphone|vivo tws a4|vivo|xe w35", "vivo TWS A4"),
+        ]
+        for (storedID, name) in priorArtworkIDs {
+            let current = HeadphoneCatalog.resolve(name: name, manufacturer: nil, model: nil, hardwareVersion: nil)!
+            precondition(HeadphoneCatalog.updatedArtworkDeviceID(for: storedID) == current.id,
+                         "Existing settings for \(name) should follow its recognized model")
+            precondition(HeadphoneCatalog.updatedArtworkDeviceID(for: current.id) == nil)
+        }
 
         // Boundary check: FreeBuds 5i must NOT collide with FreeBuds 5, Enco X3i must NOT collide with Enco X3,
         // model code lookup alone (e.g. T0022 / M2437E1) resolves to canonical product, and unlisted future models fall back to brand art.
@@ -479,7 +516,7 @@ import Foundation
 
         // Brand-safe neutral generic fallback guarantee: unlisted/unknown brands NEVER show AirPods or Beats artwork!
         let unknownBrandInEar = HeadphoneCatalog.resolve(name: "BrandA Super Buds Pro", manufacturer: "BrandA", model: nil, hardwareVersion: nil)!
-        let unknownBrandOpen = HeadphoneCatalog.resolve(name: "BrandA 开放式耳夹耳机", manufacturer: "BrandA", model: nil, hardwareVersion: nil)!
+        let unknownBrandOpen = HeadphoneCatalog.resolve(name: "BrandA 开放式挂耳耳机", manufacturer: "BrandA", model: nil, hardwareVersion: nil)!
         let unknownBrandOver = HeadphoneCatalog.resolve(name: "BrandA Studio Monitor", manufacturer: "BrandA", model: nil, hardwareVersion: nil)!
         let unknownGeneric = HeadphoneCatalog.resolve(name: "未知耳机", manufacturer: nil, model: nil, hardwareVersion: nil)!
         precondition(unknownBrandInEar.productAssetName == "HardwareGenericInEar", "Unlisted in-ear must use HardwareGenericInEar, got \(unknownBrandInEar.productAssetName)")
@@ -741,7 +778,24 @@ import Foundation
         precondition(widgetSnap.effectiveTodaySessions(at: midnight, calendar: calendar) == 2)
         precondition(widgetSnap.effectiveTodayTopDeviceName(at: midnight, calendar: calendar) == "AirPods Pro 2")
         precondition(widgetSnap.topDevices.count == 1 && abs(widgetSnap.topDevices[0].share - 1.0) < 0.001)
-        precondition(widgetSnap.last7Days.count == 7 && abs(widgetSnap.last7TotalSeconds - 12600) < 0.001)
+        let earClip = HeadphoneCatalog.resolve(name: "vivo Buds Clip", manufacturer: nil, model: nil, hardwareVersion: nil)!
+        let earClipSamples = [ListeningSample(start: midnight, end: midnight.addingTimeInterval(60), decibels: 70,
+                                              device: earClip.id, name: earClip.name)]
+        let earClipReport = ListeningReport.make(earClipSamples, range: .all, device: "all", today: midnight, calendar: calendar)
+        let earClipSnapshot = ResonanceWidgetSnapshot.make(report: earClipReport, samples: earClipSamples, headphones: [earClip],
+                                                           today: midnight, calendar: calendar, themeColorRaw: "emerald")
+        precondition(earClipSnapshot.topDevices.first?.assetName == "HardwareGenericEarClip",
+                     "The hardware widget should use the same ear clip artwork as the app")
+        let widgetWeek = widgetSnap.week(at: midnight, calendar: calendar)
+        precondition(widgetWeek.bars.count == 7 && abs(widgetWeek.totalSeconds - 12600) < 0.001)
+        precondition(abs(widgetWeek.dailyAverage - 1800) < 0.001, "Weekly daily average includes all seven bars")
+        let parallelSessions = ["a", "b"].map { device in
+            ListeningSample(start: midnight, end: midnight.addingTimeInterval(600), decibels: 65, device: device, name: device)
+        }
+        let parallelReport = ListeningReport.make(parallelSessions, range: .all, device: "all", today: midnight, calendar: calendar)
+        let parallelWidget = ResonanceWidgetSnapshot.make(report: parallelReport, samples: parallelSessions, headphones: [], today: midnight, calendar: calendar)
+        precondition(parallelReport.sessions == 1 && parallelWidget.effectiveTodaySessions(at: midnight, calendar: calendar) == 1,
+                     "Today and its widget use the same cross-device session count")
         // Next calendar day rollover resets Today pulse cleanly to 0 without erasing history
         let nextDay = calendar.date(byAdding: .day, value: 1, to: midnight)!
         precondition(!widgetSnap.isSameDay(as: nextDay, calendar: calendar))
@@ -750,6 +804,17 @@ import Foundation
         precondition(widgetSnap.effectiveTodaySessions(at: nextDay, calendar: calendar) == 0)
         precondition(widgetSnap.effectiveTodayTopDeviceName(at: nextDay, calendar: calendar) == nil)
         precondition(widgetSnap.allTimeSeconds == 12600)
+        let nextWeek = widgetSnap.week(at: nextDay, calendar: calendar)
+        precondition(nextWeek.bars.last?.date == nextDay && nextWeek.bars.last?.seconds == 0)
+        precondition(nextWeek.bars.dropLast().last?.seconds == 9000 && nextWeek.bars.last?.rollingAverage == 1800)
+        let eighthDay = calendar.date(byAdding: .day, value: 7, to: midnight)!
+        precondition(widgetSnap.week(at: eighthDay, calendar: calendar).totalSeconds == 0)
+        precondition(widgetSnap.effectiveCurrentStreak(at: nextDay, calendar: calendar) == 2)
+        precondition(widgetSnap.effectiveCurrentStreak(at: eighthDay, calendar: calendar) == 0)
+        var legacyWidgetJSON = try! JSONSerialization.jsonObject(with: JSONEncoder().encode(widgetSnap)) as! [String: Any]
+        legacyWidgetJSON["last7DailyAverage"] = 6300
+        let legacyWidget = try! JSONDecoder().decode(ResonanceWidgetSnapshot.self, from: JSONSerialization.data(withJSONObject: legacyWidgetJSON))
+        precondition(legacyWidget.week(at: midnight, calendar: calendar).dailyAverage == 1800)
 
         // WHO weekly safe listening dose formula invariants (80 dB x 40h = 1.0, 83 dB x 20h = 1.0, 86 dB x 10h = 1.0)
         precondition(abs(ListeningReport.soundDoseFraction(seconds: 40 * 3600, decibels: 80) - 1.0) < 0.0001)
@@ -773,6 +838,18 @@ import Foundation
         precondition(richWeek.loudDaysCount == 1)
         precondition(richWeek.currentSafeStreak == 4) // days 0,1,2,3 (day 4,5 silent -> stops at day 4)
         precondition(richWeek.longestRestStreak == 2)
+        let sparseQuiet = richSamples.filter { $0.decibels < 80 && $0.start < midnight }
+        let endOfRestDay = calendar.date(byAdding: .day, value: -4, to: midnight)!
+        let startOfRestWindow = calendar.date(byAdding: .day, value: -7, to: midnight)!
+        let historicalStreaks = ListeningReport.make(sparseQuiet, range: .custom, device: "all", today: midnight,
+                                                     calendar: calendar, custom: startOfRestWindow...endOfRestDay)
+        precondition(historicalStreaks.currentSafeStreak == 0 && historicalStreaks.longestRestStreak == 3,
+                     "A completed empty end date breaks safe streaks and counts toward rest")
+        let alternatingQuiet = richSamples.filter {
+            $0.decibels < 80 && [1, 3, 7].contains(calendar.dateComponents([.day], from: calendar.startOfDay(for: $0.start), to: midnight).day!)
+        }
+        let alternatingReport = ListeningReport.make(alternatingQuiet, range: .all, device: "all", today: midnight, calendar: calendar)
+        precondition(alternatingReport.quietSafeStreak == 1, "Listening on separate days is not a consecutive quiet streak")
         precondition(richWeek.longSessionCount60m == 5)
         precondition(richWeek.sessionBucketCounts[SessionDurationBucket.deep.rawValue] == 5)
         precondition(richWeek.medianStartMinute != nil && richWeek.medianEndMinute != nil)
@@ -846,30 +923,43 @@ import Foundation
         let steadyPaceSamples = paceSamples + [
             .init(start: monday9am, end: monday930, decibels: 65, device: "d1", name: "D1")
         ]
-        let mondayReport = ListeningReport.make(steadyPaceSamples, range: .all, device: "all", today: targetMondayStart, calendar: calendar)
-        let steadyPace = TodayPaceComparison.make(now: monday930, report: mondayReport, todaySamples: steadyPaceSamples, calendar: calendar)
+        let steadyPace = TodayPaceComparison.make(now: monday930, samples: steadyPaceSamples, calendar: calendar)
         precondition(steadyPace.baselineKind == .weekday && steadyPace.baselineDaysCount >= 5)
         precondition(abs(steadyPace.todayElapsedSeconds - 1800) < 0.01)
         precondition(abs(steadyPace.baselineAtNowSeconds - 1800) < 0.01)
         precondition(abs(steadyPace.baselineFullDaySeconds - 7200) < 0.01)
         precondition(steadyPace.state == .steady)
-        precondition(abs(steadyPace.interpolatedBaselineSeconds(atHourPosition: 9.5) - 1800) < 0.01)
-        precondition(steadyPace.interpolatedTodaySeconds(atHourPosition: 10.5) == nil)
+        precondition(abs(steadyPace.point(atHourPosition: 9.5).baselineCumulativeSeconds - 1800) < 0.01)
+        precondition(steadyPace.todaySeconds(atHourPosition: 10.5) == nil)
+
+        // Two complete weekends and one Sunday-only weekend count as three weekends.
+        var sundayFirstCalendar = calendar
+        sundayFirstCalendar.firstWeekday = 1
+        let weekendNow = mondayFormatter.date(from: "2025-03-22 12:00")!
+        let loneSunday = mondayFormatter.date(from: "2025-03-02 11:00")!
+        let weekendPace = TodayPaceComparison.make(
+            now: weekendNow,
+            samples: paceSamples + [.init(start: loneSunday, end: loneSunday.addingTimeInterval(3600), decibels: 64, device: "d1", name: "D1")],
+            calendar: sundayFirstCalendar
+        )
+        precondition(weekendPace.baselineKind == .weekend && weekendPace.baselineDaysCount == 5)
+        precondition(weekendPace.baselineWeekendsCount == 3, "Saturday and Sunday must share a weekend even when the calendar week starts Sunday")
+        precondition(abs(weekendPace.baselineAtNowSeconds - 3600) < 0.01)
+
         // With 75m listened by 09:30 -> .busier; with 0m listened by 10:00 -> .quieter
         let busierSamples = paceSamples + [
             .init(start: monday9am.addingTimeInterval(-2700), end: monday930, decibels: 65, device: "d1", name: "D1")
         ]
-        let busierPace = TodayPaceComparison.make(now: monday930, report: mondayReport, todaySamples: busierSamples, calendar: calendar)
-        precondition(busierPace.state == .busier && busierPace.deltaSeconds > 2000)
+        let busierPace = TodayPaceComparison.make(now: monday930, samples: busierSamples, calendar: calendar)
+        precondition(busierPace.state == .busier && busierPace.deltaFromRangeSeconds > 2000)
         let monday10am = calendar.date(bySettingHour: 10, minute: 0, second: 0, of: targetMondayStart)!
-        let quieterPace = TodayPaceComparison.make(now: monday10am, report: mondayReport, todaySamples: paceSamples, calendar: calendar)
+        let quieterPace = TodayPaceComparison.make(now: monday10am, samples: paceSamples, calendar: calendar)
         precondition(quieterPace.state == .quieter && quieterPace.todayElapsedSeconds == 0 && abs(quieterPace.baselineAtNowSeconds - 3600) < 0.01)
-        // Single active prior day falls back to .allActive; empty history yields .noBaseline
+        // One historical day cannot establish a typical range.
         let onePriorSample = [ListeningSample(start: monday9am.addingTimeInterval(-86400), end: monday930.addingTimeInterval(-86400), decibels: 65, device: "d1", name: "D1")]
-        let onePriorReport = ListeningReport.make(onePriorSample, range: .all, device: "all", today: targetMondayStart, calendar: calendar)
-        let fallbackPace = TodayPaceComparison.make(now: monday930, report: onePriorReport, todaySamples: onePriorSample, calendar: calendar)
-        precondition(fallbackPace.baselineKind == .allActive && fallbackPace.baselineDaysCount == 1)
-        let emptyPace = TodayPaceComparison.make(now: monday930, report: ListeningReport(), todaySamples: [], calendar: calendar)
+        let fallbackPace = TodayPaceComparison.make(now: monday930, samples: onePriorSample, calendar: calendar)
+        precondition(fallbackPace.baselineKind == .none && fallbackPace.baselineDaysCount == 0)
+        let emptyPace = TodayPaceComparison.make(now: monday930, samples: [], calendar: calendar)
         precondition(emptyPace.baselineKind == .none && emptyPace.state == .noBaseline)
         // Spring-forward 23h DST pace stability (America/New_York 2025-03-09)
         var nyCal = Calendar(identifier: .gregorian)
@@ -886,13 +976,158 @@ import Foundation
             ListeningSample(start: dstPrev, end: dstPrev.addingTimeInterval(3600), decibels: 66, device: "d1", name: "D1"),
             ListeningSample(start: dst0130, end: dst0400, decibels: 66, device: "d1", name: "D1"), // 90m real wall time across skipped 02:00 hour
         ]
-        let dstRep = ListeningReport.make(dstSamples, range: .all, device: "all", today: dstDayStart, calendar: nyCal)
-        let dstPace = TodayPaceComparison.make(now: dst0400, report: dstRep, todaySamples: dstSamples, calendar: nyCal)
+        let dstPace = TodayPaceComparison.make(now: dst0400, samples: dstSamples, calendar: nyCal)
         precondition(abs(dstPace.todayElapsedSeconds - 5400) < 0.01 && dstPace.nowHourPosition == 4.0)
+        let dstOnlyReport = ListeningReport.make([dstSamples[1]], range: .all, device: "all", today: dstDayStart, calendar: nyCal)
+        precondition(dstOnlyReport.medianStartMinute == 90 && dstOnlyReport.medianEndMinute == 239,
+                     "Circadian endpoints use the displayed local clock across a skipped hour")
+        let springInterval = nyCal.dateInterval(of: .day, for: dstDayStart)!
+        let springGuides = ListeningDayBreakdown.timelineGuideFractions(in: springInterval, calendar: nyCal)
+        precondition(abs(springGuides[1] - 11.0 / 23) < 0.000001, "The spring timeline places the noon guide at local noon")
+        let autumnStart = nyFmt.date(from: "2025-11-02 00:00")!
+        let autumnInterval = nyCal.dateInterval(of: .day, for: autumnStart)!
+        let autumnGuides = ListeningDayBreakdown.timelineGuideFractions(in: autumnInterval, calendar: nyCal)
+        precondition(abs(autumnGuides[1] - 13.0 / 25) < 0.000001, "The fall timeline places the noon guide at local noon")
+        let acrossBothHours = ListeningSample(
+            start: autumnStart, end: autumnStart.addingTimeInterval(3 * 3600), decibels: 65, device: "d1", name: "D1"
+        )
+        for offset in [1.5, 2.5, 3.0] {
+            let time = autumnStart.addingTimeInterval(offset * 3600)
+            let repeatedHourPace = TodayPaceComparison.make(now: time, samples: [acrossBothHours], calendar: nyCal)
+            precondition(abs(repeatedHourPace.todayElapsedSeconds - offset * 3600) < 0.001,
+                         "Today accumulates both occurrences of the repeated hour in order")
+            if offset < 3 {
+                precondition(repeatedHourPace.clockMinute(atHourPosition: repeatedHourPace.nowHourPosition, calendar: nyCal) == 90,
+                             "Both occurrences display 01:30 on the local clock")
+            }
+        }
+
+        let beforeFallback = autumnStart.addingTimeInterval(115 * 60)
+        let afterFallback = autumnStart.addingTimeInterval(125 * 60)
+        let repeatedClockSamples = [beforeFallback, afterFallback].map {
+            ListeningSample(start: $0, end: $0.addingTimeInterval(120), decibels: 65, device: "d1", name: "D1")
+        }
+        let repeatedClockReport = ListeningReport.make(repeatedClockSamples, range: .all, device: "all", today: autumnStart, calendar: nyCal)
+        precondition(repeatedClockReport.medianStartMinute == 115 && repeatedClockReport.medianEndMinute == 66,
+                     "Circadian boundaries record chronological first and last playback by local time")
+
+        // TodayPaceComparison recent-window P25-P75 range band:
+        // Distant low-usage history (120-160 days ago) must NOT pull down a recent consistent habit;
+        // varied recent weekdays produce monotonic P25 <= P50 <= P75 bands with range-aware state & deltaFromRangeSeconds.
+        var recentHabitSamples: [ListeningSample] = []
+        for offset in 120...160 {
+            let day = calendar.date(byAdding: .day, value: -offset, to: targetMondayStart)!
+            let s = calendar.date(bySettingHour: 9, minute: 0, second: 0, of: day)!
+            recentHabitSamples.append(.init(start: s, end: s.addingTimeInterval(600), decibels: 64, device: "d1", name: "D1"))
+        }
+        // Recent 5 weekdays with varied durations by 12:00: 1h, 2h, 3h, 4h, 5h -> P25=2h, P50=3h, P75=4h
+        let recentWeekdayDurations: [Double] = [3600, 7200, 10800, 14400, 18000]
+        var wdInserted = 0
+        for offset in 1...14 {
+            let day = calendar.date(byAdding: .day, value: -offset, to: targetMondayStart)!
+            let wd = (calendar.component(.weekday, from: day) + 5) % 7
+            if wd < 5 && wdInserted < recentWeekdayDurations.count {
+                let dur = recentWeekdayDurations[wdInserted]
+                wdInserted += 1
+                let s = calendar.date(bySettingHour: 7, minute: 0, second: 0, of: day)!
+                recentHabitSamples.append(.init(start: s, end: s.addingTimeInterval(dur), decibels: 66, device: "d1", name: "D1"))
+            }
+        }
+        // Include an incidental 20s connect on a recent weekday (should be ignored because >=2 meaningful days exist)
+        for offset in 15...25 {
+            let day = calendar.date(byAdding: .day, value: -offset, to: targetMondayStart)!
+            let wd = (calendar.component(.weekday, from: day) + 5) % 7
+            if wd < 5 {
+                let s = calendar.date(bySettingHour: 8, minute: 0, second: 0, of: day)!
+                recentHabitSamples.append(.init(start: s, end: s.addingTimeInterval(20), decibels: 60, device: "d1", name: "D1"))
+                break
+            }
+        }
+        let mondayNoon = calendar.date(bySettingHour: 12, minute: 0, second: 0, of: targetMondayStart)!
+        let monday7am = calendar.date(bySettingHour: 7, minute: 0, second: 0, of: targetMondayStart)!
+        // Listening 3.5h by noon (inside P25=2h .. P75=4h) -> .steady with deltaFromRangeSeconds == 0 (old 10m history ignored!)
+        let inRangeToday = recentHabitSamples + [
+            .init(start: monday7am, end: monday7am.addingTimeInterval(12600), decibels: 66, device: "d1", name: "D1")
+        ]
+        let inRangePace = TodayPaceComparison.make(now: mondayNoon, samples: inRangeToday, calendar: calendar)
+        precondition(inRangePace.baselineKind == .weekday && inRangePace.baselineDaysCount == 5)
+        precondition(abs(inRangePace.baselineLowAtNowSeconds - 7200) < 1.0)
+        precondition(abs(inRangePace.baselineAtNowSeconds - 10800) < 1.0)
+        precondition(abs(inRangePace.baselineHighAtNowSeconds - 14400) < 1.0)
+        precondition(inRangePace.state == .steady && abs(inRangePace.deltaFromRangeSeconds) < 0.01)
+        for (h, pt) in inRangePace.points.enumerated() {
+            precondition(pt.baselineLowCumulativeSeconds <= pt.baselineCumulativeSeconds + 0.001)
+            precondition(pt.baselineCumulativeSeconds <= pt.baselineHighCumulativeSeconds + 0.001)
+            if h > 0 {
+                let prev = inRangePace.points[h - 1]
+                precondition(pt.baselineLowCumulativeSeconds >= prev.baselineLowCumulativeSeconds - 0.001)
+                precondition(pt.baselineCumulativeSeconds >= prev.baselineCumulativeSeconds - 0.001)
+                precondition(pt.baselineHighCumulativeSeconds >= prev.baselineHighCumulativeSeconds - 0.001)
+            }
+        }
+        // Listening 4.5h by noon (30m above P75=4h) -> .busier with deltaFromRangeSeconds == +1800
+        let aboveRangeToday = recentHabitSamples + [
+            .init(start: monday7am, end: monday7am.addingTimeInterval(16200), decibels: 66, device: "d1", name: "D1")
+        ]
+        let abovePace = TodayPaceComparison.make(now: mondayNoon, samples: aboveRangeToday, calendar: calendar)
+        precondition(abovePace.state == .busier && abs(abovePace.deltaFromRangeSeconds - 1800) < 1.0)
+        // Listening 1h by noon (1h below P25=2h) -> .quieter with deltaFromRangeSeconds == -3600
+        let belowRangeToday = recentHabitSamples + [
+            .init(start: monday7am, end: monday7am.addingTimeInterval(3600), decibels: 66, device: "d1", name: "D1")
+        ]
+        let belowPace = TodayPaceComparison.make(now: mondayNoon, samples: belowRangeToday, calendar: calendar)
+        precondition(belowPace.state == .quieter && abs(belowPace.deltaFromRangeSeconds + 3600) < 1.0)
+
+        let lateWeekdays = [3, 4, 5, 6].map { offset -> ListeningSample in
+            let date = calendar.date(byAdding: .day, value: -offset, to: targetMondayStart)!
+            let start = calendar.date(bySettingHour: 9, minute: 45, second: 0, of: date)!
+            return .init(start: start, end: start.addingTimeInterval(900), decibels: 65, device: "d1", name: "D1")
+        }
+        let monday940 = calendar.date(bySettingHour: 9, minute: 40, second: 0, of: targetMondayStart)!
+        let beforeHistoricalStart = TodayPaceComparison.make(now: monday940, samples: lateWeekdays, calendar: calendar)
+        precondition(beforeHistoricalStart.baselineHighAtNowSeconds == 0 && beforeHistoricalStart.state == .steady,
+                     "09:40 carries none of a session starting at 09:45")
+
+        let advancedPace = beforeHistoricalStart.advancing(to: monday10am, calendar: calendar)
+        precondition(advancedPace.baselineHighAtNowSeconds == 900 && advancedPace.state == .quieter,
+                     "The same snapshot advances to 10:00 as the clock moves")
+
+        let sparseMixed = [1, 2, 3, 4, 8, 9, 60, 61, 62].map { offset in
+            let date = calendar.date(byAdding: .day, value: -offset, to: targetMondayStart)!
+            let start = calendar.date(bySettingHour: 8, minute: 0, second: 0, of: date)!
+            return ListeningSample(start: start, end: start.addingTimeInterval(offset > 56 ? 600 : 3600),
+                                   decibels: 65, device: "d1", name: "D1")
+        }
+        let mixedPace = TodayPaceComparison.make(now: mondayNoon, samples: sparseMixed, calendar: calendar)
+        precondition(mixedPace.baselineKind == .allActive && mixedPace.baselineDaysCount == 6)
+        precondition(mixedPace.baselineLowAtNowSeconds == 3600 && mixedPace.baselineHighAtNowSeconds == 3600,
+                     "Sparse workdays fall back to recent mixed days")
+
+        let narrowHistory = zip(lateWeekdays, [3600.0, 3600, 3720, 3720]).map { sample, duration in
+            ListeningSample(start: sample.start, end: sample.start.addingTimeInterval(duration),
+                            decibels: 65, device: "d1", name: "D1")
+        }
+        let narrowToday = ListeningSample(start: monday9am, end: monday9am.addingTimeInterval(4080),
+                                          decibels: 65, device: "d1", name: "D1")
+        let narrowPace = TodayPaceComparison.make(now: mondayNoon, samples: narrowHistory + [narrowToday], calendar: calendar)
+        precondition(narrowPace.baselineHighAtNowSeconds == 3720)
+        precondition(narrowPace.deltaFromRangeSeconds == 360 && narrowPace.state == .busier,
+                     "The state and displayed range share one boundary")
 
         // VolumeExposureSummary & +3 dB exchange headroom + per-device soundDose/hourDecibels/sessionBucketCounts & pre-v11 JSON compatibility
         precondition(abs(VolumeExposureSummary.remainingWeeklyHours(atDecibels: 80, consumedDose: 0) - 40.0) < 0.001)
         precondition(abs(VolumeExposureSummary.remainingWeeklyHours(atDecibels: 83, consumedDose: 0) - 20.0) < 0.001)
+        precondition(abs(VolumeExposureSummary.remainingWeeklyHours(atDecibels: 71, consumedDose: 0.5) - 160) < 0.001,
+                     "Remaining reference time must use the original dose denominator")
+        precondition(abs(VolumeExposureSummary.remainingWeeklyHours(atDecibels: 113, consumedDose: 0) * 3600 - 70.3125) < 0.001)
+        let closeLevels: [ListeningSample] = [
+            .init(start: midnight, end: midnight.addingTimeInterval(600), decibels: 60.0, device: "soft", name: "Soft"),
+            .init(start: midnight, end: midnight.addingTimeInterval(1200), decibels: 60.04, device: "mid", name: "Mid"),
+            .init(start: midnight, end: midnight.addingTimeInterval(1800), decibels: 60.08, device: "loud", name: "Loud"),
+        ]
+        let closeReport = ListeningReport.make(closeLevels, range: .all, device: "all", today: midnight, calendar: calendar)
+        precondition(VolumeExposureSummary(report: closeReport).devicesByGentleness.map(\.deviceID) == ["soft", "mid", "loud"],
+                     "Small pairwise differences cannot create a cycle in gentleness ordering")
         precondition(abs(VolumeExposureSummary.remainingWeeklyHours(atDecibels: 86, consumedDose: 0.5) - 5.0) < 0.001)
         let hygieneSamples = [
             ListeningSample(start: monday9am, end: monday9am.addingTimeInterval(3600), decibels: 83, device: "loudDev", name: "Loud"),
@@ -915,7 +1150,7 @@ import Foundation
         precondition(decodedLegacySummary.seconds == 1200 && decodedLegacySummary.energyByHour.count == 24 && decodedLegacySummary.sessionBucketCounts.count == SessionDurationBucket.allCases.count)
         let legacyReportJSON = #"{"seconds":600,"sessions":1}"#.data(using: .utf8)!
         let decodedLegacyReport = try! JSONDecoder().decode(ListeningReport.self, from: legacyReportJSON)
-        precondition(decodedLegacyReport.seconds == 600 && decodedLegacyReport.weekdayBaselineHours.count == 24)
+        precondition(decodedLegacyReport.seconds == 600 && decodedLegacyReport.sessions == 1)
 
         // Headphones.compactToolbarName(among:) strips unique connector suffix, preserves disambiguation on collision
         let toolbarMaxUSBC = Headphones(id: "toolbar-max-usbc", name: "AirPods Max (USB-C)", modelLabel: "USB-C")
@@ -938,6 +1173,13 @@ import Foundation
         for boundaryHrs in [-1.0, 0.0, 0.5, 1.24, 105.6, .nan, .infinity] {
             precondition(!L10n.compactDecimalHours(boundaryHrs).isEmpty)
         }
+
+        // Empty-input invariant: ListeningReport.make([]) still spans the calendar window in `days`,
+        // so callers MUST inspect `hasListeningData` / `seconds > 0`, never `days.isEmpty`.
+        let emptyAllReport = ListeningReport.make([], range: .all, device: "all", today: midnight, calendar: calendar)
+        precondition(!emptyAllReport.hasListeningData && emptyAllReport.seconds == 0 && !emptyAllReport.days.isEmpty)
+        let emptyWeekReport = ListeningReport.make([], range: .week, device: "all", today: midnight, calendar: calendar)
+        precondition(!emptyWeekReport.hasListeningData && emptyWeekReport.days.count == 7)
 
         print("PASS: overlap, fragmentation-invariant max-dB, sessions & counted average, energy, bands, fractional seconds, DST 23/23.5/24.5/25h transitions, per-device union & sessions, per-day breakdown, WHO dose, session buckets, circadian bounds, period delta, TodayPaceComparison weekday/weekend/DST/fallback, VolumeExposureSummary & +3dB headroom, DeviceAcousticSummary v11 compatibility, 16-persona 6-axis engine, ceiling-minute duration formatting, widget snapshot & day rollover, 24h profiles, hourly dB, streaks, HeadphoneCatalog disambiguation, full history, inclusive dates and cached aggregates")
     }

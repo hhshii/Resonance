@@ -91,6 +91,7 @@ struct OverviewStage: View {
     let devices: [DeviceListeningTotal]
     var selectedHeadphone: Headphones? = nil
     var deviceZoomNamespace: Namespace.ID? = nil
+    let onOpenChart: (ChartStudioSection) -> Void
     let duration: (Double) -> String
     var onInspectDevice: ((DeviceListeningTotal, DeviceZoomOrigin) -> Void)? = nil
     let onRefresh: () async -> Void
@@ -113,73 +114,32 @@ struct OverviewStage: View {
         let _ = themeColor
         ScrollView(showsIndicators: false) {
             AdaptiveDashboardColumns(columnSpacing: 18, rowSpacing: 18, leadingWeight: 0.50) { ctx in
-                if ctx.isWideUnfolded {
-                    // Row 1: Primary Hero ↔ 24-Hour Listening Curve (identical natural ~295pt heights,
-                    // matching Today tab grammar with zero forced stretching or empty card voids).
-                    AllHeadphonesLiquidHeroCard(
-                        report: report,
-                        signature: signature,
-                        devices: devices,
-                        totalDevicesSeconds: totalDevicesSeconds,
-                        selectedHeadphone: selectedHeadphone,
-                        scopedDevice: scopedDevice,
-                        deviceZoomNamespace: deviceZoomNamespace,
-                        fillsHeight: true,
-                        duration: duration,
-                        onInspectScopedDevice: onInspectDevice
-                    )
-                    .dashboardColumn(.rowLeading)
+                AllHeadphonesLiquidHeroCard(
+                    report: report,
+                    devices: devices,
+                    totalDevicesSeconds: totalDevicesSeconds,
+                    selectedHeadphone: selectedHeadphone,
+                    scopedDevice: scopedDevice,
+                    deviceZoomNamespace: deviceZoomNamespace,
+                    fillsHeight: ctx.isWideUnfolded,
+                    duration: duration,
+                    onInspectScopedDevice: onInspectDevice
+                )
+                .dashboardColumn(ctx.isWideUnfolded ? .rowLeading : .leading)
 
-                    OperableHourlyChart(
-                        hours: signature.hours,
-                        duration: duration,
-                        title: L10n.tr("chart.hourly_wave_title"),
-                        fillsHeight: true
-                    )
-                    .dashboardColumn(.rowTrailing)
+                ListeningChartLinks(
+                    report: report,
+                    signature: signature,
+                    stacked: ctx.isWideUnfolded,
+                    onOpenChart: onOpenChart
+                )
+                    .dashboardColumn(ctx.isWideUnfolded ? .rowTrailing : .fullWidth)
 
-                    // Row 2: 3-column horizontal KPI strip — balanced landscape aspect ratios,
-                    // wide 14-day sparkline, and rhythmic visual density across all three tiles.
-                    tactileMetricBento(isHorizontalStrip: true, isCompactHeight: ctx.isCompactHeight)
-                        .dashboardColumn(.fullWidth)
-
-                    // Row 3: Full-width editorial 3×2 Acoustic Persona
-                    AcousticPersonaCard(
-                        persona: persona,
-                        duration: duration
-                    )
+                tactileMetricBento(isHorizontalStrip: ctx.isWideUnfolded, isCompactHeight: ctx.isCompactHeight)
                     .dashboardColumn(.fullWidth)
-                } else {
-                    AllHeadphonesLiquidHeroCard(
-                        report: report,
-                        signature: signature,
-                        devices: devices,
-                        totalDevicesSeconds: totalDevicesSeconds,
-                        selectedHeadphone: selectedHeadphone,
-                        scopedDevice: scopedDevice,
-                        deviceZoomNamespace: deviceZoomNamespace,
-                        fillsHeight: false,
-                        duration: duration,
-                        onInspectScopedDevice: onInspectDevice
-                    )
-                    .dashboardColumn(.leading)
 
-                    tactileMetricBento(isHorizontalStrip: false, isCompactHeight: ctx.isCompactHeight)
-                        .dashboardColumn(.trailing)
-
-                    OperableHourlyChart(
-                        hours: signature.hours,
-                        duration: duration,
-                        title: L10n.tr("chart.hourly_wave_title")
-                    )
-                    .dashboardColumn(.trailing)
-
-                    AcousticPersonaCard(
-                        persona: persona,
-                        duration: duration
-                    )
-                    .dashboardColumn(.leading)
-                }
+                AcousticPersonaCard(persona: persona, duration: duration)
+                    .dashboardColumn(.fullWidth)
             }
             .padding(.top, 4)
             .padding(.bottom, 34)
@@ -242,7 +202,6 @@ struct OverviewStage: View {
             streakVal: streakVal,
             longestStreak: report.insights.longestStreak,
             recent7: Array(report.days.suffix(7)),
-            duration: duration,
             fillsHeight: fillsHeight,
             isHorizontalStrip: isHorizontalStrip
         )
@@ -294,6 +253,99 @@ struct OverviewStage: View {
     }
 }
 
+
+struct ListeningChartCardBounds: PreferenceKey {
+    static var defaultValue: [ChartStudioSection: Anchor<CGRect>] { [:] }
+
+    static func reduce(
+        value: inout [ChartStudioSection: Anchor<CGRect>],
+        nextValue: () -> [ChartStudioSection: Anchor<CGRect>]
+    ) {
+        value.merge(nextValue(), uniquingKeysWith: { _, newer in newer })
+    }
+}
+
+struct ListeningChartLinks: View {
+    let report: ListeningReport?
+    let signature: ListeningSignature?
+    var stacked = false
+    let onOpenChart: (ChartStudioSection) -> Void
+
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var usesRows: Bool { stacked || typeSize.isAccessibilitySize }
+
+    var body: some View {
+        let layout = usesRows
+            ? AnyLayout(VStackLayout(spacing: 10))
+            : AnyLayout(HStackLayout(spacing: 8))
+
+        layout {
+            chartLink(.trend, symbol: "chart.xyaxis.line", detail: trendDetail)
+            chartLink(.clock, symbol: "clock", detail: clockDetail)
+            chartLink(.calendar, symbol: "calendar", detail: L10n.tr("calendar.day_sheet_title"))
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private var trendDetail: String {
+        if let delta = report?.periodDelta, let ratio = delta.durationChangeRatio {
+            let change = ratio.formatted(.percent.precision(.fractionLength(0)).sign(strategy: .always(includingZero: false)))
+            return L10n.fmt("delta.vs_prev_days_fmt", delta.windowDays) + " " + change
+        }
+        return [L10n.tr("chart.unit.day"), L10n.tr("chart.unit.week"), L10n.tr("chart.unit.month")]
+            .joined(separator: " · ")
+    }
+
+    private var clockDetail: String {
+        guard let signature, signature.total > 0 else { return L10n.tr("chart.hourly_title") }
+        return String(format: "%02d:00–%02d:00", signature.peakHour, signature.peakHour + 1)
+    }
+
+    private func chartLink(_ section: ChartStudioSection, symbol: String, detail: String) -> some View {
+        Button {
+            onOpenChart(section)
+        } label: {
+            SculptedBentoCard(padding: 12, cornerRadius: 20, spacing: 6) {
+                HStack(spacing: 6) {
+                    Image(systemName: symbol)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Palette.accent)
+                    if usesRows {
+                        Text(section.localizedTitle)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.primary)
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.forward")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(Palette.muted)
+                }
+                .accessibilityHidden(true)
+
+                if !usesRows {
+                    Text(section.localizedTitle)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.primary)
+                }
+
+                Text(detail)
+                    .font(.caption2.weight(.medium))
+                    .monospacedDigit()
+                    .foregroundStyle(Palette.muted)
+                    .lineLimit(usesRows ? nil : 1)
+                    .minimumScaleFactor(0.72)
+            }
+            .contentShape(RoundedRectangle(cornerRadius: 20))
+        }
+        .buttonStyle(TactileCardPressStyle(reduceMotion: reduceMotion, scale: 0.97))
+        .anchorPreference(key: ListeningChartCardBounds.self, value: .bounds) { [section: $0] }
+        .accessibilityLabel(section.localizedTitle)
+        .accessibilityValue(detail)
+        .accessibilityIdentifier("listening-chart-\(section)")
+    }
+}
 
 // MARK: - NetEase-Inspired Editorial Acoustic Persona Card (Data-Woven Archetype + 4 Bipolar Axes)
 
@@ -798,7 +850,24 @@ private struct OverviewDailyAverageBentoCard: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(L10n.tr("bento.daily_avg"))
                 .accessibilityValue(L10n.duration(inspected?.seconds ?? restingSeconds))
-                .studioAudioGraph(audioGraphDescriptor)
+                .studioAudioGraph(enabled: !recentDays.isEmpty, lazy: {
+                    let points = recentDays.map { day in
+                        StudioAudioGraphPoint(
+                            label: L10n.dateMDWeekday(day.date),
+                            value: day.seconds / 60.0
+                        )
+                    }
+                    return .duration(
+                        StudioDurationSeriesAudioGraph(
+                            title: L10n.tr("bento.daily_avg"),
+                            summary: L10n.duration(restingSeconds),
+                            xAxisTitle: L10n.tr("chart.unit.day"),
+                            seriesName: L10n.tr("bento.daily_avg"),
+                            points: points,
+                            isContinuous: true
+                        )
+                    )
+                })
                 .accessibilityAdjustableAction { direction in
                     let count = recentDays.count
                     guard count > 0 else { return }
@@ -834,25 +903,39 @@ private struct OverviewDailyAverageBentoCard: View {
     }
 }
 
-// MARK: - Interactive 7-Day Streak Dot Bento (Strict <5% Amber Anchor Budget)
+// MARK: - 7-Day Streak Bento
 
 private struct OverviewStreakBentoCard: View {
     let hasCurrent: Bool
     let streakVal: Int
     let longestStreak: Int
     let recent7: [ListeningDay]
-    let duration: (Double) -> String
     let fillsHeight: Bool
     let isHorizontalStrip: Bool
 
-    @State private var inspectedDotIdx: Int?
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.locale) private var locale
     @Environment(\.appThemeColor) private var themeColor
 
-    private var inspectedDay: ListeningDay? {
-        guard let idx = inspectedDotIdx, recent7.indices.contains(idx) else { return nil }
-        return recent7[idx]
+    private var dotSize: CGFloat { isHorizontalStrip ? 7 : 6.5 }
+    private var dotSpacing: CGFloat { isHorizontalStrip ? 6 : 4 }
+
+    private var dots: some View {
+        HStack(spacing: dotSpacing) {
+            ForEach(recent7) { day in
+                Circle()
+                    .fill(day.seconds > 0 ? Palette.amber : Palette.innerWell)
+                    .frame(width: dotSize, height: dotSize)
+                    .overlay {
+                        if day.date == recent7.last?.date {
+                            Circle()
+                                .strokeBorder(Palette.amber.opacity(0.45), lineWidth: 0.9)
+                                .padding(-2)
+                        }
+                    }
+            }
+        }
+        .fixedSize(horizontal: true, vertical: false)
+        .frame(height: 28)
     }
 
     var body: some View {
@@ -865,65 +948,9 @@ private struct OverviewStreakBentoCard: View {
             .replacingOccurrences(of: streakFormatted, with: "")
             .trimmingCharacters(in: .whitespaces)
 
-        let dots = GeometryReader { geo in
-            let dotSize: CGFloat = isHorizontalStrip ? 7 : 6.5
-            let spacing: CGFloat = isHorizontalStrip ? 6 : 4
-            let count = max(1, recent7.count)
-            ZStack(alignment: isHorizontalStrip ? .leading : .trailing) {
-                HStack(spacing: spacing) {
-                    ForEach(recent7.indices, id: \.self) { idx in
-                        let isActive = recent7[idx].seconds > 0
-                        let isPicked = inspectedDotIdx == idx
-                        let isToday = idx == recent7.count - 1
-                        Circle()
-                            .fill(isActive ? Palette.amber : Palette.innerWell)
-                            .frame(width: dotSize, height: dotSize)
-                            .overlay {
-                                if isPicked {
-                                    Circle()
-                                        .strokeBorder(Palette.amber, lineWidth: 1.5)
-                                        .padding(-2.5)
-                                } else if isToday {
-                                    Circle()
-                                        .strokeBorder(Palette.amber.opacity(0.45), lineWidth: 0.9)
-                                        .padding(-2)
-                                }
-                            }
-                            .scaleEffect(isPicked && !reduceMotion ? 1.35 : 1.0)
-                    }
-                }
-
-                if !recent7.isEmpty {
-                    HorizontalPlotScrubber(
-                        onChange: { x in
-                            let step = max(1, geo.size.width / CGFloat(count))
-                            let idx = min(count - 1, max(0, Int(floor(x / step))))
-                            if inspectedDotIdx != idx {
-                                TactileEngine.shared.dialTick(intensityNormalized: recent7[idx].seconds > 0 ? 0.6 : 0.25)
-                                withAnimation(reduceMotion ? nil : Motion.snappy) {
-                                    inspectedDotIdx = idx
-                                }
-                            }
-                        },
-                        onEnd: {
-                            withAnimation(reduceMotion ? nil : Motion.fluid) {
-                                inspectedDotIdx = nil
-                            }
-                        }
-                    )
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: isHorizontalStrip ? .leading : .trailing)
-        }
-        .frame(height: 28)
-
-        let defaultCaption = hasCurrent
+        let caption = hasCurrent
             ? L10n.fmt("bento.best_streak_fmt", L10n.days(longestStreak))
             : L10n.tr("bento.keep_rhythm")
-        let activeCaption = inspectedDay.map { day in
-            let dayText = day.seconds > 0 ? duration(day.seconds) : L10n.tr("calendar.no_record_day")
-            return "\(L10n.dateMDWeekday(day.date)) · \(dayText)"
-        } ?? defaultCaption
 
         return SculptedBentoCard(padding: isHorizontalStrip ? 16 : 15, cornerRadius: 24, spacing: isHorizontalStrip ? 10 : 7, fillsHeight: fillsHeight) {
             HStack(spacing: 5) {
@@ -952,22 +979,23 @@ private struct OverviewStreakBentoCard: View {
                         MetricNumberUnitText(number: streakFormatted, unit: streakUnit, style: .bento)
                             .fixedSize(horizontal: true, vertical: false)
                         dots
+                            .frame(maxWidth: .infinity, alignment: .trailing)
                     }
 
                     VStack(alignment: .leading, spacing: 4) {
                         MetricNumberUnitText(number: streakFormatted, unit: streakUnit, style: .bento)
                         dots
+                            .frame(maxWidth: .infinity, alignment: .trailing)
                     }
                 }
             }
 
-            Text(activeCaption)
-                .font(.caption2.weight(inspectedDay != nil ? .semibold : .regular))
+            Text(caption)
+                .font(.caption2)
                 .monospacedDigit()
-                .foregroundStyle(inspectedDay != nil ? Color.primary : Palette.subtleInk)
+                .foregroundStyle(Palette.subtleInk)
                 .lineLimit(1)
-                .contentTransition(.numericText())
-                .animation(reduceMotion ? nil : Motion.snappy, value: activeCaption)
+                .minimumScaleFactor(0.8)
         }
     }
 }

@@ -23,6 +23,7 @@ private struct HardwareSpotlightWidgetView: View {
     @Environment(\.widgetFamily) private var family
     @Environment(\.colorScheme) private var scheme
     @Environment(\.widgetRenderingMode) private var renderingMode
+    @Environment(\.calendar) private var calendar
 
     private var palette: WidgetSurfacePalette {
         WidgetSurfacePalette(
@@ -41,7 +42,7 @@ private struct HardwareSpotlightWidgetView: View {
                 case .systemMedium:
                     mediumHardware(top, allTop: snap.topDevices, totalDevicesCount: snap.totalDevicesCount)
                 case .accessoryRectangular:
-                    rectangularLockHardware(top, streak: snap.currentStreak)
+                    rectangularLockHardware(top, streak: snap.effectiveCurrentStreak(at: entry.date, calendar: calendar))
                 default:
                     smallHardware(top)
                 }

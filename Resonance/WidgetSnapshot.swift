@@ -6,11 +6,18 @@ struct WidgetDayEntry: Codable, Sendable, Equatable {
     let level: UInt8
 }
 
-struct WidgetWeekdayBar: Codable, Sendable, Equatable {
+struct WidgetWeekdayBar: Sendable, Equatable {
     let date: Date
     let weekdayIndex: Int // Monday = 0 ... Sunday = 6
     let seconds: Double
     let rollingAverage: Double
+}
+
+struct WidgetWeekSummary: Sendable, Equatable {
+    let bars: [WidgetWeekdayBar]
+
+    var totalSeconds: Double { bars.reduce(0) { $0 + $1.seconds } }
+    var dailyAverage: Double { totalSeconds / 7 }
 }
 
 struct WidgetDeviceSummary: Codable, Sendable, Equatable, Identifiable {
@@ -68,11 +75,6 @@ struct ResonanceWidgetSnapshot: Codable, Sendable, Equatable {
     let topDevices: [WidgetDeviceSummary]
     let totalDevicesCount: Int
 
-    // Proposal E · Weekly Rhythm (last 7 days)
-    let last7Days: [WidgetWeekdayBar]
-    let last7TotalSeconds: Double
-    let last7DailyAverage: Double
-
     // Summary Totals
     let allTimeSeconds: Double
     let allTimeActiveDays: Int
@@ -105,6 +107,35 @@ struct ResonanceWidgetSnapshot: Codable, Sendable, Equatable {
         isSameDay(as: referenceDate, calendar: calendar) ? todayTopDeviceName : nil
     }
 
+    func effectiveCurrentStreak(at referenceDate: Date, calendar: Calendar = .current) -> Int {
+        if isSameDay(as: referenceDate, calendar: calendar) { return currentStreak }
+        guard todaySeconds > 0,
+              let nextDay = calendar.dateInterval(of: .day, for: dayStart)?.end,
+              calendar.isDate(nextDay, inSameDayAs: referenceDate) else { return 0 }
+        return currentStreak
+    }
+
+    func week(at referenceDate: Date, calendar: Calendar = .current) -> WidgetWeekSummary {
+        let referenceDay = calendar.startOfDay(for: referenceDate)
+        let secondsByDay = recent140Days.reduce(into: [Date: Double]()) { result, entry in
+            result[calendar.startOfDay(for: entry.date), default: 0] += entry.seconds
+        }
+        let dates = (-12...0).compactMap { offset in
+            calendar.date(byAdding: .day, value: offset, to: referenceDay).map { calendar.startOfDay(for: $0) }
+        }
+        let seconds = dates.map { secondsByDay[$0, default: 0] }
+        let bars = dates.indices.dropFirst(6).map { index in
+            let date = dates[index]
+            return WidgetWeekdayBar(
+                date: date,
+                weekdayIndex: (calendar.component(.weekday, from: date) + 5) % 7,
+                seconds: seconds[index],
+                rollingAverage: seconds[(index - 6)...index].reduce(0, +) / 7
+            )
+        }
+        return WidgetWeekSummary(bars: bars)
+    }
+
     static func make(
         report: ListeningReport,
         samples: [ListeningSample],
@@ -123,7 +154,7 @@ struct ResonanceWidgetSnapshot: Codable, Sendable, Equatable {
             if let h = todayBreakdown?.hourlySeconds, h.count == 24 { return h }
             return Array(repeating: 0.0, count: 24)
         }()
-        let todaySessions = todayBreakdown?.sessions.count ?? 0
+        let todaySessions = todayBreakdown?.crossDeviceSessionCount ?? 0
         let todayTopDeviceName: String? = {
             guard let topUsage = todayBreakdown?.devices.first else { return nil }
             if let match = headphones.first(where: { $0.id == topUsage.deviceID }) {
@@ -210,29 +241,6 @@ struct ResonanceWidgetSnapshot: Codable, Sendable, Equatable {
             )
         }
 
-        // Last 7 days (padded to 7 bars if history is shorter)
-        let last7Slice = Array(report.days.suffix(7))
-        let rollingSlice = Array(report.insights.rollingAverage.suffix(last7Slice.count))
-        var weekBars: [WidgetWeekdayBar] = []
-        weekBars.reserveCapacity(7)
-        if last7Slice.count < 7 {
-            let missing = 7 - last7Slice.count
-            let anchor = last7Slice.first?.date ?? dayStart
-            for offset in stride(from: missing, through: 1, by: -1) {
-                let dt = calendar.date(byAdding: .day, value: -offset, to: anchor) ?? anchor
-                let wd = (calendar.component(.weekday, from: dt) + 5) % 7
-                weekBars.append(WidgetWeekdayBar(date: dt, weekdayIndex: wd, seconds: 0, rollingAverage: 0))
-            }
-        }
-        for (idx, day) in last7Slice.enumerated() {
-            let wd = (calendar.component(.weekday, from: day.date) + 5) % 7
-            let ma = rollingSlice.indices.contains(idx) ? rollingSlice[idx] : 0
-            weekBars.append(WidgetWeekdayBar(date: day.date, weekdayIndex: wd, seconds: day.seconds, rollingAverage: ma))
-        }
-        let last7Total = weekBars.reduce(0) { $0 + $1.seconds }
-        let last7Active = weekBars.filter { $0.seconds > 0 }.count
-        let last7DailyAvg = last7Active > 0 ? last7Total / Double(last7Active) : 0
-
         return ResonanceWidgetSnapshot(
             schemaVersion: currentSchemaVersion,
             generatedAt: .now,
@@ -262,9 +270,6 @@ struct ResonanceWidgetSnapshot: Codable, Sendable, Equatable {
             personaSymbol: persona.symbol,
             topDevices: topDevices,
             totalDevicesCount: rawDevicePairs.count,
-            last7Days: weekBars,
-            last7TotalSeconds: last7Total,
-            last7DailyAverage: last7DailyAvg,
             allTimeSeconds: report.seconds,
             allTimeActiveDays: report.insights.activeDays
         )
@@ -283,6 +288,7 @@ struct ResonanceWidgetSnapshot: Codable, Sendable, Equatable {
         ]
         var days140: [WidgetDayEntry] = []
         days140.reserveCapacity(140)
+        let weekValues: [Double] = [7560, 5760, 11520, 9000, 14760, 10080, 8280]
         var seed: UInt64 = 42
         for offset in stride(from: 139, through: 0, by: -1) {
             let dt = calendar.date(byAdding: .day, value: -offset, to: base) ?? base
@@ -291,15 +297,10 @@ struct ResonanceWidgetSnapshot: Codable, Sendable, Equatable {
             let boost = offset < 14 ? 0.35 : 0.0
             let v = r + boost
             let lvl: UInt8 = v < 0.16 ? 0 : (v < 0.40 ? 1 : (v < 0.66 ? 2 : (v < 0.88 ? 3 : 4)))
-            let sec: Double = lvl == 0 ? 0 : Double(lvl) * 2400 + Double(seed % 1800)
+            let sec: Double = offset < weekValues.count
+                ? weekValues[weekValues.count - 1 - offset]
+                : (lvl == 0 ? 0 : Double(lvl) * 2400 + Double(seed % 1800))
             days140.append(WidgetDayEntry(date: dt, seconds: sec, level: lvl))
-        }
-        let weekValues: [Double] = [7560, 5760, 11520, 9000, 14760, 10080, 8280]
-        let weekBars: [WidgetWeekdayBar] = (0..<7).map { idx in
-            let dt = calendar.date(byAdding: .day, value: idx - 6, to: base) ?? base
-            let wd = (calendar.component(.weekday, from: dt) + 5) % 7
-            let ma = 8600 + Double(idx) * 280
-            return WidgetWeekdayBar(date: dt, weekdayIndex: wd, seconds: weekValues[idx], rollingAverage: ma)
         }
         let pro2 = WidgetDeviceSummary(
             id: "placeholder-pro2",
@@ -372,9 +373,6 @@ struct ResonanceWidgetSnapshot: Codable, Sendable, Equatable {
             personaSymbol: "waveform.badge.magnifyingglass",
             topDevices: [pro2, max, airpods4],
             totalDevicesCount: 3,
-            last7Days: weekBars,
-            last7TotalSeconds: weekValues.reduce(0, +),
-            last7DailyAverage: weekValues.reduce(0, +) / 7.0,
             allTimeSeconds: 1030 * 3600,
             allTimeActiveDays: 412
         )

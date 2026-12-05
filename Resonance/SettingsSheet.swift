@@ -959,14 +959,12 @@ private struct AppleHealthDetailView: View {
                                 Text(L10n.tr("settings.health.metric_exposure"))
                                     .font(.subheadline.weight(.semibold))
                                     .foregroundStyle(.primary)
-                                Text(
-                                    store.managedHeadphones.isEmpty
-                                        ? L10n.tr("settings.health.local_readonly_sub")
-                                        : "\(L10n.fmt("gear.count_hint_fmt", store.managedHeadphones.count)) · \(L10n.tr("settings.health.local_readonly_sub"))"
-                                )
-                                .font(.caption)
-                                .foregroundStyle(Palette.muted)
-                                .lineLimit(2)
+                                if !store.managedHeadphones.isEmpty {
+                                    Text(L10n.fmt("gear.count_hint_fmt", store.managedHeadphones.count))
+                                        .font(.caption)
+                                        .foregroundStyle(Palette.muted)
+                                        .lineLimit(1)
+                                }
                             }
 
                             Spacer(minLength: 8)

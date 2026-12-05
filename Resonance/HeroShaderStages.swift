@@ -245,7 +245,6 @@ private struct OverviewHeroMetrics {
 
 struct AllHeadphonesLiquidHeroCard: View {
     let report: ListeningReport
-    let signature: ListeningSignature
     let devices: [DeviceListeningTotal]
     let totalDevicesSeconds: Double
     var selectedHeadphone: Headphones? = nil
@@ -286,9 +285,10 @@ struct AllHeadphonesLiquidHeroCard: View {
         let _ = locale
         let _ = themeColor
         let m = metrics
+        let recentDurations = report.days.suffix(14).map(\.seconds)
 
         VStack(alignment: .leading, spacing: 16) {
-            // Primary Hero Statement: Direct Label + Bold Duration + Subtle Data-Driven 24h Acoustic Waveform
+            // Primary Hero Statement: Direct Label + Bold Duration + Recent daily durations
             HStack(alignment: .bottom, spacing: 12) {
                 VStack(alignment: .leading, spacing: 6) {
                     if let hp = selectedHeadphone {
@@ -366,8 +366,8 @@ struct AllHeadphonesLiquidHeroCard: View {
                 .accessibilityLabel(heroAccessibilitySummary(m))
                 .accessibilityIdentifier("overview-total-duration")
 
-                if !typeSize.isAccessibilitySize && signature.total > 0 {
-                    HeroMicroWaveform(hours: signature.hours, peakHour: signature.peakHour)
+                if !typeSize.isAccessibilitySize && recentDurations.count > 1 {
+                    HeroRecentDurationBars(durations: recentDurations)
                         .frame(width: 78, height: 38)
                         .padding(.bottom, 3)
                         .accessibilityHidden(true)
@@ -571,7 +571,9 @@ struct AllHeadphonesLiquidHeroCard: View {
             .monospacedDigit()
             .foregroundStyle(.primary)
             .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
+            .allowsTightening(true)
             .minimumScaleFactor(0.74)
+            .truncationMode(.tail)
     }
 
     private func flatMetricCell<ValueContent: View>(
@@ -623,28 +625,21 @@ struct AllHeadphonesLiquidHeroCard: View {
 
 // MARK: - Subtle Data-Driven 24h Acoustic Micro Waveform
 
-private struct HeroMicroWaveform: View {
-    let hours: [Double]
-    let peakHour: Int
+private struct HeroRecentDurationBars: View {
+    let durations: [Double]
 
     var body: some View {
-        Canvas { ctx, size in
-            guard hours.count == 24 else { return }
-            let ceiling = max(hours.max() ?? 1, 1)
-            let count = 24
-            let gap: CGFloat = 1.6
-            let barW = max(1.5, (size.width - gap * CGFloat(count - 1)) / CGFloat(count))
+        Canvas { context, size in
+            guard let peak = durations.max(), peak > 0 else { return }
+            let gap: CGFloat = 2
+            let width = (size.width - gap * CGFloat(durations.count - 1)) / CGFloat(durations.count)
 
-            for idx in 0..<count {
-                let ratio = min(max(hours[idx] / ceiling, 0), 1)
-                let barH = max(3.5, size.height * (0.14 + 0.86 * CGFloat(ratio)))
-                let x = CGFloat(idx) * (barW + gap)
-                let y = size.height - barH
-                let rect = CGRect(x: x, y: y, width: barW, height: barH)
-                let path = Path(roundedRect: rect, cornerRadius: barW / 2)
-                let isPeak = idx == peakHour && hours[idx] > 0
-                let opacity = isPeak ? 0.96 : (hours[idx] > 0 ? (0.24 + 0.54 * ratio) : 0.12)
-                ctx.fill(path, with: .color(Palette.accent.opacity(opacity)))
+            for (index, seconds) in durations.enumerated() {
+                let ratio = seconds / peak
+                let height = max(3, size.height * ratio)
+                let bar = CGRect(x: CGFloat(index) * (width + gap), y: size.height - height, width: width, height: height)
+                let path = Path(roundedRect: bar, cornerRadius: width / 2)
+                context.fill(path, with: .color(Palette.accent.opacity(0.15 + ratio * 0.81)))
             }
         }
     }
@@ -688,16 +683,10 @@ private struct HeroCardChrome: ViewModifier {
             shape
                 .fill(Palette.surface)
                 .shadow(
-                    color: Color.black.opacity(isDark ? 0.28 : 0.055),
-                    radius: 20,
+                    color: Color.black.opacity(isDark ? 0.30 : 0.065),
+                    radius: 18,
                     x: 0,
-                    y: 8
-                )
-                .shadow(
-                    color: Color.black.opacity(isDark ? 0.16 : 0.028),
-                    radius: 4,
-                    x: 0,
-                    y: 1
+                    y: 7
                 )
         }
         .overlay {
@@ -730,10 +719,7 @@ struct TodayFullScreenStage: View {
 
     @State private var selectedDeviceID: String?
     @State private var highlightedSessionID: String?
-    @State private var scrubbedRibbonTime: Date?
-    @State private var isScrubbingRibbon = false
-    @State private var scrubbedPaceHour: Double?
-    @State private var isScrubbingPace = false
+    @State private var focusedHourlyHour: Int?
     @State private var shimmerPhase: CGFloat = -0.8
 
     @Environment(\.colorScheme) private var scheme
@@ -741,15 +727,16 @@ struct TodayFullScreenStage: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.locale) private var locale
     @Environment(\.appThemeColor) private var themeColor
 
     private var isDark: Bool { scheme == .dark }
 
     private var hourlyPlotHeight: CGFloat {
-        if verticalSizeClass == .compact { return 124 }
-        if horizontalSizeClass == .regular && verticalSizeClass == .regular { return 188 }
-        return 148
+        if verticalSizeClass == .compact { return 108 }
+        if horizontalSizeClass == .regular && verticalSizeClass == .regular { return 146 }
+        return 118
     }
 
     private var todayHours: [Double] {
@@ -862,17 +849,31 @@ struct TodayFullScreenStage: View {
                 todayHourlyLoadingCard(fillsHeight: ctx.isWideUnfolded)
                     .dashboardColumn(ctx.isWideUnfolded ? .rowTrailing : .trailing)
             } else {
+                let currentTodayHour = calendar.isDateInToday(summary.date)
+                    ? calendar.component(.hour, from: .now)
+                    : nil
                 OperableHourlyChart(
                     hours: todayHours,
                     duration: duration,
                     title: L10n.tr("chart.hourly_wave_title"),
-                    fillsHeight: ctx.isWideUnfolded
+                    fillsHeight: ctx.isWideUnfolded,
+                    fixedCeilingSeconds: 3600,
+                    currentHour: currentTodayHour,
+                    externalFocusedHour: $focusedHourlyHour
                 )
                 .dashboardColumn(ctx.isWideUnfolded ? .rowTrailing : .trailing)
             }
 
-            todayPaceCard(fillsHeight: false)
-                .dashboardColumn(ctx.isWideUnfolded ? .fullWidth : .leading)
+            TimelineView(.everyMinute) { context in
+                TodayPaceTrajectoryCard(
+                    date: summary.date,
+                    pace: summary.pace.advancing(to: context.date, calendar: calendar),
+                    duration: duration,
+                    fillsHeight: false,
+                    onScrubStart: { clearSessionFocus() }
+                )
+            }
+            .dashboardColumn(ctx.isWideUnfolded ? .fullWidth : .leading)
 
             // Variable-height list cards (devices vs session timeline) stay naturally sized in
             // independent top-aligned columns so a 1-device card never stretches into a hollow box.
@@ -893,30 +894,40 @@ struct TodayFullScreenStage: View {
             )
             .dashboardColumn(.trailing)
         }
-        .onAppear {
-            if isDetailsLoading && !reduceMotion {
-                shimmerPhase = -0.8
-                withAnimation(.linear(duration: 1.45).repeatForever(autoreverses: false)) {
-                    shimmerPhase = 1.8
-                }
-            }
+        .contentShape(Rectangle())
+        .onTapGesture {
+            clearSessionFocus()
         }
-        .onChange(of: isDetailsLoading) { _, loading in
-            guard !reduceMotion else { return }
-            if loading {
-                shimmerPhase = -0.8
-                withAnimation(.linear(duration: 1.45).repeatForever(autoreverses: false)) {
-                    shimmerPhase = 1.8
-                }
-            } else {
-                shimmerPhase = -0.8
-            }
+        .onAppear {
+            syncShimmerAnimation()
+        }
+        .onDisappear {
+            stopShimmerAnimation()
+        }
+        .onChange(of: isDetailsLoading) { _, _ in
+            syncShimmerAnimation()
+        }
+        .onChange(of: scenePhase) { _, _ in
+            syncShimmerAnimation()
         }
         .onChange(of: summary.date) { _, _ in
             selectedDeviceID = nil
             highlightedSessionID = nil
-            scrubbedRibbonTime = nil
-            scrubbedPaceHour = nil
+            focusedHourlyHour = nil
+        }
+        .onChange(of: focusedHourlyHour) { _, newHour in
+            if newHour != nil, highlightedSessionID != nil {
+                withAnimation(reduceMotion ? nil : Motion.snappy) {
+                    highlightedSessionID = nil
+                }
+            }
+        }
+        .onChange(of: highlightedSessionID) { _, newID in
+            if newID != nil, focusedHourlyHour != nil {
+                withAnimation(reduceMotion ? nil : Motion.snappy) {
+                    focusedHourlyHour = nil
+                }
+            }
         }
         .onChange(of: devices.map(\.deviceID)) { _, ids in
             if let sel = selectedDeviceID, !ids.contains(sel) {
@@ -925,233 +936,39 @@ struct TodayFullScreenStage: View {
         }
     }
 
+    private func syncShimmerAnimation() {
+        if isDetailsLoading && !reduceMotion && scenePhase == .active {
+            var resetTx = Transaction()
+            resetTx.disablesAnimations = true
+            withTransaction(resetTx) { shimmerPhase = -0.8 }
+            withAnimation(.linear(duration: 1.45).repeatForever(autoreverses: false)) {
+                shimmerPhase = 1.8
+            }
+        } else {
+            stopShimmerAnimation()
+        }
+    }
+
+    private func stopShimmerAnimation() {
+        var resetTx = Transaction()
+        resetTx.disablesAnimations = true
+        withTransaction(resetTx) { shimmerPhase = -0.8 }
+    }
+
+    private func clearSessionFocus() {
+        guard highlightedSessionID != nil || focusedHourlyHour != nil else { return }
+        withAnimation(reduceMotion ? nil : Motion.snappy) {
+            highlightedSessionID = nil
+            focusedHourlyHour = nil
+        }
+    }
+
     private func paceStateColor(_ state: PaceState) -> Color {
         switch state {
-        case .quieter: Palette.teal
-        case .busier, .steady: Palette.accent
+        case .quieter, .steady: Palette.teal
+        case .busier: Palette.accent
         case .noBaseline: Palette.muted
         }
-    }
-
-    private func paceDeltaText(_ pace: TodayPaceComparison) -> String {
-        let delta = pace.deltaSeconds
-        if abs(delta) < 60 { return L10n.tr("today.pace.even") }
-        let prefix = delta > 0 ? "+" : "-"
-        return "\(prefix)\(duration(abs(delta)))"
-    }
-
-    @ViewBuilder
-    private func todayPaceCard(fillsHeight: Bool) -> some View {
-        let pace = summary.pace
-        let hasBaseline = pace.baselineKind != .none && pace.baselineFullDaySeconds > 0
-        let inspectHour = min(24.0, max(0.0, scrubbedPaceHour ?? pace.nowHourPosition))
-        let inspectTodaySec = pace.interpolatedTodaySeconds(atHourPosition: inspectHour)
-        let inspectBaseSec = pace.interpolatedBaselineSeconds(atHourPosition: inspectHour)
-        let baselineSubtitle: String = {
-            switch pace.baselineKind {
-            case .weekday: L10n.tr("today.pace.baseline.weekday")
-            case .weekend: L10n.tr("today.pace.baseline.weekend")
-            case .allActive: L10n.tr("today.pace.baseline.all")
-            case .none: L10n.tr("today.pace.baseline.none")
-            }
-        }()
-        let stateLabel: String? = {
-            switch pace.state {
-            case .busier: L10n.tr("today.pace.state.busier")
-            case .quieter: L10n.tr("today.pace.state.quieter")
-            case .steady: L10n.tr("today.pace.state.steady")
-            case .noBaseline: nil
-            }
-        }()
-
-        SculptedBentoCard(padding: 18, cornerRadius: 24, spacing: 12, fillsHeight: fillsHeight) {
-            HStack(alignment: .center, spacing: 8) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(L10n.tr("today.pace.title"))
-                        .font(.headline.weight(.semibold))
-                        .tracking(-0.2)
-                        .accessibilityAddTraits(.isHeader)
-                    Text(baselineSubtitle)
-                        .font(.caption)
-                        .foregroundStyle(Palette.muted)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.84)
-                }
-
-                Spacer(minLength: 4)
-
-                if let stateLabel {
-                    Text(stateLabel)
-                        .font(.caption2.weight(.bold))
-                        .foregroundStyle(paceStateColor(pace.state))
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 4)
-                        .background(paceStateColor(pace.state).opacity(isDark ? 0.16 : 0.10), in: Capsule())
-                }
-            }
-
-            if hasBaseline {
-                HStack(alignment: .firstTextBaseline, spacing: 14) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(L10n.tr("today.pace.today_cum"))
-                            .font(.caption2.weight(.medium))
-                            .foregroundStyle(Palette.muted)
-                        Text(inspectTodaySec.map(duration) ?? "—")
-                            .font(.system(size: 19, weight: .bold, design: .rounded))
-                            .monospacedDigit()
-                            .foregroundStyle(inspectTodaySec == nil ? Palette.muted : Palette.accent)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                    }
-
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(L10n.tr("today.pace.usual_cum"))
-                            .font(.caption2.weight(.medium))
-                            .foregroundStyle(Palette.muted)
-                        Text(duration(inspectBaseSec))
-                            .font(.system(size: 19, weight: .bold, design: .rounded))
-                            .monospacedDigit()
-                            .foregroundStyle(Palette.teal)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                    }
-
-                    Spacer(minLength: 4)
-
-                    VStack(alignment: .trailing, spacing: 2) {
-                        Text(formatDecimalHour(inspectHour))
-                            .font(.caption2.weight(.semibold))
-                            .monospacedDigit()
-                            .foregroundStyle(isScrubbingPace ? Palette.amber : Palette.muted)
-                        if let tSec = inspectTodaySec {
-                            let diff = tSec - inspectBaseSec
-                            let diffText = abs(diff) < 60
-                                ? L10n.tr("today.pace.even")
-                                : "\(diff > 0 ? "+" : "-")\(duration(abs(diff)))"
-                            Text(diffText)
-                                .font(.caption.weight(.bold))
-                                .monospacedDigit()
-                                .foregroundStyle(diff >= 0 ? Palette.accent : Palette.teal)
-                        }
-                    }
-                }
-
-                if !typeSize.isAccessibilitySize {
-                    let todaySeriesPoints: [StudioAudioGraphPoint] = pace.points.map { pt in
-                        StudioAudioGraphPoint(
-                            label: String(format: "%02d:00", pt.id),
-                            value: pt.todayCumulativeSeconds.map { $0 / 60.0 }
-                        )
-                    }
-                    let baseSeriesPoints: [StudioAudioGraphPoint] = pace.points.map { pt in
-                        StudioAudioGraphPoint(
-                            label: String(format: "%02d:00", pt.id),
-                            value: pt.baselineCumulativeSeconds / 60.0
-                        )
-                    }
-                    let paceAudioGraph = StudioAudioGraphDescriptor.duration(
-                        StudioDurationSeriesAudioGraph(
-                            title: L10n.tr("today.pace.title"),
-                            summary: "\(duration(pace.todayElapsedSeconds)), \(L10n.tr("today.pace.usual_cum")) \(duration(pace.baselineAtNowSeconds))",
-                            xAxisTitle: L10n.tr("dial.title"),
-                            seriesName: L10n.tr("today.pace.today_cum"),
-                            points: todaySeriesPoints,
-                            secondarySeriesName: L10n.tr("today.pace.usual_cum"),
-                            secondaryPoints: baseSeriesPoints,
-                            isContinuous: true
-                        )
-                    )
-
-                    GeometryReader { geo in
-                        let w = max(1, geo.size.width)
-                        let h = max(1, geo.size.height)
-                        ZStack(alignment: .topLeading) {
-                            TodayPaceTrajectoryCanvas(
-                                pace: pace,
-                                scrubbedHour: isScrubbingPace ? inspectHour : nil,
-                                isDark: isDark,
-                                accent: Palette.accent,
-                                accentBright: Palette.accentBright,
-                                teal: Palette.teal,
-                                amber: Palette.amber,
-                                hairline: Palette.hairline
-                            )
-
-                            if isScrubbingPace {
-                                let clampedX = min(max(62, CGFloat(inspectHour / 24.0) * w), w - 62)
-                                HStack(spacing: 6) {
-                                    Text(formatDecimalHour(inspectHour))
-                                        .font(.caption2.weight(.semibold))
-                                        .monospacedDigit()
-                                        .foregroundStyle(Palette.muted)
-                                    Text(inspectTodaySec.map(duration) ?? duration(inspectBaseSec))
-                                        .font(.caption.weight(.bold))
-                                        .monospacedDigit()
-                                        .foregroundStyle(.primary)
-                                }
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 5)
-                                .studioFloatingLoupe()
-                                .position(x: clampedX, y: max(18, h * 0.16))
-                                .allowsHitTesting(false)
-                            }
-
-                            HorizontalPlotScrubber(
-                                onChange: { x in
-                                    let hr = min(24.0, max(0.0, Double(x / w) * 24.0))
-                                    let snappedHalfHour = (hr * 2.0).rounded() / 2.0
-                                    if scrubbedPaceHour == nil || abs((scrubbedPaceHour ?? 0) - snappedHalfHour) >= 0.49 {
-                                        TactileEngine.shared.dialTick(intensityNormalized: 0.45)
-                                    }
-                                    isScrubbingPace = true
-                                    scrubbedPaceHour = snappedHalfHour
-                                },
-                                onEnd: {
-                                    withAnimation(reduceMotion ? nil : Motion.snappy) {
-                                        isScrubbingPace = false
-                                        scrubbedPaceHour = nil
-                                    }
-                                }
-                            )
-                        }
-                    }
-                    .frame(height: verticalSizeClass == .compact ? 112 : 142)
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(L10n.tr("today.pace.title"))
-                    .accessibilityValue("\(duration(pace.todayElapsedSeconds)), \(L10n.tr("today.pace.usual_cum")) \(duration(pace.baselineAtNowSeconds))")
-                    .studioAudioGraph(paceAudioGraph)
-
-                    HStack {
-                        Text("00:00")
-                        Spacer()
-                        Text("06:00")
-                        Spacer()
-                        Text("12:00")
-                        Spacer()
-                        Text("18:00")
-                        Spacer()
-                        Text("24:00")
-                    }
-                    .font(.caption2)
-                    .monospacedDigit()
-                    .foregroundStyle(Palette.subtleInk)
-                    .accessibilityHidden(true)
-                }
-            } else {
-                Text(L10n.tr("today.pace.baseline.none"))
-                    .font(.caption)
-                    .foregroundStyle(Palette.muted)
-                    .padding(.vertical, 6)
-            }
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("today-pace-card")
-    }
-
-    private func formatDecimalHour(_ hourPos: Double) -> String {
-        let totalMinutes = max(0, min(1440, Int((hourPos * 60.0).rounded())))
-        if totalMinutes >= 1440 { return "24:00" }
-        return String(format: "%02d:%02d", totalMinutes / 60, totalMinutes % 60)
     }
 
     // MARK: - Today Hero Card
@@ -1203,17 +1020,6 @@ struct TodayFullScreenStage: View {
                                 .tint(Palette.muted)
                                 .accessibilityLabel(L10n.tr("onboarding.loading"))
                         }
-                        if summary.day.soundDose > 0 {
-                            let dosePctText = L10n.sharePercent(summary.day.soundDose, maxFractionDigits: 0)
-                            let doseTint = summary.day.soundDose >= 0.25 ? Palette.volume : Palette.teal
-                            Text(L10n.fmt("today.dose_pill_fmt", dosePctText))
-                                .font(.caption2.weight(.semibold))
-                                .monospacedDigit()
-                                .foregroundStyle(doseTint)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 4)
-                                .background(doseTint.opacity(isDark ? 0.18 : 0.11), in: Capsule())
-                        }
                         if summary.hasRecord && summary.sessions > 0 {
                             Text(L10n.sessions(summary.sessions))
                                 .font(.caption2.weight(.semibold))
@@ -1261,18 +1067,29 @@ struct TodayFullScreenStage: View {
 
             VStack(spacing: 13) {
                 HStack(alignment: .top, spacing: 0) {
-                    let hasPaceMetric = summary.pace.baselineKind != .none && summary.pace.baselineFullDaySeconds > 0
-                    let paceColor = paceStateColor(summary.pace.state)
-                    todayMetricCell(
-                        icon: hasPaceMetric ? "chart.line.uptrend.xyaxis" : "clock.fill",
-                        tint: hasPaceMetric ? paceColor : Palette.accent,
-                        label: hasPaceMetric ? L10n.tr("today.pace.metric_label") : L10n.tr("calendar.share_of_24h"),
-                        value: hasPaceMetric
-                            ? paceDeltaText(summary.pace)
-                            : (summary.hasRecord ? L10n.sharePercent(dayShare) : "0%"),
-                        isSkeleton: showHeroSkeleton,
-                        skeletonWidth: 74
-                    )
+                    TimelineView(.everyMinute) { context in
+                        let pace = summary.pace.advancing(to: context.date, calendar: calendar)
+                        let hasPaceMetric = pace.baselineKind != .none && pace.baselineFullDayHighSeconds > 0
+                        let state = pace.state
+                        let paceLabel = switch state {
+                        case .busier: L10n.tr("today.pace.state.busier")
+                        case .quieter: L10n.tr("today.pace.state.quieter")
+                        case .steady, .noBaseline: L10n.tr("today.pace.metric_label")
+                        }
+                        let paceValue = state == .steady
+                            ? L10n.tr("today.pace.in_range")
+                            : duration(abs(pace.deltaFromRangeSeconds))
+                        todayMetricCell(
+                            icon: hasPaceMetric ? "chart.line.uptrend.xyaxis" : "clock.fill",
+                            tint: hasPaceMetric ? paceStateColor(state) : Palette.accent,
+                            label: hasPaceMetric ? paceLabel : L10n.tr("calendar.share_of_24h"),
+                            value: hasPaceMetric
+                                ? paceValue
+                                : (summary.hasRecord ? L10n.sharePercent(dayShare) : "0%"),
+                            isSkeleton: showHeroSkeleton,
+                            skeletonWidth: 74
+                        )
+                    }
                     .padding(.trailing, 12)
 
                     Rectangle().fill(Palette.hairline).frame(width: 0.6).padding(.vertical, 2)
@@ -1359,7 +1176,9 @@ struct TodayFullScreenStage: View {
                     .monospacedDigit()
                     .foregroundStyle(value == "—" ? Palette.muted : .primary)
                     .lineLimit(1)
+                    .allowsTightening(true)
                     .minimumScaleFactor(0.74)
+                    .truncationMode(.tail)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -1408,25 +1227,34 @@ struct TodayFullScreenStage: View {
 
             if !typeSize.isAccessibilitySize {
                 VStack(spacing: 6) {
-                    TodayHourlyWaveSkeletonShape()
-                        .fill(
-                            LinearGradient(
-                                colors: [skeletonBaseColor, skeletonSoftColor.opacity(0.2)],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
-                        )
-                        .overlay {
-                            TodayHourlyWaveSkeletonLine()
-                                .stroke(skeletonBaseColor.opacity(1.35), style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
-                        }
-                        .overlay {
-                            if isDetailsLoading && !reduceMotion {
-                                SkeletonShimmerOverlay(highlight: skeletonHighlightColor, phase: shimmerPhase)
-                                    .mask(TodayHourlyWaveSkeletonShape())
+                    Canvas { ctx, size in
+                        let rows = 6
+                        let rightAxisW: CGFloat = 38
+                        let gridW = max(1, size.width - rightAxisW - 6)
+                        let colStep = gridW / 24.0
+                        let hGap = max(1.6, min(2.6, colStep * 0.21))
+                        let cellW = max(3.0, colStep - hGap)
+                        let vGap = max(2.0, min(3.2, hGap + 0.4))
+                        let rawCellH = max(3.0, (size.height - vGap * CGFloat(rows - 1)) / CGFloat(rows))
+                        let cellH = min(rawCellH, cellW * 1.24)
+                        let totalGridH = cellH * CGFloat(rows) + vGap * CGFloat(rows - 1)
+                        let gridBottom = max(0, (size.height - totalGridH) * 0.5) + totalGridH
+                        let cornerR = max(1.6, min(3.0, min(cellW, cellH) * 0.27))
+                        let litHeights = [0, 0, 0, 0, 0, 0, 0, 1, 2, 4, 3, 2, 3, 4, 2, 1, 2, 3, 2, 1, 2, 1, 0, 0]
+                        for h in 0..<24 {
+                            let x = CGFloat(h) * colStep
+                            let lit = litHeights[h]
+                            for r in 0..<rows {
+                                let y = gridBottom - CGFloat(r + 1) * cellH - CGFloat(r) * vGap
+                                let rect = CGRect(x: x, y: y, width: cellW, height: cellH)
+                                ctx.fill(
+                                    Path(roundedRect: rect, cornerRadius: cornerR),
+                                    with: .color(r < lit ? skeletonBaseColor : skeletonSoftColor)
+                                )
                             }
                         }
-                        .frame(maxHeight: .infinity)
+                    }
+                    .frame(maxHeight: .infinity)
 
                     HStack {
                         Text(L10n.hourAxis(0))
@@ -1436,7 +1264,10 @@ struct TodayFullScreenStage: View {
                         Text(L10n.hourAxis(12))
                         Spacer()
                         Text(L10n.hourAxis(18))
+                        Spacer()
+                        Text(L10n.hourAxis(23))
                     }
+                    .padding(.trailing, 44)
                     .font(.caption2)
                     .monospacedDigit()
                     .foregroundStyle(Palette.subtleInk)
@@ -1594,6 +1425,7 @@ struct TodayFullScreenStage: View {
                     let isFiltering = selectedDeviceID != nil
                     Button {
                         guard isFiltering else { return }
+                        clearSessionFocus()
                         TactileEngine.shared.faderDetent()
                         withAnimation(reduceMotion ? nil : Motion.fluid) {
                             selectedDeviceID = nil
@@ -1636,6 +1468,7 @@ struct TodayFullScreenStage: View {
 
                         HStack(spacing: 6) {
                             Button {
+                                clearSessionFocus()
                                 if canFilter {
                                     TactileEngine.shared.faderDetent(accent: !isSelected)
                                     withAnimation(reduceMotion ? nil : Motion.fluid) {
@@ -1653,7 +1486,7 @@ struct TodayFullScreenStage: View {
                                         size: 42
                                     )
                                     VStack(alignment: .leading, spacing: 5) {
-                                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                                        HStack(alignment: .center, spacing: 6) {
                                             if canFilter {
                                                 Circle()
                                                     .fill(segColor)
@@ -1663,12 +1496,16 @@ struct TodayFullScreenStage: View {
                                                 .font(.subheadline.weight(.semibold))
                                                 .foregroundStyle(.primary)
                                                 .lineLimit(1)
-                                            Spacer(minLength: 4)
+                                                .allowsTightening(true)
+                                                .minimumScaleFactor(0.84)
+                                                .truncationMode(.tail)
+                                            Spacer(minLength: 6)
                                             Text(duration(usage.seconds))
                                                 .font(.subheadline.weight(.bold))
                                                 .monospacedDigit()
                                                 .foregroundStyle(isSelected ? segColor : Color.primary)
                                                 .fixedSize()
+                                                .layoutPriority(1)
                                             if canInspectSingle {
                                                 Image(systemName: "chevron.right")
                                                     .font(.caption2.weight(.bold))
@@ -1677,19 +1514,11 @@ struct TodayFullScreenStage: View {
                                         }
 
                                         if canFilter {
-                                            Canvas { ctx, size in
-                                                let r = size.height / 2
-                                                ctx.fill(Path(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: r), with: .color(Palette.innerWell))
-                                                let fillW = min(size.width, max(4, size.width * share))
-                                                if fillW > 0 {
-                                                    ctx.fill(
-                                                        Path(roundedRect: CGRect(x: 0, y: 0, width: fillW, height: size.height), cornerRadius: r),
-                                                        with: .color(segColor.opacity(isSelected ? 0.96 : 0.72))
-                                                    )
-                                                }
-                                            }
-                                            .frame(height: 4.5)
-                                            .accessibilityHidden(true)
+                                            AcousticProgressBar(
+                                                fraction: share,
+                                                color: segColor.opacity(isSelected ? 0.96 : 0.72),
+                                                height: 4.5
+                                            )
                                         }
 
                                         HStack(spacing: 6) {
@@ -1715,7 +1544,7 @@ struct TodayFullScreenStage: View {
                                 }
                                 .contentShape(Rectangle())
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(TactileCardPressStyle(reduceMotion: reduceMotion, scale: 0.985))
                             .allowsHitTesting(canFilter || canInspectSingle)
 
                             if canFilter, let target = matchedDevice, let inspect = onInspectDevice {
@@ -1731,7 +1560,7 @@ struct TodayFullScreenStage: View {
                                         .frame(width: 34, height: 44)
                                         .contentShape(Rectangle())
                                 }
-                                .buttonStyle(.plain)
+                                .buttonStyle(TactileCardPressStyle(reduceMotion: reduceMotion, scale: 0.90))
                                 .accessibilityLabel(L10n.tr("gear.open_profile"))
                             }
                         }
@@ -1769,7 +1598,6 @@ struct TodayFullScreenStage: View {
                 }
                 .padding(.horizontal, -10)
                 .padding(.vertical, -2)
-                .animation(reduceMotion ? nil : Motion.fluid, value: selectedDeviceID)
             }
 
             if fillsHeight {
@@ -1787,7 +1615,8 @@ struct TodayFullScreenStage: View {
         dayInterval: DateInterval,
         fillsHeight: Bool = false
     ) -> some View {
-        SculptedBentoCard(padding: 18, cornerRadius: 24, spacing: 14, fillsHeight: fillsHeight) {
+        let focusedSession = highlightedSessionID.flatMap { id in allSessions.first(where: { $0.id == id }) }
+        return SculptedBentoCard(padding: 18, cornerRadius: 24, spacing: 14, fillsHeight: fillsHeight) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(L10n.tr("calendar.day_timeline_title"))
                     .font(.headline.weight(.semibold))
@@ -1804,24 +1633,26 @@ struct TodayFullScreenStage: View {
                             skeletonCapsule(width: 42, height: 20)
                         }
                 } else if !displayedSessions.isEmpty {
-                    HStack(spacing: 6) {
-                        if highlightedSessionID != nil && !isScrubbingRibbon {
-                            Button {
-                                TactileEngine.shared.faderDetent()
-                                withAnimation(reduceMotion ? nil : Motion.snappy) {
-                                    highlightedSessionID = nil
-                                }
-                            } label: {
-                                Text(L10n.tr("today.ribbon.selected_clear"))
-                                    .font(.caption2.weight(.semibold))
-                                    .foregroundStyle(Palette.accent)
-                                    .padding(.horizontal, 9)
-                                    .padding(.vertical, 4)
-                                    .background(Palette.accent.opacity(isDark ? 0.18 : 0.11), in: Capsule())
-                            }
-                            .buttonStyle(.plain)
-                            .transition(.opacity.combined(with: .scale(scale: 0.94)))
+                    if let focused = focusedSession {
+                        let focusedColor = (focused.decibels ?? 0) >= 80
+                            ? Palette.volume
+                            : colorForDevice(focused.deviceID, in: devices)
+                        let dbSuffix = focused.decibels.map { " · \(Int($0.rounded())) dB" } ?? ""
+                        HStack(spacing: 5) {
+                            Circle()
+                                .fill(focusedColor)
+                                .frame(width: 6, height: 6)
+                            Text("\(formatSessionRange(focused.start, focused.end, dayInterval: dayInterval))\(dbSuffix)")
+                                .font(.caption2.weight(.semibold))
+                                .monospacedDigit()
+                                .foregroundStyle(focusedColor)
+                                .lineLimit(1)
                         }
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 4)
+                        .background(focusedColor.opacity(isDark ? 0.18 : 0.11), in: Capsule())
+                        .transition(.opacity.combined(with: .scale(scale: 0.94)))
+                    } else {
                         Text(L10n.fmt("calendar.day_sessions_count_fmt", displayedSessions.count))
                             .font(.caption2.weight(.semibold))
                             .monospacedDigit()
@@ -1829,10 +1660,11 @@ struct TodayFullScreenStage: View {
                             .padding(.horizontal, 9)
                             .padding(.vertical, 4)
                             .background(Palette.accent.opacity(isDark ? 0.18 : 0.11), in: Capsule())
+                            .transition(.opacity.combined(with: .scale(scale: 0.94)))
                     }
-                    .animation(reduceMotion ? nil : Motion.snappy, value: highlightedSessionID != nil)
                 }
             }
+            .animation(reduceMotion ? nil : Motion.snappy, value: highlightedSessionID)
             .frame(minHeight: 22)
 
             if isDetailsLoading && allSessions.isEmpty {
@@ -1899,12 +1731,15 @@ struct TodayFullScreenStage: View {
                             .font(.caption)
                             .foregroundStyle(Palette.muted)
                             .lineLimit(1)
+                            .allowsTightening(true)
+                            .truncationMode(.tail)
                         if let db = session.decibels {
                             Text("· \(Int(db.rounded())) dB")
                                 .font(.caption2)
                                 .monospacedDigit()
                                 .foregroundStyle(db >= 80 ? Palette.volume : Palette.subtleInk)
                                 .fixedSize()
+                                .layoutPriority(1)
                         }
                     }
                 }
@@ -1926,7 +1761,7 @@ struct TodayFullScreenStage: View {
             )
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(TactileCardPressStyle(reduceMotion: reduceMotion, scale: 0.985))
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(isHighlighted ? .isSelected : [])
         .accessibilityIdentifier("today-detail-session-\(index)")
@@ -1937,15 +1772,15 @@ struct TodayFullScreenStage: View {
             GeometryReader { geo in
                 let w = max(1, geo.size.width)
                 ZStack(alignment: .leading) {
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
                         .fill(Palette.innerWell)
-                    skeletonRect(width: w * 0.18, height: 24, cornerRadius: 5)
+                    skeletonRect(width: w * 0.18, height: 18, cornerRadius: 5)
                         .offset(x: w * 0.34)
-                    skeletonRect(width: w * 0.11, height: 32, cornerRadius: 5)
+                    skeletonRect(width: w * 0.11, height: 18, cornerRadius: 5)
                         .offset(x: w * 0.62)
                 }
             }
-            .frame(height: 48)
+            .frame(height: 28)
             .accessibilityHidden(true)
 
             HStack {
@@ -1972,297 +1807,782 @@ struct TodayFullScreenStage: View {
         dayInterval: DateInterval
     ) -> some View {
         let totalSpan = max(1.0, dayInterval.duration)
+        let guides = ListeningDayBreakdown.timelineGuideFractions(in: dayInterval, calendar: calendar)
         let activeFilterID = selectedDeviceID
-        let focusedSession = highlightedSessionID.flatMap { id in sessions.first(where: { $0.id == id }) }
-        let nowFrac = min(1.0, max(0.0, summary.pace.nowHourPosition / 24.0))
 
-        return VStack(alignment: .leading, spacing: 8) {
+        return VStack(alignment: .leading, spacing: 6) {
             GeometryReader { geo in
                 let width = max(1, geo.size.width)
 
-                ZStack(alignment: .topLeading) {
-                    Canvas { ctx, size in
-                        let w = max(1, size.width)
-                        let h = size.height
-                        ctx.fill(
-                            Path(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: 10),
-                            with: .color(Palette.innerWell)
-                        )
-
-                        // Vertical 6h grid dividers
-                        for frac in [0.25, 0.5, 0.75] {
-                            ctx.fill(
-                                Path(CGRect(x: w * frac, y: 6, width: 0.6, height: h - 12)),
-                                with: .color(Palette.hairline)
-                            )
-                        }
-
-                        // Horizontal 80 dB WHO threshold line across the 48pt ribbon
-                        let baseBottom = h - 6
-                        let usableH = max(12.0, h - 14.0)
-                        let norm80 = (80.0 - 45.0) / 50.0
-                        let y80 = baseBottom - usableH * CGFloat(norm80)
-                        var guide80 = Path()
-                        guide80.move(to: CGPoint(x: 6, y: y80))
-                        guide80.addLine(to: CGPoint(x: w - 6, y: y80))
-                        ctx.stroke(
-                            guide80,
-                            with: .color(Palette.volume.opacity(isDark ? 0.34 : 0.28)),
-                            style: StrokeStyle(lineWidth: 0.8, dash: [3, 3])
-                        )
-
-                        // Decibel-height encoded session waveform blocks
-                        for session in sessions {
-                            let startFrac = max(0, min(1, session.start.timeIntervalSince(dayInterval.start) / totalSpan))
-                            let endFrac = max(startFrac, min(1, session.end.timeIntervalSince(dayInterval.start) / totalSpan))
-                            let blockW = max(4.0, (endFrac - startFrac) * w)
-                            let clampedX = min(w - blockW, startFrac * w)
-                            let baseColor = colorForDevice(session.deviceID, in: devices)
-                            let isLoud = (session.decibels ?? 0) >= 80
-                            let isFocused = highlightedSessionID == session.id
-                            let normDB = session.decibels.map { min(max(($0 - 45.0) / 50.0, 0.22), 1.0) } ?? 0.44
-                            let blockH = max(10.0, usableH * CGFloat(normDB))
-                            let rect = CGRect(x: clampedX, y: baseBottom - blockH, width: blockW, height: blockH)
-                            let dimmed = (activeFilterID != nil && activeFilterID != session.deviceID)
-                                || (highlightedSessionID != nil && !isFocused)
-                            let blockPath = Path(roundedRect: rect, cornerRadius: min(4.0, blockW * 0.42))
-                            ctx.fill(
-                                blockPath,
-                                with: .color((isLoud ? Palette.volume : baseColor).opacity(dimmed ? 0.22 : 0.92))
-                            )
-                            if isFocused {
-                                ctx.stroke(
-                                    blockPath,
-                                    with: .color(Color.primary.opacity(isDark ? 0.85 : 0.72)),
-                                    lineWidth: 1.4
-                                )
-                            }
-                        }
-
-                        // Current clock marker dot/hairline (strictly <5% warm solar accent)
-                        if nowFrac > 0.01 && nowFrac < 0.995 {
-                            let nowX = nowFrac * w
-                            ctx.fill(
-                                Path(CGRect(x: nowX - 0.6, y: 4, width: 1.2, height: h - 8)),
-                                with: .color(Palette.amber.opacity(0.65))
-                            )
-                            ctx.fill(
-                                Path(ellipseIn: CGRect(x: nowX - 3, y: 2, width: 6, height: 6)),
-                                with: .color(Palette.amber)
-                            )
-                        }
-
-                        // Scrubbing reticle line
-                        if isScrubbingRibbon, let t = scrubbedRibbonTime {
-                            let sf = max(0, min(1, t.timeIntervalSince(dayInterval.start) / totalSpan))
-                            let sx = sf * w
-                            ctx.fill(
-                                Path(CGRect(x: sx - 0.75, y: 2, width: 1.5, height: h - 4)),
-                                with: .color(Color.primary.opacity(0.65))
-                            )
-                        }
-                    }
-
-                    if isScrubbingRibbon, let t = scrubbedRibbonTime, let focused = focusedSession {
-                        let sf = max(0, min(1, t.timeIntervalSince(dayInterval.start) / totalSpan))
-                        let clampedX = min(max(78, sf * width), width - 78)
-                        let dbText = focused.decibels.map { " · \(Int($0.rounded())) dB" } ?? ""
-                        HStack(spacing: 4) {
-                            Circle()
-                                .fill((focused.decibels ?? 0) >= 80 ? Palette.volume : colorForDevice(focused.deviceID, in: devices))
-                                .frame(width: 6, height: 6)
-                            Text("\(formatSessionRange(focused.start, focused.end, dayInterval: dayInterval))\(dbText) · \(L10n.compactLoupeDuration(focused.seconds))")
-                                .font(.caption2.weight(.bold))
-                                .monospacedDigit()
-                                .lineLimit(1)
-                        }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .studioFloatingLoupe()
-                        .position(x: clampedX, y: -18)
-                        .allowsHitTesting(false)
-                        .transition(.opacity.combined(with: .scale(scale: 0.94)))
-                    }
-
-                    HorizontalPlotScrubber(
-                        onChange: { x in
-                            let frac = max(0.0, min(1.0, Double(x / width)))
-                            let touched = dayInterval.start.addingTimeInterval(totalSpan * frac)
-                            isScrubbingRibbon = true
-                            scrubbedRibbonTime = touched
-                            if let match = sessions.min(by: { a, b in
-                                let da = touched < a.start ? a.start.timeIntervalSince(touched) : (touched > a.end ? touched.timeIntervalSince(a.end) : 0)
-                                let db = touched < b.start ? b.start.timeIntervalSince(touched) : (touched > b.end ? touched.timeIntervalSince(b.end) : 0)
-                                return da < db
-                            }) {
-                                if highlightedSessionID != match.id {
-                                    TactileEngine.shared.dialTick(intensityNormalized: 0.55, decibels: match.decibels)
-                                    highlightedSessionID = match.id
-                                }
-                            }
-                        },
-                        onEnd: {
-                            withAnimation(reduceMotion ? nil : Motion.snappy) {
-                                isScrubbingRibbon = false
-                            }
-                        }
+                Canvas { ctx, size in
+                    let w = max(1, size.width)
+                    let h = size.height
+                    ctx.fill(
+                        Path(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: 9),
+                        with: .color(Palette.innerWell)
                     )
+
+                    // Subtle quarter-day vertical dividers (06:00, 12:00, 18:00)
+                    let guideH = h - 8
+                    let guideY = (h - guideH) * 0.5
+                    for frac in guides {
+                        ctx.fill(
+                            Path(CGRect(x: w * frac, y: guideY, width: 0.6, height: guideH)),
+                            with: .color(Palette.hairline)
+                        )
+                    }
+
+                    // Clean full-height centered session capsules
+                    let blockH: CGFloat = 18
+                    let blockY = (h - blockH) * 0.5
+                    for session in sessions {
+                        let startFrac = max(0, min(1, session.start.timeIntervalSince(dayInterval.start) / totalSpan))
+                        let endFrac = max(startFrac, min(1, session.end.timeIntervalSince(dayInterval.start) / totalSpan))
+                        let blockW = max(5.0, (endFrac - startFrac) * w)
+                        let clampedX = min(w - blockW, startFrac * w)
+                        let baseColor = colorForDevice(session.deviceID, in: devices)
+                        let isLoud = (session.decibels ?? 0) >= 80
+                        let isFocused = highlightedSessionID == session.id
+                        let rect = CGRect(x: clampedX, y: blockY, width: blockW, height: blockH)
+                        let dimmed = (activeFilterID != nil && activeFilterID != session.deviceID)
+                            || (highlightedSessionID != nil && !isFocused)
+                        let blockPath = Path(roundedRect: rect, cornerRadius: min(5.0, blockW * 0.45))
+                        ctx.fill(
+                            blockPath,
+                            with: .color((isLoud ? Palette.volume : baseColor).opacity(dimmed ? 0.22 : (isFocused ? 1.0 : 0.92)))
+                        )
+                        if isFocused {
+                            ctx.stroke(
+                                blockPath,
+                                with: .color(Color.primary.opacity(isDark ? 0.88 : 0.72)),
+                                lineWidth: 1.4
+                            )
+                        }
+                    }
+                }
+                .contentShape(Rectangle())
+                .onTapGesture { location in
+                    let tapX = location.x
+                    let hitPadding: CGFloat = 10.0
+                    let candidates = sessions.filter { activeFilterID == nil || $0.deviceID == activeFilterID }
+                    let matched = candidates.compactMap { session -> (session: ListeningDaySession, distance: CGFloat)? in
+                        let startFrac = max(0, min(1, session.start.timeIntervalSince(dayInterval.start) / totalSpan))
+                        let endFrac = max(startFrac, min(1, session.end.timeIntervalSince(dayInterval.start) / totalSpan))
+                        let blockW = max(5.0, (endFrac - startFrac) * width)
+                        let x0 = min(width - blockW, startFrac * width)
+                        let x1 = x0 + blockW
+                        let dist: CGFloat
+                        if tapX < x0 {
+                            dist = x0 - tapX
+                        } else if tapX > x1 {
+                            dist = tapX - x1
+                        } else {
+                            dist = 0
+                        }
+                        guard dist <= hitPadding else { return nil }
+                        return (session, dist)
+                    }.min { a, b in
+                        if a.distance == b.distance {
+                            let aMid = a.session.start.timeIntervalSince(dayInterval.start) + a.session.seconds * 0.5
+                            let bMid = b.session.start.timeIntervalSince(dayInterval.start) + b.session.seconds * 0.5
+                            let tapTime = Double(tapX / width) * totalSpan
+                            return abs(aMid - tapTime) < abs(bMid - tapTime)
+                        }
+                        return a.distance < b.distance
+                    }
+
+                    if let target = matched?.session {
+                        let isAlreadyFocused = highlightedSessionID == target.id
+                        TactileEngine.shared.faderDetent()
+                        withAnimation(reduceMotion ? nil : Motion.snappy) {
+                            highlightedSessionID = isAlreadyFocused ? nil : target.id
+                        }
+                    } else {
+                        clearSessionFocus()
+                    }
                 }
             }
-            .frame(height: 48)
+            .frame(height: 28)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(L10n.tr("calendar.day_timeline_title"))
             .accessibilityHint(L10n.tr("today.ribbon.hint"))
             .accessibilityIdentifier("today-session-ribbon")
 
-            HStack {
-                Text("00:00")
-                Spacer()
-                Text("06:00")
-                Spacer()
-                Text("12:00")
-                Spacer()
-                Text("18:00")
-                Spacer()
-                Text("24:00")
-            }
-            .font(.caption2)
-            .monospacedDigit()
-            .foregroundStyle(Palette.subtleInk)
-            .accessibilityHidden(true)
+            ListeningTimelineLabels(guideFractions: guides)
         }
     }
 }
 
-// MARK: - Today Circadian Cumulative Trajectory Canvas
+struct ListeningTimelineLabels: View {
+    let guideFractions: [Double]
+    @ScaledMetric(relativeTo: .caption2) private var height = 14.0
 
-private struct TodayPaceTrajectoryCanvas: View {
+    var body: some View {
+        GeometryReader { proxy in
+            ZStack(alignment: .topLeading) {
+                HStack {
+                    Text("00:00")
+                    Spacer()
+                    Text("24:00")
+                }
+                ForEach(guideFractions.indices, id: \.self) { index in
+                    Text(String(format: "%02d:00", (index + 1) * 6))
+                        .fixedSize()
+                        .position(x: guideFractions[index] * proxy.size.width, y: proxy.size.height / 2)
+                }
+            }
+        }
+        .frame(height: height)
+        .font(.caption2)
+        .monospacedDigit()
+        .foregroundStyle(Palette.subtleInk)
+        .accessibilityHidden(true)
+    }
+}
+
+// MARK: - Isolated Today Pace Trajectory Card (Zero Sibling Invalidation on Scrub/Reveal)
+
+private struct TodayPaceTrajectoryCard: View {
+    private let helpTouchSize: CGFloat = 44
+    let date: Date
     let pace: TodayPaceComparison
+    let duration: (Double) -> String
+    let fillsHeight: Bool
+    let onScrubStart: () -> Void
+
+    @State private var scrubbedPaceHour: Double?
+    @State private var isScrubbingPace = false
+    @State private var paceRevealProgress: Double = 0
+    @State private var showsPaceHelp = false
+
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.locale) private var locale
+    @Environment(\.calendar) private var calendar
+    @Environment(\.appThemeColor) private var themeColor
+
+    private var isDark: Bool { scheme == .dark }
+
+    private func paceStateColor(_ state: PaceState) -> Color {
+        switch state {
+        case .quieter, .steady: Palette.teal
+        case .busier: Palette.accent
+        case .noBaseline: Palette.muted
+        }
+    }
+
+    private func formatPaceRange(low: Double, high: Double, median: Double) -> String {
+        let lower = duration(low)
+        let upper = duration(high)
+        return lower == upper ? duration(median) : "\(lower)–\(upper)"
+    }
+
+    private func formatDecimalHour(_ hourPos: Double) -> String {
+        let totalMinutes = max(0, min(1440, pace.clockMinute(atHourPosition: hourPos, calendar: calendar)))
+        if totalMinutes >= 1440 { return "24:00" }
+        return String(format: "%02d:%02d", totalMinutes / 60, totalMinutes % 60)
+    }
+
+    private func paceHelp(baseline: String) -> some View {
+        Button {
+            showsPaceHelp = true
+        } label: {
+            Image(systemName: "info.circle")
+                .font(.subheadline)
+                .foregroundStyle(showsPaceHelp ? Palette.accent : Palette.muted)
+                .popover(isPresented: $showsPaceHelp) {
+                    let content = Text(baseline)
+                        .font(.footnote.weight(.medium))
+                        .accessibilityIdentifier("today-pace-baseline")
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 12)
+                    ViewThatFits(in: .vertical) {
+                        content.fixedSize(horizontal: false, vertical: true)
+                        ScrollView { content }
+                    }
+                    .frame(maxWidth: 280, alignment: .leading)
+                    .accessibilityAction(.escape) { showsPaceHelp = false }
+                    .presentationCompactAdaptation(typeSize.isAccessibilitySize ? .sheet : .popover)
+                }
+                .frame(width: helpTouchSize, height: helpTouchSize, alignment: .leading)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(L10n.tr("today.pace.help_title"))
+        .accessibilityIdentifier("today-pace-info")
+    }
+
+    var body: some View {
+        let _ = locale
+        let _ = themeColor
+        let hasBaseline = pace.baselineKind != .none && pace.baselineFullDayHighSeconds > 0
+        let hasSpread = pace.points.contains {
+            $0.baselineHighCumulativeSeconds - $0.baselineLowCumulativeSeconds >= 1.0
+        }
+        let inspectHour = min(24.0, max(0.0, scrubbedPaceHour ?? pace.nowHourPosition))
+        let inspectPoint = pace.point(atHourPosition: inspectHour)
+        let inspectTodaySec = pace.todaySeconds(atHourPosition: inspectHour)
+        let inspectRangeText = formatPaceRange(low: inspectPoint.baselineLowCumulativeSeconds,
+                                               high: inspectPoint.baselineHighCumulativeSeconds,
+                                               median: inspectPoint.baselineCumulativeSeconds)
+        let referenceDays = L10n.days(pace.baselineDaysCount)
+        let baselineSummary = switch hasBaseline ? pace.baselineKind : .none {
+        case .weekday: L10n.fmt("today.pace.baseline.weekday_fmt", referenceDays)
+        case .weekend:
+            if let count = pace.baselineWeekendsCount {
+                L10n.fmt("today.pace.baseline.weekends_fmt", count.formatted())
+            } else {
+                L10n.fmt("today.pace.baseline.weekend_fmt", referenceDays)
+            }
+        case .allActive: L10n.fmt("today.pace.baseline.all_fmt", referenceDays)
+        case .none: L10n.tr("today.pace.baseline.none")
+        }
+        let stateLabel: String? = {
+            switch pace.state {
+            case .busier: L10n.tr("today.pace.state.busier")
+            case .quieter: L10n.tr("today.pace.state.quieter")
+            case .steady: L10n.tr("today.pace.state.steady")
+            case .noBaseline: nil
+            }
+        }()
+
+        SculptedBentoCard(padding: 20, cornerRadius: 28, spacing: 14, fillsHeight: fillsHeight) {
+            HStack(alignment: .top, spacing: 8) {
+                Text(L10n.tr("today.pace.title"))
+                    .font(.headline.weight(.semibold))
+                    .tracking(-0.2)
+                    .accessibilityAddTraits(.isHeader)
+                    .padding(.trailing, helpTouchSize + 6)
+                    .overlay(alignment: .trailing) {
+                        paceHelp(baseline: baselineSummary)
+                    }
+
+                Spacer(minLength: 4)
+
+                if let stateLabel {
+                    Text(stateLabel)
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(paceStateColor(pace.state))
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 4)
+                        .background(paceStateColor(pace.state).opacity(isDark ? 0.16 : 0.10), in: Capsule())
+                }
+            }
+
+            if hasBaseline {
+                HStack(alignment: .firstTextBaseline, spacing: 14) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(L10n.tr("today.pace.today_cum"))
+                            .font(.caption2.weight(.medium))
+                            .foregroundStyle(Palette.muted)
+                        Text(inspectTodaySec.map(duration) ?? "—")
+                            .font(.system(size: 19, weight: .bold, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(inspectTodaySec == nil ? Palette.muted : Palette.accent)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                    }
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(hasSpread ? L10n.tr("today.pace.typical_range") : L10n.tr("today.pace.usual_cum"))
+                            .font(.caption2.weight(.medium))
+                            .foregroundStyle(Palette.muted)
+                        Text(inspectRangeText)
+                            .font(.system(size: 19, weight: .bold, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(Palette.teal)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.76)
+                    }
+
+                    Spacer(minLength: 4)
+
+                    VStack(alignment: .trailing, spacing: 2) {
+                        HStack(spacing: 4) {
+                            Circle()
+                                .fill(Palette.amber)
+                                .frame(width: 5.5, height: 5.5)
+                            Text(formatDecimalHour(inspectHour))
+                                .font(.caption2.weight(.semibold))
+                                .monospacedDigit()
+                                .foregroundStyle(isScrubbingPace ? Palette.amber : Palette.muted)
+                        }
+                        if inspectTodaySec != nil {
+                            let delta = inspectPoint.deltaFromRangeSeconds
+                            if delta > 0 {
+                                Text("+\(duration(delta))")
+                                    .font(.caption.weight(.bold))
+                                    .monospacedDigit()
+                                    .foregroundStyle(Palette.accent)
+                            } else if delta < 0 {
+                                Text("-\(duration(-delta))")
+                                    .font(.caption.weight(.bold))
+                                    .monospacedDigit()
+                                    .foregroundStyle(Palette.teal)
+                            } else if isScrubbingPace {
+                                Text(L10n.tr("today.pace.in_range"))
+                                    .font(.caption.weight(.bold))
+                                    .foregroundStyle(Palette.teal)
+                            }
+                        }
+                    }
+                }
+
+                if !typeSize.isAccessibilitySize {
+                    let nowRangeText = formatPaceRange(
+                        low: pace.baselineLowAtNowSeconds,
+                        high: pace.baselineHighAtNowSeconds,
+                        median: pace.baselineAtNowSeconds
+                    )
+
+                    GeometryReader { geo in
+                        let m = TodayPacePlotLayout.metrics(for: geo.size)
+                        ZStack(alignment: .topLeading) {
+                            TodayPaceTrajectoryCanvas(
+                                pace: pace,
+                                hasSpread: hasSpread,
+                                scrubbedHour: isScrubbingPace ? inspectHour : nil,
+                                revealProgress: reduceMotion ? 1.0 : paceRevealProgress,
+                                isDark: isDark,
+                                accent: Palette.accent,
+                                accentBright: Palette.accentBright,
+                                teal: Palette.teal,
+                                amber: Palette.amber
+                            )
+
+                            if isScrubbingPace {
+                                let rawX = m.left + CGFloat(inspectHour / 24.0) * m.plotW
+                                let clampedX = min(max(m.left + 64, rawX), max(m.left + 64, m.left + m.plotW - 64))
+                                HStack(spacing: 6) {
+                                    Text(formatDecimalHour(inspectHour))
+                                        .font(.caption2.weight(.semibold))
+                                        .monospacedDigit()
+                                        .foregroundStyle(Palette.muted)
+                                    Text(inspectTodaySec.map(duration) ?? inspectRangeText)
+                                        .font(.caption.weight(.bold))
+                                        .monospacedDigit()
+                                        .foregroundStyle(.primary)
+                                }
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 5)
+                                .studioFloatingLoupe()
+                                .position(x: clampedX, y: max(16, m.top + 12))
+                                .allowsHitTesting(false)
+                            }
+
+                            HorizontalPlotScrubber(
+                                onChange: { x in
+                                    if !isScrubbingPace {
+                                        onScrubStart()
+                                    }
+                                    let normX = min(max((x - m.left) / max(1, m.plotW), 0), 1)
+                                    let hr = Double(normX) * 24.0
+                                    let snappedHalfHour = (hr * 2.0).rounded() / 2.0
+                                    let changed = !isScrubbingPace || scrubbedPaceHour == nil || abs((scrubbedPaceHour ?? 0) - snappedHalfHour) >= 0.49
+                                    guard changed else { return }
+                                    TactileEngine.shared.dialTick(intensityNormalized: 0.45)
+                                    isScrubbingPace = true
+                                    scrubbedPaceHour = snappedHalfHour
+                                },
+                                onEnd: {
+                                    guard isScrubbingPace || scrubbedPaceHour != nil else { return }
+                                    withAnimation(reduceMotion ? nil : Motion.snappy) {
+                                        isScrubbingPace = false
+                                        scrubbedPaceHour = nil
+                                    }
+                                }
+                            )
+                        }
+                    }
+                    .frame(height: verticalSizeClass == .compact ? 128 : 158)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(L10n.tr("today.pace.title"))
+                    .accessibilityValue("\(duration(pace.todayElapsedSeconds)), \(L10n.tr("today.pace.typical_range")) \(nowRangeText)")
+                    .studioAudioGraph(lazy: {
+                        let todaySeriesPoints = (0...24).map { hour in
+                            StudioAudioGraphPoint(
+                                label: formatDecimalHour(Double(hour)),
+                                value: pace.todaySeconds(atHourPosition: Double(hour)).map { $0 / 60.0 }
+                            )
+                        }
+                        let baseSeriesPoints = (0...24).map { hour in
+                            StudioAudioGraphPoint(
+                                label: formatDecimalHour(Double(hour)),
+                                value: pace.point(atHourPosition: Double(hour)).baselineCumulativeSeconds / 60.0
+                            )
+                        }
+                        return .duration(
+                            StudioDurationSeriesAudioGraph(
+                                title: L10n.tr("today.pace.title"),
+                                summary: "\(duration(pace.todayElapsedSeconds)), \(L10n.tr("today.pace.typical_range")) \(nowRangeText)",
+                                xAxisTitle: L10n.tr("dial.title"),
+                                seriesName: L10n.tr("today.pace.today_cum"),
+                                points: todaySeriesPoints,
+                                secondarySeriesName: L10n.tr("today.pace.usual_cum"),
+                                secondaryPoints: baseSeriesPoints,
+                                isContinuous: true
+                            )
+                        )
+                    })
+
+                    HStack(spacing: 14) {
+                        HStack(spacing: 5) {
+                            Capsule()
+                                .fill(isDark ? Palette.accentBright : Palette.accent)
+                                .frame(width: 14, height: 2.5)
+                            Text(L10n.tr("today.pace.today_cum"))
+                                .font(.caption2.weight(.medium))
+                                .foregroundStyle(Palette.muted)
+                        }
+                        if hasSpread {
+                            HStack(spacing: 5) {
+                                RoundedRectangle(cornerRadius: 2.5, style: .continuous)
+                                    .fill(Palette.teal.opacity(isDark ? 0.34 : 0.24))
+                                    .overlay {
+                                        RoundedRectangle(cornerRadius: 2.5, style: .continuous)
+                                            .strokeBorder(Palette.teal.opacity(0.60), lineWidth: 0.7)
+                                    }
+                                    .frame(width: 14, height: 8)
+                                Text(L10n.tr("today.pace.typical_range"))
+                                    .font(.caption2.weight(.medium))
+                                    .foregroundStyle(Palette.muted)
+                            }
+                        } else {
+                            HStack(spacing: 5) {
+                                Canvas { ctx, sz in
+                                    var p = Path()
+                                    p.move(to: CGPoint(x: 0, y: sz.height * 0.5))
+                                    p.addLine(to: CGPoint(x: sz.width, y: sz.height * 0.5))
+                                    ctx.stroke(
+                                        p,
+                                        with: .color(Palette.teal.opacity(0.85)),
+                                        style: StrokeStyle(lineWidth: 2.0, lineCap: .round, dash: [3.5, 2.5])
+                                    )
+                                }
+                                .frame(width: 14, height: 8)
+                                Text(L10n.tr("today.pace.usual_cum"))
+                                    .font(.caption2.weight(.medium))
+                                    .foregroundStyle(Palette.muted)
+                            }
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .accessibilityHidden(true)
+                }
+            } else {
+                Text(L10n.tr("today.pace.baseline.none"))
+                    .font(.caption)
+                    .foregroundStyle(Palette.muted)
+                    .padding(.vertical, 6)
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("today-pace-card")
+        .onChange(of: date) { _, _ in
+            scrubbedPaceHour = nil
+            isScrubbingPace = false
+        }
+        .task(id: date) {
+            if reduceMotion {
+                paceRevealProgress = 1
+            } else {
+                paceRevealProgress = 0
+                withAnimation(.timingCurve(0.22, 0.85, 0.32, 1.0, duration: 0.72)) {
+                    paceRevealProgress = 1
+                }
+            }
+        }
+    }
+}
+
+// MARK: - Today Circadian Cumulative Trajectory Layout & Canvas
+
+private enum TodayPacePlotLayout {
+    struct Metrics {
+        let left: CGFloat
+        let plotW: CGFloat
+        let top: CGFloat
+        let plotBottom: CGFloat
+        let plotH: CGFloat
+    }
+
+    static let niceCeilings: [Double] = [
+        1800, 3600, 7200, 10800, 14400, 21600, 28800, 36000,
+        43200, 50400, 57600, 64800, 72000, 86400
+    ]
+
+    static func metrics(for size: CGSize) -> Metrics {
+        let left: CGFloat = 2
+        let rightAxisW: CGFloat = 40
+        let axisGap: CGFloat = 8
+        let top: CGFloat = 10
+        let bottomAxisH: CGFloat = 22
+        let plotW = max(1, size.width - left - rightAxisW - axisGap)
+        let plotBottom = max(top + 1, size.height - bottomAxisH)
+        let plotH = max(1, plotBottom - top)
+        return Metrics(left: left, plotW: plotW, top: top, plotBottom: plotBottom, plotH: plotH)
+    }
+
+    static func ceilingSeconds(for pace: TodayPaceComparison) -> Double {
+        let rawMax = max(pace.todayElapsedSeconds, pace.baselineFullDayHighSeconds, pace.baselineFullDaySeconds)
+        let target = max(rawMax * 1.08, 1800.0)
+        return niceCeilings.first(where: { $0 >= target }) ?? 86400.0
+    }
+
+
+}
+
+private struct TodayPaceTrajectoryCanvas: View, Animatable {
+    let pace: TodayPaceComparison
+    let hasSpread: Bool
     let scrubbedHour: Double?
+    var revealProgress: Double
     let isDark: Bool
     let accent: Color
     let accentBright: Color
     let teal: Color
     let amber: Color
-    let hairline: Color
+
+    var animatableData: Double {
+        get { revealProgress }
+        set { revealProgress = newValue }
+    }
 
     var body: some View {
         Canvas { context, size in
-            let left: CGFloat = 4
-            let right: CGFloat = 4
-            let top: CGFloat = 10
-            let bottom: CGFloat = 8
-            let plotW = max(1, size.width - left - right)
-            let plotH = max(1, size.height - top - bottom)
+            let m = TodayPacePlotLayout.metrics(for: size)
+            let clampedReveal = min(max(revealProgress, 0), 1)
+            let peakY = TodayPacePlotLayout.ceilingSeconds(for: pace)
 
-            let maxToday = pace.todayElapsedSeconds
-            let maxBase = pace.baselineFullDaySeconds
-            let peakY = max(max(maxToday, maxBase) * 1.08, 600.0)
+            let gridInk = isDark ? Color.white : Color(red: 0.07, green: 0.09, blue: 0.14)
+            let vGuideColor = gridInk.opacity(isDark ? 0.075 : 0.06)
+            let hGuideColor = gridInk.opacity(isDark ? 0.11 : 0.085)
+            let baselineColor = gridInk.opacity(isDark ? 0.16 : 0.12)
+            let axisTextColor = gridInk.opacity(isDark ? 0.46 : 0.45)
 
             func pointAt(hourX: Double, seconds: Double) -> CGPoint {
-                let x = left + CGFloat(min(max(hourX / 24.0, 0), 1)) * plotW
+                let x = m.left + CGFloat(min(max(hourX / 24.0, 0), 1)) * m.plotW
                 let yFrac = CGFloat(min(max(seconds / peakY, 0), 1))
-                let y = top + plotH * (1.0 - yFrac)
+                let y = m.top + m.plotH * (1.0 - yFrac)
                 return CGPoint(x: x, y: y)
             }
 
-            // 1. Subtle 6h vertical guides & baseline hairline
-            var guides = Path()
+            // 1. Subtle 6h vertical guides, dashed horizontal Y guides & crisp baseline (aligned with 24h card)
+            var vGuides = Path()
             for hr in [0.0, 6.0, 12.0, 18.0, 24.0] {
-                let gx = left + CGFloat(hr / 24.0) * plotW
-                guides.move(to: CGPoint(x: gx, y: top))
-                guides.addLine(to: CGPoint(x: gx, y: top + plotH))
+                let gx = m.left + CGFloat(hr / 24.0) * m.plotW
+                vGuides.move(to: CGPoint(x: gx, y: m.top))
+                vGuides.addLine(to: CGPoint(x: gx, y: m.plotBottom))
             }
-            guides.move(to: CGPoint(x: left, y: top + plotH))
-            guides.addLine(to: CGPoint(x: left + plotW, y: top + plotH))
-            context.stroke(guides, with: .color(hairline), lineWidth: 0.6)
+            context.stroke(vGuides, with: .color(vGuideColor), lineWidth: 0.6)
 
-            // 2. Typical Baseline Dashed Path (Teal comparison accent) + soft wash
-            var baseLine = Path()
-            var baseFill = Path()
-            for (idx, pt) in pace.points.enumerated() {
-                let p = pointAt(hourX: Double(pt.id), seconds: pt.baselineCumulativeSeconds)
-                if idx == 0 {
-                    baseLine.move(to: p)
-                    baseFill.move(to: CGPoint(x: p.x, y: top + plotH))
-                    baseFill.addLine(to: p)
-                } else {
-                    baseLine.addLine(to: p)
-                    baseFill.addLine(to: p)
-                }
+            let midY = (m.top + m.plotBottom) * 0.5
+            var hGuides = Path()
+            for y in [m.top, midY] {
+                hGuides.move(to: CGPoint(x: m.left, y: y))
+                hGuides.addLine(to: CGPoint(x: m.left + m.plotW, y: y))
             }
-            baseFill.addLine(to: CGPoint(x: left + plotW, y: top + plotH))
-            baseFill.closeSubpath()
-            context.fill(baseFill, with: .color(teal.opacity(isDark ? 0.08 : 0.06)))
             context.stroke(
-                baseLine,
-                with: .color(teal.opacity(0.85)),
-                style: StrokeStyle(lineWidth: 1.8, lineCap: .round, lineJoin: .round, dash: [4.5, 3.5])
+                hGuides,
+                with: .color(hGuideColor),
+                style: StrokeStyle(lineWidth: 0.6, dash: [3.0, 3.5])
             )
 
-            // 3. Today Cumulative Curve strictly up to nowHourPosition
-            var todayLine = Path()
-            var todayArea = Path()
-            var lastPoint = pointAt(hourX: 0, seconds: 0)
-            todayLine.move(to: lastPoint)
-            todayArea.move(to: CGPoint(x: lastPoint.x, y: top + plotH))
-            todayArea.addLine(to: lastPoint)
+            var baseline = Path()
+            baseline.move(to: CGPoint(x: m.left, y: m.plotBottom))
+            baseline.addLine(to: CGPoint(x: m.left + m.plotW, y: m.plotBottom))
+            context.stroke(baseline, with: .color(baselineColor), lineWidth: 0.75)
 
-            for pt in pace.points where pt.id > 0 {
-                if Double(pt.id) <= pace.nowHourPosition + 0.0001, let cum = pt.todayCumulativeSeconds {
-                    let p = pointAt(hourX: Double(pt.id), seconds: cum)
-                    todayLine.addLine(to: p)
-                    todayArea.addLine(to: p)
-                    lastPoint = p
-                }
-            }
-            if pace.nowHourPosition > floor(pace.nowHourPosition) + 0.001 || pace.nowHourPosition == 0 {
-                let liveP = pointAt(hourX: pace.nowHourPosition, seconds: pace.todayElapsedSeconds)
-                todayLine.addLine(to: liveP)
-                todayArea.addLine(to: liveP)
-                lastPoint = liveP
-            }
-            todayArea.addLine(to: CGPoint(x: lastPoint.x, y: top + plotH))
-            todayArea.closeSubpath()
-
-            context.fill(
-                todayArea,
-                with: .linearGradient(
-                    Gradient(colors: [accent.opacity(isDark ? 0.24 : 0.16), accent.opacity(0.02)]),
-                    startPoint: CGPoint(x: left, y: top),
-                    endPoint: CGPoint(x: left, y: top + plotH)
+            // Right-aligned Y-axis scale ticks
+            let yTicks: [(String, CGFloat)] = [
+                (L10n.compactLoupeDuration(peakY), m.top + 1),
+                (L10n.compactLoupeDuration(peakY * 0.5), midY),
+                ("0", m.plotBottom - 1)
+            ]
+            for (text, ty) in yTicks {
+                let resolved = context.resolve(
+                    Text(text)
+                        .font(.system(size: 10, weight: .medium))
+                        .monospacedDigit()
+                        .foregroundStyle(axisTextColor)
                 )
-            )
-            context.stroke(
-                todayLine,
-                with: .color(isDark ? accentBright : accent),
-                style: StrokeStyle(lineWidth: 2.6, lineCap: .round, lineJoin: .round)
-            )
+                context.draw(resolved, at: CGPoint(x: size.width - 1, y: ty), anchor: .trailing)
+            }
 
-            // 4. Live Solar Amber Anchor Bead (<5% warm touch at exact current minute)
-            context.fill(
-                Path(ellipseIn: CGRect(x: lastPoint.x - 8, y: lastPoint.y - 8, width: 16, height: 16)),
-                with: .color(amber.opacity(0.24))
-            )
-            context.fill(
-                Path(ellipseIn: CGRect(x: lastPoint.x - 4.2, y: lastPoint.y - 4.2, width: 8.4, height: 8.4)),
-                with: .color(amber)
-            )
+            // Bottom X-axis 6-hour clock marks aligned strictly to plot width
+            let axisY = m.plotBottom + 13.5
+            let xTicks: [(String, CGFloat, UnitPoint)] = [
+                ("00:00", m.left, .leading),
+                ("06:00", m.left + m.plotW * 0.25, .center),
+                ("12:00", m.left + m.plotW * 0.50, .center),
+                ("18:00", m.left + m.plotW * 0.75, .center),
+                ("24:00", m.left + m.plotW, .trailing)
+            ]
+            for (label, tx, anchor) in xTicks {
+                let resolved = context.resolve(
+                    Text(label)
+                        .font(.system(size: 10, weight: .medium))
+                        .monospacedDigit()
+                        .foregroundStyle(axisTextColor)
+                )
+                context.draw(resolved, at: CGPoint(x: tx, y: axisY), anchor: anchor)
+            }
 
-            // 5. Active Scrubber Vertical Reticle & Dual Anchors
+            // 2 & 3. Clean Typical Range Band (no mystery middle dashed line!) + Today Cumulative Curve
+            var lastPoint = pointAt(hourX: 0, seconds: 0)
+            if clampedReveal > 0.001 {
+                let revealMaxX = m.left + m.plotW * CGFloat(clampedReveal) + (clampedReveal >= 0.999 ? 4 : 2)
+                let revealClip = Path(CGRect(x: 0, y: 0, width: revealMaxX, height: size.height))
+
+                let upperPts = pace.points.map { pointAt(hourX: $0.hourPosition, seconds: $0.baselineHighCumulativeSeconds) }
+                let lowerPts = pace.points.map { pointAt(hourX: $0.hourPosition, seconds: $0.baselineLowCumulativeSeconds) }
+                let upperLine = Path { $0.addLines(upperPts) }
+                let lowerLine = Path { $0.addLines(lowerPts) }
+
+                var todayPts = pace.points.prefix { $0.hourPosition < pace.nowHourPosition }.map {
+                    pointAt(hourX: $0.hourPosition, seconds: $0.todayCumulativeSeconds)
+                }
+                lastPoint = pointAt(hourX: pace.nowHourPosition, seconds: pace.todayElapsedSeconds)
+                todayPts.append(lastPoint)
+                let todayLine = Path { $0.addLines(todayPts) }
+                var todayArea = todayLine
+                todayArea.addLine(to: CGPoint(x: lastPoint.x, y: m.plotBottom))
+                todayArea.addLine(to: CGPoint(x: m.left, y: m.plotBottom))
+                todayArea.closeSubpath()
+
+                let nowX = lastPoint.x
+
+                // Zero-offscreen direct clip (avoids allocating a transparency render target at 120Hz)
+                do {
+                    var layer = context
+                    layer.clip(to: revealClip)
+
+                    if hasSpread {
+                        let bandFill = Path { path in
+                            path.addLines(upperPts)
+                            for point in lowerPts.reversed() { path.addLine(to: point) }
+                            path.closeSubpath()
+                        }
+
+                        // Elapsed portion (up to now): richer clarity; upcoming portion (after now): calmer preview
+                        do {
+                            var pastLayer = layer
+                            pastLayer.clip(to: Path(CGRect(x: 0, y: 0, width: max(0, nowX), height: size.height)))
+                            pastLayer.fill(bandFill, with: .color(teal.opacity(isDark ? 0.22 : 0.15)))
+                            pastLayer.stroke(
+                                upperLine,
+                                with: .color(teal.opacity(isDark ? 0.44 : 0.36)),
+                                style: StrokeStyle(lineWidth: 1.0, lineCap: .round, lineJoin: .round)
+                            )
+                            pastLayer.stroke(
+                                lowerLine,
+                                with: .color(teal.opacity(isDark ? 0.34 : 0.26)),
+                                style: StrokeStyle(lineWidth: 1.0, lineCap: .round, lineJoin: .round)
+                            )
+                        }
+                        if nowX < m.left + m.plotW {
+                            var futureLayer = layer
+                            futureLayer.clip(to: Path(CGRect(x: nowX, y: 0, width: max(0, size.width - nowX), height: size.height)))
+                            futureLayer.fill(bandFill, with: .color(teal.opacity(isDark ? 0.12 : 0.08)))
+                            futureLayer.stroke(
+                                upperLine,
+                                with: .color(teal.opacity(isDark ? 0.26 : 0.20)),
+                                style: StrokeStyle(lineWidth: 0.9, lineCap: .round, lineJoin: .round)
+                            )
+                            futureLayer.stroke(
+                                lowerLine,
+                                with: .color(teal.opacity(isDark ? 0.20 : 0.15)),
+                                style: StrokeStyle(lineWidth: 0.9, lineCap: .round, lineJoin: .round)
+                            )
+                        }
+                    } else {
+                        let medianLine = Path { path in
+                            path.addLines(pace.points.map { pointAt(hourX: $0.hourPosition, seconds: $0.baselineCumulativeSeconds) })
+                        }
+                        var fallbackFill = medianLine
+                        fallbackFill.addLine(to: CGPoint(x: m.left + m.plotW, y: m.plotBottom))
+                        fallbackFill.addLine(to: CGPoint(x: m.left, y: m.plotBottom))
+                        fallbackFill.closeSubpath()
+                        layer.fill(fallbackFill, with: .color(teal.opacity(isDark ? 0.08 : 0.06)))
+                        layer.stroke(
+                            medianLine,
+                            with: .color(teal.opacity(0.85)),
+                            style: StrokeStyle(lineWidth: 1.8, lineCap: .round, lineJoin: .round, dash: [4.5, 3.5])
+                        )
+                    }
+
+                    layer.fill(
+                        todayArea,
+                        with: .linearGradient(
+                            Gradient(colors: [accent.opacity(isDark ? 0.24 : 0.16), accent.opacity(0.02)]),
+                            startPoint: CGPoint(x: m.left, y: m.top),
+                            endPoint: CGPoint(x: m.left, y: m.plotBottom)
+                        )
+                    )
+                    layer.stroke(
+                        todayLine,
+                        with: .color(isDark ? accentBright : accent),
+                        style: StrokeStyle(lineWidth: 2.6, lineCap: .round, lineJoin: .round)
+                    )
+                }
+
+                // 4. Live Solar Amber Anchor Bead + subtle vertical anchor hairline to X-axis
+                let nowFrac = min(max(pace.nowHourPosition / 24.0, 0), 1)
+                let beadT = min(max((clampedReveal - max(0, nowFrac - 0.04)) / 0.16, 0), 1)
+                let beadScale = CGFloat(1.0 - pow(1.0 - beadT, 2))
+                if beadScale > 0.01 {
+                    if scrubbedHour == nil && lastPoint.y < m.plotBottom - 4 {
+                        var nowDrop = Path()
+                        nowDrop.move(to: CGPoint(x: lastPoint.x, y: lastPoint.y + 5))
+                        nowDrop.addLine(to: CGPoint(x: lastPoint.x, y: m.plotBottom))
+                        context.stroke(
+                            nowDrop,
+                            with: .color(amber.opacity((isDark ? 0.34 : 0.28) * Double(beadScale))),
+                            style: StrokeStyle(lineWidth: 0.9, dash: [2.5, 2.5])
+                        )
+                    }
+                    let haloR = 8.0 * beadScale
+                    let coreR = 4.2 * beadScale
+                    context.fill(
+                        Path(ellipseIn: CGRect(x: lastPoint.x - haloR, y: lastPoint.y - haloR, width: haloR * 2, height: haloR * 2)),
+                        with: .color(amber.opacity(0.24 * Double(beadScale)))
+                    )
+                    context.fill(
+                        Path(ellipseIn: CGRect(x: lastPoint.x - coreR, y: lastPoint.y - coreR, width: coreR * 2, height: coreR * 2)),
+                        with: .color(amber.opacity(Double(beadScale)))
+                    )
+                }
+            }
+
+            // 5. Active Scrubber Vertical Reticle & Range Span Anchors
             if let hr = scrubbedHour {
-                let sx = left + CGFloat(min(max(hr / 24.0, 0), 1)) * plotW
+                let sx = m.left + CGFloat(min(max(hr / 24.0, 0), 1)) * m.plotW
                 var ret = Path()
-                ret.move(to: CGPoint(x: sx, y: top))
-                ret.addLine(to: CGPoint(x: sx, y: top + plotH))
+                ret.move(to: CGPoint(x: sx, y: m.top))
+                ret.addLine(to: CGPoint(x: sx, y: m.plotBottom))
                 context.stroke(ret, with: .color(amber.opacity(0.75)), lineWidth: 1.2)
 
-                let bp = pointAt(hourX: hr, seconds: pace.interpolatedBaselineSeconds(atHourPosition: hr))
-                context.fill(
-                    Path(ellipseIn: CGRect(x: bp.x - 3.5, y: bp.y - 3.5, width: 7, height: 7)),
-                    with: .color(teal)
-                )
-                if let tSec = pace.interpolatedTodaySeconds(atHourPosition: hr) {
+                let inspected = pace.point(atHourPosition: hr)
+                let lowP = pointAt(hourX: hr, seconds: inspected.baselineLowCumulativeSeconds)
+                let highP = pointAt(hourX: hr, seconds: inspected.baselineHighCumulativeSeconds)
+                if abs(lowP.y - highP.y) >= 2.0 {
+                    var span = Path()
+                    span.move(to: highP)
+                    span.addLine(to: lowP)
+                    context.stroke(span, with: .color(teal.opacity(0.92)), style: StrokeStyle(lineWidth: 3.0, lineCap: .round))
+                    context.fill(Path(ellipseIn: CGRect(x: highP.x - 2.8, y: highP.y - 2.8, width: 5.6, height: 5.6)), with: .color(teal))
+                    context.fill(Path(ellipseIn: CGRect(x: lowP.x - 2.8, y: lowP.y - 2.8, width: 5.6, height: 5.6)), with: .color(teal))
+                } else {
+                    let bp = pointAt(hourX: hr, seconds: inspected.baselineCumulativeSeconds)
+                    context.fill(
+                        Path(ellipseIn: CGRect(x: bp.x - 3.5, y: bp.y - 3.5, width: 7, height: 7)),
+                        with: .color(teal)
+                    )
+                }
+
+                if let tSec = pace.todaySeconds(atHourPosition: hr) {
                     let tp = pointAt(hourX: hr, seconds: tSec)
                     context.fill(
                         Path(ellipseIn: CGRect(x: tp.x - 4, y: tp.y - 4, width: 8, height: 8)),

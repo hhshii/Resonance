@@ -8,6 +8,7 @@ struct NotificationSettingsView: View {
 
     @Environment(\.openURL) private var openURL
     @Environment(\.calendar) private var calendar
+    @Environment(\.locale) private var locale
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -33,42 +34,6 @@ struct NotificationSettingsView: View {
                     }
                     syncNow()
                 }
-            }
-        )
-    }
-
-    private var dailyTimeBinding: Binding<Date> {
-        timeBinding(
-            hour: { center.preferences.dailyHour },
-            minute: { center.preferences.dailyMinute },
-            set: { h, m in
-                center.preferences.dailyHour = h
-                center.preferences.dailyMinute = m
-                syncNow()
-            }
-        )
-    }
-
-    private var weeklyTimeBinding: Binding<Date> {
-        timeBinding(
-            hour: { center.preferences.weeklyHour },
-            minute: { center.preferences.weeklyMinute },
-            set: { h, m in
-                center.preferences.weeklyHour = h
-                center.preferences.weeklyMinute = m
-                syncNow()
-            }
-        )
-    }
-
-    private var monthlyTimeBinding: Binding<Date> {
-        timeBinding(
-            hour: { center.preferences.monthlyHour },
-            minute: { center.preferences.monthlyMinute },
-            set: { h, m in
-                center.preferences.monthlyHour = h
-                center.preferences.monthlyMinute = m
-                syncNow()
             }
         )
     }
@@ -129,98 +94,30 @@ struct NotificationSettingsView: View {
             }
 
             if center.preferences.masterEnabled {
-                // Daily Briefing
                 Section {
-                    Toggle(
-                        L10n.tr("notifications.daily.toggle"),
-                        isOn: Binding(
-                            get: { center.preferences.dailyEnabled },
-                            set: { val in
-                                withAnimation(reduceMotion ? nil : .snappy(duration: 0.24)) {
-                                    center.preferences.dailyEnabled = val
-                                }
-                                syncNow()
-                            }
-                        )
+                    scheduleLink(
+                        .daily,
+                        title: L10n.tr("notifications.daily.toggle"),
+                        description: L10n.tr("notifications.daily.footer"),
+                        enabled: \.dailyEnabled,
+                        time: timeBinding(hour: \.dailyHour, minute: \.dailyMinute)
                     )
-                    .accessibilityIdentifier("notifications-daily-toggle")
-
-                    if center.preferences.dailyEnabled {
-                        DatePicker(
-                            L10n.tr("notifications.time_label"),
-                            selection: dailyTimeBinding,
-                            displayedComponents: .hourAndMinute
-                        )
-                    }
+                    scheduleLink(
+                        .weekly,
+                        title: L10n.tr("notifications.weekly.toggle"),
+                        description: L10n.tr("notifications.weekly.footer"),
+                        enabled: \.weeklyEnabled,
+                        time: timeBinding(hour: \.weeklyHour, minute: \.weeklyMinute)
+                    )
+                    scheduleLink(
+                        .monthly,
+                        title: L10n.tr("notifications.monthly.toggle"),
+                        description: L10n.tr("notifications.monthly.footer"),
+                        enabled: \.monthlyEnabled,
+                        time: timeBinding(hour: \.monthlyHour, minute: \.monthlyMinute)
+                    )
                 } header: {
                     Text(L10n.tr("notifications.section.schedule"))
-                }
-
-                // Weekly Briefing
-                Section {
-                    Toggle(
-                        L10n.tr("notifications.weekly.toggle"),
-                        isOn: Binding(
-                            get: { center.preferences.weeklyEnabled },
-                            set: { val in
-                                withAnimation(reduceMotion ? nil : .snappy(duration: 0.24)) {
-                                    center.preferences.weeklyEnabled = val
-                                }
-                                syncNow()
-                            }
-                        )
-                    )
-                    .accessibilityIdentifier("notifications-weekly-toggle")
-
-                    if center.preferences.weeklyEnabled {
-                        Picker(
-                            L10n.tr("notifications.weekly.weekday"),
-                            selection: Binding(
-                                get: { center.preferences.weeklyWeekday },
-                                set: { val in
-                                    TactileEngine.shared.faderDetent()
-                                    center.preferences.weeklyWeekday = val
-                                    syncNow()
-                                }
-                            )
-                        ) {
-                            ForEach(weekdayChoices, id: \.foundationWeekday) { item in
-                                Text(L10n.weekdayFull(item.mondayIndex, calendar: calendar))
-                                    .tag(item.foundationWeekday)
-                            }
-                        }
-
-                        DatePicker(
-                            L10n.tr("notifications.time_label"),
-                            selection: weeklyTimeBinding,
-                            displayedComponents: .hourAndMinute
-                        )
-                    }
-                }
-
-                // Monthly Briefing
-                Section {
-                    Toggle(
-                        L10n.tr("notifications.monthly.toggle"),
-                        isOn: Binding(
-                            get: { center.preferences.monthlyEnabled },
-                            set: { val in
-                                withAnimation(reduceMotion ? nil : .snappy(duration: 0.24)) {
-                                    center.preferences.monthlyEnabled = val
-                                }
-                                syncNow()
-                            }
-                        )
-                    )
-                    .accessibilityIdentifier("notifications-monthly-toggle")
-
-                    if center.preferences.monthlyEnabled {
-                        DatePicker(
-                            L10n.tr("notifications.monthly.time_label"),
-                            selection: monthlyTimeBinding,
-                            displayedComponents: .hourAndMinute
-                        )
-                    }
                 }
 
                 // Content Detail Switches
@@ -300,25 +197,113 @@ struct NotificationSettingsView: View {
         }
     }
 
+    private func scheduleLink(
+        _ period: BriefingNotificationRoute,
+        title: String,
+        description: String,
+        enabled: WritableKeyPath<BriefingPreferences, Bool>,
+        time: Binding<Date>
+    ) -> some View {
+        let isOn = Binding(
+            get: { center.preferences[keyPath: enabled] },
+            set: { value in
+                withAnimation(reduceMotion ? nil : .snappy(duration: 0.24)) {
+                    center.preferences[keyPath: enabled] = value
+                }
+                syncNow()
+            }
+        )
+        let summary = isOn.wrappedValue
+            ? scheduleSummary(period, at: time.wrappedValue)
+            : L10n.tr("notifications.status.off")
+
+        return NavigationLink {
+            Form {
+                Section {
+                    Toggle(L10n.tr("notifications.schedule.enable"), isOn: isOn)
+                        .accessibilityIdentifier("notifications-\(period.rawValue)-toggle")
+                } footer: {
+                    Text(description)
+                }
+
+                if isOn.wrappedValue {
+                    Section {
+                        if period == .weekly {
+                            weeklyDayPicker
+                        }
+                        DatePicker(
+                            L10n.tr("notifications.time_label"),
+                            selection: time,
+                            displayedComponents: .hourAndMinute
+                        )
+                        .accessibilityIdentifier("notifications-\(period.rawValue)-time")
+                    } header: {
+                        Text(L10n.tr("notifications.section.schedule"))
+                    }
+                }
+            }
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+        } label: {
+            LabeledContent(title, value: summary)
+        }
+        .accessibilityIdentifier("notifications-\(period.rawValue)-schedule")
+    }
+
+    private func scheduleSummary(_ period: BriefingNotificationRoute, at date: Date) -> String {
+        let time = date.formatted(
+            Date.FormatStyle(date: .omitted, time: .shortened, locale: locale, timeZone: calendar.timeZone)
+        )
+        switch period {
+        case .daily:
+            return time
+        case .weekly:
+            let mondayIndex = (center.preferences.weeklyWeekday + 5) % 7
+            return "\(L10n.weekdayFull(mondayIndex, calendar: calendar)) \(time)"
+        case .monthly:
+            return L10n.fmt("notifications.schedule.monthly_fmt", time)
+        }
+    }
+
+    private var weeklyDayPicker: some View {
+        Picker(
+            L10n.tr("notifications.weekly.weekday"),
+            selection: Binding(
+                get: { center.preferences.weeklyWeekday },
+                set: { weekday in
+                    TactileEngine.shared.faderDetent()
+                    center.preferences.weeklyWeekday = weekday
+                    syncNow()
+                }
+            )
+        ) {
+            ForEach(weekdayChoices, id: \.foundationWeekday) { item in
+                Text(L10n.weekdayFull(item.mondayIndex, calendar: calendar))
+                    .tag(item.foundationWeekday)
+            }
+        }
+    }
+
     private func syncNow() {
         center.scheduleSync(samples: store.samples, headphones: store.headphones, calendar: calendar)
     }
 
     private func timeBinding(
-        hour: @escaping () -> Int,
-        minute: @escaping () -> Int,
-        set: @escaping (Int, Int) -> Void
+        hour: WritableKeyPath<BriefingPreferences, Int>,
+        minute: WritableKeyPath<BriefingPreferences, Int>
     ) -> Binding<Date> {
-        Binding<Date>(
+        Binding(
             get: {
                 var components = calendar.dateComponents([.year, .month, .day], from: .now)
-                components.hour = hour()
-                components.minute = minute()
+                components.hour = center.preferences[keyPath: hour]
+                components.minute = center.preferences[keyPath: minute]
                 return calendar.date(from: components) ?? .now
             },
             set: { newDate in
                 let components = calendar.dateComponents([.hour, .minute], from: newDate)
-                set(components.hour ?? 9, components.minute ?? 0)
+                center.preferences[keyPath: hour] = components.hour ?? 9
+                center.preferences[keyPath: minute] = components.minute ?? 0
+                syncNow()
             }
         )
     }
