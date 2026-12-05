@@ -377,13 +377,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "连续使用"
+            "value": "连续聆听"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "連續使用"
+            "value": "連續聆聽"
           }
         }
       }
@@ -10240,6 +10240,71 @@
         }
       }
     },
+    "gear.calibrate.form_ear_clip": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ohrclip"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ear clip"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De clip"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "À clip"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "イヤーカフ型"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이어클립형"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De clipe"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Клипсы"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "耳夹式"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "耳夾式"
+          }
+        }
+      }
+    },
     "gear.calibrate.form_factor": {
       "extractionState": "manual",
       "localizations": {
@@ -12771,61 +12836,61 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Letztes Jahr"
+            "value": "Letzte sechs Monate"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Past Year"
+            "value": "Past Six Months"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Último año"
+            "value": "Últimos seis meses"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Année écoulée"
+            "value": "Six derniers mois"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "過去1年"
+            "value": "過去6か月"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "최근 1년 기록"
+            "value": "최근 6개월 기록"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Último ano"
+            "value": "Últimos seis meses"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "За год"
+            "value": "За последние шесть месяцев"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "近一年记录"
+            "value": "近半年记录"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "近一年記錄"
+            "value": "近半年記錄"
           }
         }
       }
@@ -25599,6 +25664,136 @@
           "stringUnit": {
             "state": "translated",
             "value": "聆聽簡報預覽"
+          }
+        }
+      }
+    },
+    "notifications.schedule.enable": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mitteilungen senden"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send Notifications"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enviar notificaciones"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Envoyer des notifications"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通知を送信"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "알림 보내기"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enviar notificações"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отправлять уведомления"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "发送通知"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "傳送通知"
+          }
+        }
+      }
+    },
+    "notifications.schedule.monthly_fmt": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Am 1. des Monats um %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1st of each month, %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Día 1 de cada mes, %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le 1er du mois à %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "毎月1日 %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "매월 1일 %@"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dia 1º do mês, %@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1-го числа в %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每月 1 日 %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每月 1 日 %@"
           }
         }
       }
@@ -43975,6 +44170,70 @@
         }
       }
     },
+    "tab.listening": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hören"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listening"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escucha"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Écoute"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "リスニング"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "청취"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escuta"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Прослушивание"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "聆听"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "聆聽"
+          }
+        }
+      }
+    },
     "tab.overview": {
       "localizations": {
         "de": {
@@ -45655,66 +45914,66 @@
         }
       }
     },
-    "today.pace.baseline.all": {
+    "today.pace.baseline.all_fmt": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vergleich mit letzten aktiven Tagen (Band = üblich)"
+            "value": "Grundlage sind %@ mit Hörzeit aus den letzten Wochen"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Compared to recent active days (band shows usual range)"
+            "value": "Calculated from %@ of recent listening data"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Frente a días activos recientes (banda = habitual)"
+            "value": "Calculado con %@ de datos recientes de escucha"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Par rapport aux jours actifs récents (bande = habituel)"
+            "value": "Calculé à partir de %@ d’écoute récente"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "最近のアクティブ日と比較（帯は普段の目安）"
+            "value": "直近のリスニングデータ%@分から算出"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "최근 활동일 동시간대와 비교 (띠는 평소 구간)"
+            "value": "최근 청취 데이터 %@로 계산"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Frente aos dias ativos recentes (faixa = habitual)"
+            "value": "Calculado com %@ de dados recentes de escuta"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Сравнение с недавними днями (полоса — обычно)"
+            "value": "Рассчитано по данным прослушивания за %@"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "对比近期活跃日同时段（色带为平时区间）"
+            "value": "由最近 %@聆听数据计算得出"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "對比近期活躍日同時段（色帶為平時區間）"
+            "value": "由最近 %@聆聽資料計算得出"
           }
         }
       }
@@ -45783,130 +46042,195 @@
         }
       }
     },
-    "today.pace.baseline.weekday": {
+    "today.pace.baseline.weekday_fmt": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vergleich mit letzten Werktagen (Band = üblich)"
+            "value": "Grundlage sind %@ mit Hörzeit an den letzten Werktagen"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Compared to recent weekdays (band shows usual range)"
+            "value": "Calculated from %@ of recent weekday data"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Frente a días laborables recientes (banda = habitual)"
+            "value": "Calculado con %@ de datos recientes de entre semana"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Par rapport aux jours ouvrés récents (bande = habituel)"
+            "value": "Calculé à partir de %@ d’écoute récente en semaine"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "最近の平日同時間帯と比較（帯は普段の目安）"
+            "value": "直近の平日%@分のデータから算出"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "최근 주중 동시간대와 비교 (띠는 평소 구간)"
+            "value": "최근 주중 데이터 %@로 계산"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Frente aos dias úteis recentes (faixa = habitual)"
+            "value": "Calculado com %@ de dados recentes de dias úteis"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Сравнение с недавними буднями (полоса — обычно)"
+            "value": "Рассчитано по данным за %@ из недавних будней"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "对比近期工作日同时段（色带为平时区间）"
+            "value": "由最近 %@工作日数据计算得出"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "對比近期工作日同時段（色帶為平時區間）"
+            "value": "由最近 %@平日資料計算得出"
           }
         }
       }
     },
-    "today.pace.baseline.weekend": {
+    "today.pace.baseline.weekend_fmt": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vergleich mit letzten Wochenenden (Band = üblich)"
+            "value": "Grundlage sind %@ mit Hörzeit an den letzten Wochenenden"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Compared to recent weekends (band shows usual range)"
+            "value": "Calculated from %@ of recent weekend data"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Frente a fines de semana recientes (banda = habitual)"
+            "value": "Calculado con %@ de datos recientes de fin de semana"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Par rapport aux week-ends récents (bande = habituel)"
+            "value": "Calculé à partir de %@ d’écoute récente le week-end"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "最近の週末同時間帯と比較（帯は普段の目安）"
+            "value": "直近の週末%@分のデータから算出"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "최근 주말 동시간대와 비교 (띠는 평소 구간)"
+            "value": "최근 주말 데이터 %@로 계산"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Frente aos fins de semana recentes (faixa = habitual)"
+            "value": "Calculado com %@ de dados recentes de fim de semana"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Сравнение с недавними выходными (полоса — обычно)"
+            "value": "Рассчитано по данным за %@ из недавних выходных"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "对比近期周末同时段（色带为平时区间）"
+            "value": "由最近 %@周末数据计算得出"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "對比近期週末同時段（色帶為平時區間）"
+            "value": "由最近 %@週末資料計算得出"
+          }
+        }
+      }
+    },
+    "today.pace.baseline.weekends_fmt": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Berechnet aus Daten von %@ der letzten Wochenenden"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calculated from data for %@ recent weekends"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calculado con datos de %@ fines de semana recientes"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calculé à partir des données de %@ week-ends récents"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "直近の週末%@回分のデータから算出"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "최근 주말 %@회의 데이터로 계산"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calculado com dados de %@ fins de semana recentes"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Рассчитано по данным за %@ недавних выходных"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "由最近 %@ 个周末数据计算得出"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "由最近 %@ 個週末資料計算得出"
           }
         }
       }
@@ -45971,6 +46295,71 @@
           "stringUnit": {
             "state": "translated",
             "value": "基本持平"
+          }
+        }
+      }
+    },
+    "today.pace.help_title": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "So entsteht der Vergleich"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "How the comparison works"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cómo se hace la comparación"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comment la comparaison est calculée"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "比較のしくみ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "평소와 비교하는 방법"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Como a comparação é feita"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Как работает сравнение"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "平时范围怎么算"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "平時範圍怎麼算"
           }
         }
       }

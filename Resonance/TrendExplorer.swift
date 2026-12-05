@@ -25,7 +25,7 @@ private final class ClockSelectionModel {
 }
 
 struct ChartsStudioStage: View {
-    @Binding var section: ChartStudioSection
+    let section: ChartStudioSection
     @Binding var chosenCalendarDate: Date?
     let report: ListeningReport
     let signature: ListeningSignature
@@ -37,7 +37,6 @@ struct ChartsStudioStage: View {
     let onInspectDay: (ListeningDay) -> Void
     let onOpenMonthJump: (Date) -> Void
     var onInspectDevice: ((DeviceListeningTotal, DeviceZoomOrigin) -> Void)? = nil
-    let onRefresh: () async -> Void
 
     @State private var clockModel = ClockSelectionModel()
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -48,7 +47,20 @@ struct ChartsStudioStage: View {
     @Environment(\.appThemeColor) private var themeColor
 
     private var activeCalendarDate: Date {
-        chosenCalendarDate ?? report.days.last(where: { $0.seconds > 0 })?.date ?? report.days.last?.date ?? .now
+        if let chosenCalendarDate, let first = report.days.first, let last = report.days.last,
+           (first.date...last.date).contains(chosenCalendarDate) {
+            return chosenCalendarDate
+        }
+        return report.days.last(where: { $0.seconds > 0 })?.date ?? report.days.last?.date ?? .now
+    }
+
+    private var recentCalendarDays: ArraySlice<ListeningDay> {
+        guard let last = report.days.last,
+              let end = calendar.dateInterval(of: .day, for: last.date)?.end,
+              let start = calendar.date(byAdding: .month, value: -6, to: end) else {
+            return report.days[...]
+        }
+        return report.days[dayIndex(onOrAfter: start)...]
     }
 
     private var sectionLeadingWeight: CGFloat {
@@ -64,20 +76,6 @@ struct ChartsStudioStage: View {
         let _ = themeColor
         ScrollView(showsIndicators: false) {
             AdaptiveDashboardColumns(columnSpacing: 18, rowSpacing: 16, leadingWeight: sectionLeadingWeight) { ctx in
-                if !ctx.useTwoColumns {
-                    TactileSegmentedBar(
-                        title: L10n.tr("tab.rhythm"),
-                        options: ChartStudioSection.allCases,
-                        selection: $section,
-                        usesGlass: false,
-                        accessibilityId: "charts-section-picker",
-                        label: \.localizedTitle,
-                        optionId: { "charts-section-\($0.rawValue)" }
-                    )
-                    .frame(maxWidth: .infinity)
-                    .dashboardColumn(.fullWidth)
-                }
-
                 switch section {
                 case .trend:
                     OperableTrendChart(
@@ -155,9 +153,11 @@ struct ChartsStudioStage: View {
 
                 case .calendar:
                     let monthCtx = activeMonthContext
-                    if !typeSize.isAccessibilitySize && report.days.count >= 7 {
+                    let recentDays = recentCalendarDays
+                    let showsHeatmap = !typeSize.isAccessibilitySize && recentDays.count >= 7
+                    if showsHeatmap {
                         GitHubListeningHeatmap(
-                            days: Array(report.days.suffix(365)),
+                            days: Array(recentDays),
                             calendar: calendar,
                             duration: duration,
                             availableWidth: ctx.isWideUnfolded ? ctx.width : 0,
@@ -179,7 +179,7 @@ struct ChartsStudioStage: View {
                     } else {
                         monthlyCalendarCard(ctx: monthCtx, fillsHeight: false, hideSelectedBanner: false)
                             .transition(.opacity)
-                            .dashboardColumn(typeSize.isAccessibilitySize || report.days.count < 7 ? .fullWidth : .trailing)
+                            .dashboardColumn(showsHeatmap ? .trailing : .fullWidth)
                     }
                 }
             }
@@ -187,7 +187,6 @@ struct ChartsStudioStage: View {
             .padding(.bottom, 34)
         }
         .trackStudioScrollHeader()
-        .refreshable { await onRefresh() }
     }
 
     // MARK: - Listening Superlatives & Records ("聆听趣闻")
@@ -877,24 +876,10 @@ private struct GitHubListeningHeatmap: View {
         hasher.combine(days.count)
         hasher.combine(days.first?.date)
         hasher.combine(days.last?.date)
-        hasher.combine(days.first?.seconds)
-        hasher.combine(days.last?.seconds)
-        var sum = 0.0
-        var active = 0
-        for d in days {
-            sum += d.seconds
-            if d.seconds > 0 { active += 1 }
-        }
-        hasher.combine(active)
-        hasher.combine(sum)
+        for day in days { hasher.combine(day.seconds) }
         hasher.combine(calendar.timeZone.identifier)
         hasher.combine(localeID)
         return hasher.finalize()
-    }
-
-    private var gridData: HeatmapGridData {
-        let sig = Self.dataSignature(days: days, calendar: calendar, localeID: L10n.effectiveLanguagePrefix)
-        return HeatmapGridCache.resolve(signature: sig, days: days, calendar: calendar)
     }
 
     private func selectedDay(in grid: HeatmapGridData) -> ListeningDay? {
@@ -921,7 +906,8 @@ private struct GitHubListeningHeatmap: View {
 
     var body: some View {
         let _ = locale
-        let grid = gridData
+        let signature = Self.dataSignature(days: days, calendar: calendar, localeID: L10n.effectiveLanguagePrefix)
+        let grid = HeatmapGridCache.resolve(signature: signature, days: days, calendar: calendar)
         let activeCount = grid.activeCount
         let padded = grid.padded
         let levels = grid.levels
@@ -946,6 +932,8 @@ private struct GitHubListeningHeatmap: View {
                         .monospacedDigit()
                         .foregroundStyle(Palette.muted)
                         .lineLimit(1)
+                        .contentTransition(reduceMotion ? .identity : .numericText(value: Double(activeCount)))
+                        .animation(reduceMotion ? nil : Motion.snappy, value: activeCount)
                         .minimumScaleFactor(0.85)
                 }
 
@@ -1021,15 +1009,20 @@ private struct GitHubListeningHeatmap: View {
                     // Single-Pass Metal Canvas with batched level paths (isolated from `selectedDate` so scrubbing never rebuilds 730 rects!)
                     let gridWidth = CGFloat(weekCount) * colStep - cellGap
                     let gridHeight = 7.0 * colStep - cellGap
-                    HeatmapBatchedCellsCanvas(
-                        weekCount: weekCount,
-                        padded: padded,
-                        levels: levels,
-                        colStep: colStep,
-                        cellSize: cellSize,
-                        paletteColors: paletteColors,
-                        isDark: scheme == .dark
-                    )
+                    ZStack {
+                        HeatmapBatchedCellsCanvas(
+                            weekCount: weekCount,
+                            padded: padded,
+                            levels: levels,
+                            colStep: colStep,
+                            cellSize: cellSize,
+                            paletteColors: paletteColors,
+                            isDark: scheme == .dark
+                        )
+                        .id(signature)
+                        .transition(reduceMotion ? .identity : .opacity)
+                    }
+                    .animation(reduceMotion ? nil : .easeInOut(duration: 0.24), value: signature)
                     .overlay {
                         if let pickedID = selectedDate,
                            let idx = padded.firstIndex(where: { $0?.id == pickedID }) {
@@ -1257,6 +1250,7 @@ private struct LuminousCalendarGrid: View {
                     .scaleEffect(picked && !reduceMotion ? 1.06 : 1.0)
                     .frame(maxWidth: .infinity, minHeight: 42)
                     .contentShape(Rectangle())
+                    .animation(reduceMotion ? nil : Motion.snappy, value: day.seconds)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("\(L10n.dateMDWeekday(day.date)), \(day.seconds > 0 ? duration(day.seconds) : L10n.tr("calendar.no_record_day"))")
@@ -1272,6 +1266,7 @@ struct TimelineDaySheet: View {
     let averageDaySeconds: Double
     let samples: [ListeningSample]
     let samplesRevision: Int
+    let scopedDeviceID: String?
     let allHeadphones: [Headphones]
     let calendar: Calendar
     let duration: (Double) -> String
@@ -1287,6 +1282,7 @@ struct TimelineDaySheet: View {
         let revision: Int
         let sampleCount: Int
         let timeZoneID: String
+        let deviceID: String?
     }
 
     private var breakdownKey: BreakdownTaskKey {
@@ -1294,7 +1290,8 @@ struct TimelineDaySheet: View {
             day: day.date,
             revision: samplesRevision,
             sampleCount: samples.count,
-            timeZoneID: calendar.timeZone.identifier
+            timeZoneID: calendar.timeZone.identifier,
+            deviceID: scopedDeviceID
         )
     }
 
@@ -1440,8 +1437,10 @@ struct TimelineDaySheet: View {
             let targetDate = day.date
             let allSamples = samples
             let cal = calendar
+            let deviceID = scopedDeviceID
             let worker = Task.detached(priority: .userInitiated) {
-                ListeningDayBreakdown.make(for: targetDate, samples: allSamples, calendar: cal)
+                let scopedSamples = deviceID.map { id in allSamples.filter { $0.device == id } } ?? allSamples
+                return ListeningDayBreakdown.make(for: targetDate, samples: scopedSamples, calendar: cal)
             }
             let result = await withTaskCancellationHandler {
                 await worker.value
@@ -1520,7 +1519,7 @@ struct TimelineDaySheet: View {
                                 size: 42
                             )
                             VStack(alignment: .leading, spacing: 5) {
-                                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                                HStack(alignment: .center, spacing: 6) {
                                     if canFilter {
                                         Circle()
                                             .fill(segColor)
@@ -1530,12 +1529,16 @@ struct TimelineDaySheet: View {
                                         .font(.subheadline.weight(.semibold))
                                         .foregroundStyle(.primary)
                                         .lineLimit(1)
-                                    Spacer(minLength: 4)
+                                        .allowsTightening(true)
+                                        .minimumScaleFactor(0.84)
+                                        .truncationMode(.tail)
+                                    Spacer(minLength: 6)
                                     Text(duration(usage.seconds))
                                         .font(.subheadline.weight(.bold))
                                         .monospacedDigit()
                                         .foregroundStyle(isSelected ? segColor : Color.primary)
                                         .fixedSize()
+                                        .layoutPriority(1)
                                 }
 
                                 if canFilter {
@@ -1678,12 +1681,15 @@ struct TimelineDaySheet: View {
                         .font(.caption)
                         .foregroundStyle(Palette.muted)
                         .lineLimit(1)
+                        .allowsTightening(true)
+                        .truncationMode(.tail)
                     if let db = session.decibels {
                         Text("· \(Int(db.rounded())) dB")
                             .font(.caption2)
                             .monospacedDigit()
                             .foregroundStyle(Palette.subtleInk)
                             .fixedSize()
+                            .layoutPriority(1)
                     }
                 }
             }
@@ -1708,6 +1714,7 @@ struct TimelineDaySheet: View {
         dayInterval: DateInterval
     ) -> some View {
         let totalSpan = max(1.0, dayInterval.duration)
+        let guides = ListeningDayBreakdown.timelineGuideFractions(in: dayInterval, calendar: calendar)
         let activeFilterID = selectedDeviceID
         return VStack(spacing: 6) {
             Canvas { ctx, size in
@@ -1720,7 +1727,7 @@ struct TimelineDaySheet: View {
 
                 // Subtle quarter-day guide lines (06:00, 12:00, 18:00)
                 let guideY = (height - 22) / 2
-                for frac in [0.25, 0.5, 0.75] {
+                for frac in guides {
                     ctx.fill(
                         Path(CGRect(x: width * frac, y: guideY, width: 0.5, height: 22)),
                         with: .color(Palette.hairline)
@@ -1745,21 +1752,7 @@ struct TimelineDaySheet: View {
             .frame(height: 26)
             .accessibilityHidden(true)
 
-            HStack {
-                Text("00:00")
-                Spacer()
-                Text("06:00")
-                Spacer()
-                Text("12:00")
-                Spacer()
-                Text("18:00")
-                Spacer()
-                Text("24:00")
-            }
-            .font(.caption2)
-            .monospacedDigit()
-            .foregroundStyle(Palette.subtleInk)
-            .accessibilityHidden(true)
+            ListeningTimelineLabels(guideFractions: guides)
         }
     }
 }
@@ -1849,6 +1842,7 @@ struct MonthJumpSheet: View {
                         .foregroundStyle(yearIdx > 0 ? Color.primary : Palette.subtleInk.opacity(0.32))
                         .disabled(yearIdx <= 0)
                         .accessibilityLabel(L10n.tr("calendar.prev_month"))
+                        .accessibilityIdentifier("month-jump-prev-year")
 
                         Spacer()
 
@@ -1959,6 +1953,7 @@ struct MonthJumpSheet: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(entry == nil)
+                .accessibilityIdentifier("month-jump-\(year)-\(m)")
             }
         }
     }

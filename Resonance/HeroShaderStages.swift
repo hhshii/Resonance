@@ -245,7 +245,6 @@ private struct OverviewHeroMetrics {
 
 struct AllHeadphonesLiquidHeroCard: View {
     let report: ListeningReport
-    let signature: ListeningSignature
     let devices: [DeviceListeningTotal]
     let totalDevicesSeconds: Double
     var selectedHeadphone: Headphones? = nil
@@ -286,9 +285,10 @@ struct AllHeadphonesLiquidHeroCard: View {
         let _ = locale
         let _ = themeColor
         let m = metrics
+        let recentDurations = report.days.suffix(14).map(\.seconds)
 
         VStack(alignment: .leading, spacing: 16) {
-            // Primary Hero Statement: Direct Label + Bold Duration + Subtle Data-Driven 24h Acoustic Waveform
+            // Primary Hero Statement: Direct Label + Bold Duration + Recent daily durations
             HStack(alignment: .bottom, spacing: 12) {
                 VStack(alignment: .leading, spacing: 6) {
                     if let hp = selectedHeadphone {
@@ -366,8 +366,8 @@ struct AllHeadphonesLiquidHeroCard: View {
                 .accessibilityLabel(heroAccessibilitySummary(m))
                 .accessibilityIdentifier("overview-total-duration")
 
-                if !typeSize.isAccessibilitySize && signature.total > 0 {
-                    HeroMicroWaveform(hours: signature.hours, peakHour: signature.peakHour)
+                if !typeSize.isAccessibilitySize && recentDurations.count > 1 {
+                    HeroRecentDurationBars(durations: recentDurations)
                         .frame(width: 78, height: 38)
                         .padding(.bottom, 3)
                         .accessibilityHidden(true)
@@ -571,7 +571,9 @@ struct AllHeadphonesLiquidHeroCard: View {
             .monospacedDigit()
             .foregroundStyle(.primary)
             .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
+            .allowsTightening(true)
             .minimumScaleFactor(0.74)
+            .truncationMode(.tail)
     }
 
     private func flatMetricCell<ValueContent: View>(
@@ -623,28 +625,21 @@ struct AllHeadphonesLiquidHeroCard: View {
 
 // MARK: - Subtle Data-Driven 24h Acoustic Micro Waveform
 
-private struct HeroMicroWaveform: View {
-    let hours: [Double]
-    let peakHour: Int
+private struct HeroRecentDurationBars: View {
+    let durations: [Double]
 
     var body: some View {
-        Canvas { ctx, size in
-            guard hours.count == 24 else { return }
-            let ceiling = max(hours.max() ?? 1, 1)
-            let count = 24
-            let gap: CGFloat = 1.6
-            let barW = max(1.5, (size.width - gap * CGFloat(count - 1)) / CGFloat(count))
+        Canvas { context, size in
+            guard let peak = durations.max(), peak > 0 else { return }
+            let gap: CGFloat = 2
+            let width = (size.width - gap * CGFloat(durations.count - 1)) / CGFloat(durations.count)
 
-            for idx in 0..<count {
-                let ratio = min(max(hours[idx] / ceiling, 0), 1)
-                let barH = max(3.5, size.height * (0.14 + 0.86 * CGFloat(ratio)))
-                let x = CGFloat(idx) * (barW + gap)
-                let y = size.height - barH
-                let rect = CGRect(x: x, y: y, width: barW, height: barH)
-                let path = Path(roundedRect: rect, cornerRadius: barW / 2)
-                let isPeak = idx == peakHour && hours[idx] > 0
-                let opacity = isPeak ? 0.96 : (hours[idx] > 0 ? (0.24 + 0.54 * ratio) : 0.12)
-                ctx.fill(path, with: .color(Palette.accent.opacity(opacity)))
+            for (index, seconds) in durations.enumerated() {
+                let ratio = seconds / peak
+                let height = max(3, size.height * ratio)
+                let bar = CGRect(x: CGFloat(index) * (width + gap), y: size.height - height, width: width, height: height)
+                let path = Path(roundedRect: bar, cornerRadius: width / 2)
+                context.fill(path, with: .color(Palette.accent.opacity(0.15 + ratio * 0.81)))
             }
         }
     }
@@ -869,13 +864,15 @@ struct TodayFullScreenStage: View {
                 .dashboardColumn(ctx.isWideUnfolded ? .rowTrailing : .trailing)
             }
 
-            TodayPaceTrajectoryCard(
-                date: summary.date,
-                pace: summary.pace,
-                duration: duration,
-                fillsHeight: false,
-                onScrubStart: { clearSessionFocus() }
-            )
+            TimelineView(.everyMinute) { context in
+                TodayPaceTrajectoryCard(
+                    date: summary.date,
+                    pace: summary.pace.advancing(to: context.date, calendar: calendar),
+                    duration: duration,
+                    fillsHeight: false,
+                    onScrubStart: { clearSessionFocus() }
+                )
+            }
             .dashboardColumn(ctx.isWideUnfolded ? .fullWidth : .leading)
 
             // Variable-height list cards (devices vs session timeline) stay naturally sized in
@@ -974,16 +971,6 @@ struct TodayFullScreenStage: View {
         }
     }
 
-    private func paceDeltaText(_ pace: TodayPaceComparison) -> String {
-        if pace.state == .steady {
-            return L10n.tr("today.pace.in_range")
-        }
-        let delta = pace.deltaFromRangeSeconds
-        if abs(delta) < 60 { return L10n.tr("today.pace.in_range") }
-        let prefix = delta > 0 ? "+" : "-"
-        return "\(prefix)\(duration(abs(delta)))"
-    }
-
     // MARK: - Today Hero Card
 
     private func todayHeroCard(fillsHeight: Bool) -> some View {
@@ -1080,18 +1067,29 @@ struct TodayFullScreenStage: View {
 
             VStack(spacing: 13) {
                 HStack(alignment: .top, spacing: 0) {
-                    let hasPaceMetric = summary.pace.baselineKind != .none && summary.pace.baselineFullDayHighSeconds > 0
-                    let paceColor = paceStateColor(summary.pace.state)
-                    todayMetricCell(
-                        icon: hasPaceMetric ? "chart.line.uptrend.xyaxis" : "clock.fill",
-                        tint: hasPaceMetric ? paceColor : Palette.accent,
-                        label: hasPaceMetric ? L10n.tr("today.pace.metric_label") : L10n.tr("calendar.share_of_24h"),
-                        value: hasPaceMetric
-                            ? paceDeltaText(summary.pace)
-                            : (summary.hasRecord ? L10n.sharePercent(dayShare) : "0%"),
-                        isSkeleton: showHeroSkeleton,
-                        skeletonWidth: 74
-                    )
+                    TimelineView(.everyMinute) { context in
+                        let pace = summary.pace.advancing(to: context.date, calendar: calendar)
+                        let hasPaceMetric = pace.baselineKind != .none && pace.baselineFullDayHighSeconds > 0
+                        let state = pace.state
+                        let paceLabel = switch state {
+                        case .busier: L10n.tr("today.pace.state.busier")
+                        case .quieter: L10n.tr("today.pace.state.quieter")
+                        case .steady, .noBaseline: L10n.tr("today.pace.metric_label")
+                        }
+                        let paceValue = state == .steady
+                            ? L10n.tr("today.pace.in_range")
+                            : duration(abs(pace.deltaFromRangeSeconds))
+                        todayMetricCell(
+                            icon: hasPaceMetric ? "chart.line.uptrend.xyaxis" : "clock.fill",
+                            tint: hasPaceMetric ? paceStateColor(state) : Palette.accent,
+                            label: hasPaceMetric ? paceLabel : L10n.tr("calendar.share_of_24h"),
+                            value: hasPaceMetric
+                                ? paceValue
+                                : (summary.hasRecord ? L10n.sharePercent(dayShare) : "0%"),
+                            isSkeleton: showHeroSkeleton,
+                            skeletonWidth: 74
+                        )
+                    }
                     .padding(.trailing, 12)
 
                     Rectangle().fill(Palette.hairline).frame(width: 0.6).padding(.vertical, 2)
@@ -1178,7 +1176,9 @@ struct TodayFullScreenStage: View {
                     .monospacedDigit()
                     .foregroundStyle(value == "—" ? Palette.muted : .primary)
                     .lineLimit(1)
+                    .allowsTightening(true)
                     .minimumScaleFactor(0.74)
+                    .truncationMode(.tail)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -1486,7 +1486,7 @@ struct TodayFullScreenStage: View {
                                         size: 42
                                     )
                                     VStack(alignment: .leading, spacing: 5) {
-                                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                                        HStack(alignment: .center, spacing: 6) {
                                             if canFilter {
                                                 Circle()
                                                     .fill(segColor)
@@ -1496,12 +1496,16 @@ struct TodayFullScreenStage: View {
                                                 .font(.subheadline.weight(.semibold))
                                                 .foregroundStyle(.primary)
                                                 .lineLimit(1)
-                                            Spacer(minLength: 4)
+                                                .allowsTightening(true)
+                                                .minimumScaleFactor(0.84)
+                                                .truncationMode(.tail)
+                                            Spacer(minLength: 6)
                                             Text(duration(usage.seconds))
                                                 .font(.subheadline.weight(.bold))
                                                 .monospacedDigit()
                                                 .foregroundStyle(isSelected ? segColor : Color.primary)
                                                 .fixedSize()
+                                                .layoutPriority(1)
                                             if canInspectSingle {
                                                 Image(systemName: "chevron.right")
                                                     .font(.caption2.weight(.bold))
@@ -1727,12 +1731,15 @@ struct TodayFullScreenStage: View {
                             .font(.caption)
                             .foregroundStyle(Palette.muted)
                             .lineLimit(1)
+                            .allowsTightening(true)
+                            .truncationMode(.tail)
                         if let db = session.decibels {
                             Text("· \(Int(db.rounded())) dB")
                                 .font(.caption2)
                                 .monospacedDigit()
                                 .foregroundStyle(db >= 80 ? Palette.volume : Palette.subtleInk)
                                 .fixedSize()
+                                .layoutPriority(1)
                         }
                     }
                 }
@@ -1800,6 +1807,7 @@ struct TodayFullScreenStage: View {
         dayInterval: DateInterval
     ) -> some View {
         let totalSpan = max(1.0, dayInterval.duration)
+        let guides = ListeningDayBreakdown.timelineGuideFractions(in: dayInterval, calendar: calendar)
         let activeFilterID = selectedDeviceID
 
         return VStack(alignment: .leading, spacing: 6) {
@@ -1817,7 +1825,7 @@ struct TodayFullScreenStage: View {
                     // Subtle quarter-day vertical dividers (06:00, 12:00, 18:00)
                     let guideH = h - 8
                     let guideY = (h - guideH) * 0.5
-                    for frac in [0.25, 0.5, 0.75] {
+                    for frac in guides {
                         ctx.fill(
                             Path(CGRect(x: w * frac, y: guideY, width: 0.6, height: guideH)),
                             with: .color(Palette.hairline)
@@ -1900,28 +1908,42 @@ struct TodayFullScreenStage: View {
             .accessibilityHint(L10n.tr("today.ribbon.hint"))
             .accessibilityIdentifier("today-session-ribbon")
 
-            HStack {
-                Text("00:00")
-                Spacer()
-                Text("06:00")
-                Spacer()
-                Text("12:00")
-                Spacer()
-                Text("18:00")
-                Spacer()
-                Text("24:00")
-            }
-            .font(.caption2)
-            .monospacedDigit()
-            .foregroundStyle(Palette.subtleInk)
-            .accessibilityHidden(true)
+            ListeningTimelineLabels(guideFractions: guides)
         }
+    }
+}
+
+struct ListeningTimelineLabels: View {
+    let guideFractions: [Double]
+    @ScaledMetric(relativeTo: .caption2) private var height = 14.0
+
+    var body: some View {
+        GeometryReader { proxy in
+            ZStack(alignment: .topLeading) {
+                HStack {
+                    Text("00:00")
+                    Spacer()
+                    Text("24:00")
+                }
+                ForEach(guideFractions.indices, id: \.self) { index in
+                    Text(String(format: "%02d:00", (index + 1) * 6))
+                        .fixedSize()
+                        .position(x: guideFractions[index] * proxy.size.width, y: proxy.size.height / 2)
+                }
+            }
+        }
+        .frame(height: height)
+        .font(.caption2)
+        .monospacedDigit()
+        .foregroundStyle(Palette.subtleInk)
+        .accessibilityHidden(true)
     }
 }
 
 // MARK: - Isolated Today Pace Trajectory Card (Zero Sibling Invalidation on Scrub/Reveal)
 
 private struct TodayPaceTrajectoryCard: View {
+    private let helpTouchSize: CGFloat = 44
     let date: Date
     let pace: TodayPaceComparison
     let duration: (Double) -> String
@@ -1931,12 +1953,14 @@ private struct TodayPaceTrajectoryCard: View {
     @State private var scrubbedPaceHour: Double?
     @State private var isScrubbingPace = false
     @State private var paceRevealProgress: Double = 0
+    @State private var showsPaceHelp = false
 
     @Environment(\.colorScheme) private var scheme
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.locale) private var locale
+    @Environment(\.calendar) private var calendar
     @Environment(\.appThemeColor) private var themeColor
 
     private var isDark: Bool { scheme == .dark }
@@ -1950,36 +1974,71 @@ private struct TodayPaceTrajectoryCard: View {
     }
 
     private func formatPaceRange(low: Double, high: Double, median: Double) -> String {
-        if high - low >= 60 {
-            return "\(L10n.compactLoupeDuration(low))–\(L10n.compactLoupeDuration(high))"
-        }
-        return duration(median)
+        let lower = duration(low)
+        let upper = duration(high)
+        return lower == upper ? duration(median) : "\(lower)–\(upper)"
     }
 
     private func formatDecimalHour(_ hourPos: Double) -> String {
-        let totalMinutes = max(0, min(1440, Int((hourPos * 60.0).rounded())))
+        let totalMinutes = max(0, min(1440, pace.clockMinute(atHourPosition: hourPos, calendar: calendar)))
         if totalMinutes >= 1440 { return "24:00" }
         return String(format: "%02d:%02d", totalMinutes / 60, totalMinutes % 60)
+    }
+
+    private func paceHelp(baseline: String) -> some View {
+        Button {
+            showsPaceHelp = true
+        } label: {
+            Image(systemName: "info.circle")
+                .font(.subheadline)
+                .foregroundStyle(showsPaceHelp ? Palette.accent : Palette.muted)
+                .popover(isPresented: $showsPaceHelp) {
+                    let content = Text(baseline)
+                        .font(.footnote.weight(.medium))
+                        .accessibilityIdentifier("today-pace-baseline")
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 12)
+                    ViewThatFits(in: .vertical) {
+                        content.fixedSize(horizontal: false, vertical: true)
+                        ScrollView { content }
+                    }
+                    .frame(maxWidth: 280, alignment: .leading)
+                    .accessibilityAction(.escape) { showsPaceHelp = false }
+                    .presentationCompactAdaptation(typeSize.isAccessibilitySize ? .sheet : .popover)
+                }
+                .frame(width: helpTouchSize, height: helpTouchSize, alignment: .leading)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(L10n.tr("today.pace.help_title"))
+        .accessibilityIdentifier("today-pace-info")
     }
 
     var body: some View {
         let _ = locale
         let _ = themeColor
         let hasBaseline = pace.baselineKind != .none && pace.baselineFullDayHighSeconds > 0
+        let hasSpread = pace.points.contains {
+            $0.baselineHighCumulativeSeconds - $0.baselineLowCumulativeSeconds >= 1.0
+        }
         let inspectHour = min(24.0, max(0.0, scrubbedPaceHour ?? pace.nowHourPosition))
-        let inspectTodaySec = pace.interpolatedTodaySeconds(atHourPosition: inspectHour)
-        let inspectBaseSec = pace.interpolatedBaselineSeconds(atHourPosition: inspectHour)
-        let inspectLowSec = pace.interpolatedBaselineLowSeconds(atHourPosition: inspectHour)
-        let inspectHighSec = pace.interpolatedBaselineHighSeconds(atHourPosition: inspectHour)
-        let inspectRangeText = formatPaceRange(low: inspectLowSec, high: inspectHighSec, median: inspectBaseSec)
-        let baselineSubtitle: String = {
-            switch pace.baselineKind {
-            case .weekday: L10n.tr("today.pace.baseline.weekday")
-            case .weekend: L10n.tr("today.pace.baseline.weekend")
-            case .allActive: L10n.tr("today.pace.baseline.all")
-            case .none: L10n.tr("today.pace.baseline.none")
+        let inspectPoint = pace.point(atHourPosition: inspectHour)
+        let inspectTodaySec = pace.todaySeconds(atHourPosition: inspectHour)
+        let inspectRangeText = formatPaceRange(low: inspectPoint.baselineLowCumulativeSeconds,
+                                               high: inspectPoint.baselineHighCumulativeSeconds,
+                                               median: inspectPoint.baselineCumulativeSeconds)
+        let referenceDays = L10n.days(pace.baselineDaysCount)
+        let baselineSummary = switch hasBaseline ? pace.baselineKind : .none {
+        case .weekday: L10n.fmt("today.pace.baseline.weekday_fmt", referenceDays)
+        case .weekend:
+            if let count = pace.baselineWeekendsCount {
+                L10n.fmt("today.pace.baseline.weekends_fmt", count.formatted())
+            } else {
+                L10n.fmt("today.pace.baseline.weekend_fmt", referenceDays)
             }
-        }()
+        case .allActive: L10n.fmt("today.pace.baseline.all_fmt", referenceDays)
+        case .none: L10n.tr("today.pace.baseline.none")
+        }
         let stateLabel: String? = {
             switch pace.state {
             case .busier: L10n.tr("today.pace.state.busier")
@@ -1989,19 +2048,16 @@ private struct TodayPaceTrajectoryCard: View {
             }
         }()
 
-        SculptedBentoCard(padding: 18, cornerRadius: 24, spacing: 12, fillsHeight: fillsHeight) {
-            HStack(alignment: .center, spacing: 8) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(L10n.tr("today.pace.title"))
-                        .font(.headline.weight(.semibold))
-                        .tracking(-0.2)
-                        .accessibilityAddTraits(.isHeader)
-                    Text(baselineSubtitle)
-                        .font(.caption)
-                        .foregroundStyle(Palette.muted)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.84)
-                }
+        SculptedBentoCard(padding: 20, cornerRadius: 28, spacing: 14, fillsHeight: fillsHeight) {
+            HStack(alignment: .top, spacing: 8) {
+                Text(L10n.tr("today.pace.title"))
+                    .font(.headline.weight(.semibold))
+                    .tracking(-0.2)
+                    .accessibilityAddTraits(.isHeader)
+                    .padding(.trailing, helpTouchSize + 6)
+                    .overlay(alignment: .trailing) {
+                        paceHelp(baseline: baselineSummary)
+                    }
 
                 Spacer(minLength: 4)
 
@@ -2030,7 +2086,7 @@ private struct TodayPaceTrajectoryCard: View {
                     }
 
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(L10n.tr("today.pace.typical_range"))
+                        Text(hasSpread ? L10n.tr("today.pace.typical_range") : L10n.tr("today.pace.usual_cum"))
                             .font(.caption2.weight(.medium))
                             .foregroundStyle(Palette.muted)
                         Text(inspectRangeText)
@@ -2044,24 +2100,28 @@ private struct TodayPaceTrajectoryCard: View {
                     Spacer(minLength: 4)
 
                     VStack(alignment: .trailing, spacing: 2) {
-                        Text(formatDecimalHour(inspectHour))
-                            .font(.caption2.weight(.semibold))
-                            .monospacedDigit()
-                            .foregroundStyle(isScrubbingPace ? Palette.amber : Palette.muted)
-                        if let tSec = inspectTodaySec {
-                            let above = tSec - inspectHighSec
-                            let below = inspectLowSec - tSec
-                            if above >= 60 {
-                                Text("+\(duration(above))")
+                        HStack(spacing: 4) {
+                            Circle()
+                                .fill(Palette.amber)
+                                .frame(width: 5.5, height: 5.5)
+                            Text(formatDecimalHour(inspectHour))
+                                .font(.caption2.weight(.semibold))
+                                .monospacedDigit()
+                                .foregroundStyle(isScrubbingPace ? Palette.amber : Palette.muted)
+                        }
+                        if inspectTodaySec != nil {
+                            let delta = inspectPoint.deltaFromRangeSeconds
+                            if delta > 0 {
+                                Text("+\(duration(delta))")
                                     .font(.caption.weight(.bold))
                                     .monospacedDigit()
                                     .foregroundStyle(Palette.accent)
-                            } else if below >= 60 {
-                                Text("-\(duration(below))")
+                            } else if delta < 0 {
+                                Text("-\(duration(-delta))")
                                     .font(.caption.weight(.bold))
                                     .monospacedDigit()
                                     .foregroundStyle(Palette.teal)
-                            } else {
+                            } else if isScrubbingPace {
                                 Text(L10n.tr("today.pace.in_range"))
                                     .font(.caption.weight(.bold))
                                     .foregroundStyle(Palette.teal)
@@ -2078,23 +2138,23 @@ private struct TodayPaceTrajectoryCard: View {
                     )
 
                     GeometryReader { geo in
-                        let w = max(1, geo.size.width)
-                        let h = max(1, geo.size.height)
+                        let m = TodayPacePlotLayout.metrics(for: geo.size)
                         ZStack(alignment: .topLeading) {
                             TodayPaceTrajectoryCanvas(
                                 pace: pace,
+                                hasSpread: hasSpread,
                                 scrubbedHour: isScrubbingPace ? inspectHour : nil,
                                 revealProgress: reduceMotion ? 1.0 : paceRevealProgress,
                                 isDark: isDark,
                                 accent: Palette.accent,
                                 accentBright: Palette.accentBright,
                                 teal: Palette.teal,
-                                amber: Palette.amber,
-                                hairline: Palette.hairline
+                                amber: Palette.amber
                             )
 
                             if isScrubbingPace {
-                                let clampedX = min(max(66, CGFloat(inspectHour / 24.0) * w), w - 66)
+                                let rawX = m.left + CGFloat(inspectHour / 24.0) * m.plotW
+                                let clampedX = min(max(m.left + 64, rawX), max(m.left + 64, m.left + m.plotW - 64))
                                 HStack(spacing: 6) {
                                     Text(formatDecimalHour(inspectHour))
                                         .font(.caption2.weight(.semibold))
@@ -2108,7 +2168,7 @@ private struct TodayPaceTrajectoryCard: View {
                                 .padding(.horizontal, 10)
                                 .padding(.vertical, 5)
                                 .studioFloatingLoupe()
-                                .position(x: clampedX, y: max(18, h * 0.16))
+                                .position(x: clampedX, y: max(16, m.top + 12))
                                 .allowsHitTesting(false)
                             }
 
@@ -2117,7 +2177,8 @@ private struct TodayPaceTrajectoryCard: View {
                                     if !isScrubbingPace {
                                         onScrubStart()
                                     }
-                                    let hr = min(24.0, max(0.0, Double(x / w) * 24.0))
+                                    let normX = min(max((x - m.left) / max(1, m.plotW), 0), 1)
+                                    let hr = Double(normX) * 24.0
                                     let snappedHalfHour = (hr * 2.0).rounded() / 2.0
                                     let changed = !isScrubbingPace || scrubbedPaceHour == nil || abs((scrubbedPaceHour ?? 0) - snappedHalfHour) >= 0.49
                                     guard changed else { return }
@@ -2135,21 +2196,21 @@ private struct TodayPaceTrajectoryCard: View {
                             )
                         }
                     }
-                    .frame(height: verticalSizeClass == .compact ? 112 : 142)
+                    .frame(height: verticalSizeClass == .compact ? 128 : 158)
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(L10n.tr("today.pace.title"))
                     .accessibilityValue("\(duration(pace.todayElapsedSeconds)), \(L10n.tr("today.pace.typical_range")) \(nowRangeText)")
                     .studioAudioGraph(lazy: {
-                        let todaySeriesPoints: [StudioAudioGraphPoint] = pace.points.map { pt in
+                        let todaySeriesPoints = (0...24).map { hour in
                             StudioAudioGraphPoint(
-                                label: String(format: "%02d:00", pt.id),
-                                value: pt.todayCumulativeSeconds.map { $0 / 60.0 }
+                                label: formatDecimalHour(Double(hour)),
+                                value: pace.todaySeconds(atHourPosition: Double(hour)).map { $0 / 60.0 }
                             )
                         }
-                        let baseSeriesPoints: [StudioAudioGraphPoint] = pace.points.map { pt in
+                        let baseSeriesPoints = (0...24).map { hour in
                             StudioAudioGraphPoint(
-                                label: String(format: "%02d:00", pt.id),
-                                value: pt.baselineCumulativeSeconds / 60.0
+                                label: formatDecimalHour(Double(hour)),
+                                value: pace.point(atHourPosition: Double(hour)).baselineCumulativeSeconds / 60.0
                             )
                         }
                         return .duration(
@@ -2159,28 +2220,12 @@ private struct TodayPaceTrajectoryCard: View {
                                 xAxisTitle: L10n.tr("dial.title"),
                                 seriesName: L10n.tr("today.pace.today_cum"),
                                 points: todaySeriesPoints,
-                                secondarySeriesName: L10n.tr("today.pace.typical_range"),
+                                secondarySeriesName: L10n.tr("today.pace.usual_cum"),
                                 secondaryPoints: baseSeriesPoints,
                                 isContinuous: true
                             )
                         )
                     })
-
-                    HStack {
-                        Text("00:00")
-                        Spacer()
-                        Text("06:00")
-                        Spacer()
-                        Text("12:00")
-                        Spacer()
-                        Text("18:00")
-                        Spacer()
-                        Text("24:00")
-                    }
-                    .font(.caption2)
-                    .monospacedDigit()
-                    .foregroundStyle(Palette.subtleInk)
-                    .accessibilityHidden(true)
 
                     HStack(spacing: 14) {
                         HStack(spacing: 5) {
@@ -2191,17 +2236,36 @@ private struct TodayPaceTrajectoryCard: View {
                                 .font(.caption2.weight(.medium))
                                 .foregroundStyle(Palette.muted)
                         }
-                        HStack(spacing: 5) {
-                            RoundedRectangle(cornerRadius: 2.5, style: .continuous)
-                                .fill(Palette.teal.opacity(isDark ? 0.34 : 0.24))
-                                .overlay {
-                                    RoundedRectangle(cornerRadius: 2.5, style: .continuous)
-                                        .strokeBorder(Palette.teal.opacity(0.65), lineWidth: 0.7)
+                        if hasSpread {
+                            HStack(spacing: 5) {
+                                RoundedRectangle(cornerRadius: 2.5, style: .continuous)
+                                    .fill(Palette.teal.opacity(isDark ? 0.34 : 0.24))
+                                    .overlay {
+                                        RoundedRectangle(cornerRadius: 2.5, style: .continuous)
+                                            .strokeBorder(Palette.teal.opacity(0.60), lineWidth: 0.7)
+                                    }
+                                    .frame(width: 14, height: 8)
+                                Text(L10n.tr("today.pace.typical_range"))
+                                    .font(.caption2.weight(.medium))
+                                    .foregroundStyle(Palette.muted)
+                            }
+                        } else {
+                            HStack(spacing: 5) {
+                                Canvas { ctx, sz in
+                                    var p = Path()
+                                    p.move(to: CGPoint(x: 0, y: sz.height * 0.5))
+                                    p.addLine(to: CGPoint(x: sz.width, y: sz.height * 0.5))
+                                    ctx.stroke(
+                                        p,
+                                        with: .color(Palette.teal.opacity(0.85)),
+                                        style: StrokeStyle(lineWidth: 2.0, lineCap: .round, dash: [3.5, 2.5])
+                                    )
                                 }
                                 .frame(width: 14, height: 8)
-                            Text(L10n.tr("today.pace.typical_range"))
-                                .font(.caption2.weight(.medium))
-                                .foregroundStyle(Palette.muted)
+                                Text(L10n.tr("today.pace.usual_cum"))
+                                    .font(.caption2.weight(.medium))
+                                    .foregroundStyle(Palette.muted)
+                            }
                         }
                         Spacer(minLength: 0)
                     }
@@ -2233,10 +2297,46 @@ private struct TodayPaceTrajectoryCard: View {
     }
 }
 
-// MARK: - Today Circadian Cumulative Trajectory Canvas
+// MARK: - Today Circadian Cumulative Trajectory Layout & Canvas
+
+private enum TodayPacePlotLayout {
+    struct Metrics {
+        let left: CGFloat
+        let plotW: CGFloat
+        let top: CGFloat
+        let plotBottom: CGFloat
+        let plotH: CGFloat
+    }
+
+    static let niceCeilings: [Double] = [
+        1800, 3600, 7200, 10800, 14400, 21600, 28800, 36000,
+        43200, 50400, 57600, 64800, 72000, 86400
+    ]
+
+    static func metrics(for size: CGSize) -> Metrics {
+        let left: CGFloat = 2
+        let rightAxisW: CGFloat = 40
+        let axisGap: CGFloat = 8
+        let top: CGFloat = 10
+        let bottomAxisH: CGFloat = 22
+        let plotW = max(1, size.width - left - rightAxisW - axisGap)
+        let plotBottom = max(top + 1, size.height - bottomAxisH)
+        let plotH = max(1, plotBottom - top)
+        return Metrics(left: left, plotW: plotW, top: top, plotBottom: plotBottom, plotH: plotH)
+    }
+
+    static func ceilingSeconds(for pace: TodayPaceComparison) -> Double {
+        let rawMax = max(pace.todayElapsedSeconds, pace.baselineFullDayHighSeconds, pace.baselineFullDaySeconds)
+        let target = max(rawMax * 1.08, 1800.0)
+        return niceCeilings.first(where: { $0 >= target }) ?? 86400.0
+    }
+
+
+}
 
 private struct TodayPaceTrajectoryCanvas: View, Animatable {
     let pace: TodayPaceComparison
+    let hasSpread: Bool
     let scrubbedHour: Double?
     var revealProgress: Double
     let isDark: Bool
@@ -2244,7 +2344,6 @@ private struct TodayPaceTrajectoryCanvas: View, Animatable {
     let accentBright: Color
     let teal: Color
     let amber: Color
-    let hairline: Color
 
     var animatableData: Double {
         get { revealProgress }
@@ -2253,91 +2352,107 @@ private struct TodayPaceTrajectoryCanvas: View, Animatable {
 
     var body: some View {
         Canvas { context, size in
-            let left: CGFloat = 4
-            let right: CGFloat = 4
-            let top: CGFloat = 10
-            let bottom: CGFloat = 8
-            let plotW = max(1, size.width - left - right)
-            let plotH = max(1, size.height - top - bottom)
+            let m = TodayPacePlotLayout.metrics(for: size)
             let clampedReveal = min(max(revealProgress, 0), 1)
+            let peakY = TodayPacePlotLayout.ceilingSeconds(for: pace)
 
-            let maxToday = pace.todayElapsedSeconds
-            let maxBase = max(pace.baselineFullDayHighSeconds, pace.baselineFullDaySeconds)
-            let peakY = max(max(maxToday, maxBase) * 1.08, 600.0)
+            let gridInk = isDark ? Color.white : Color(red: 0.07, green: 0.09, blue: 0.14)
+            let vGuideColor = gridInk.opacity(isDark ? 0.075 : 0.06)
+            let hGuideColor = gridInk.opacity(isDark ? 0.11 : 0.085)
+            let baselineColor = gridInk.opacity(isDark ? 0.16 : 0.12)
+            let axisTextColor = gridInk.opacity(isDark ? 0.46 : 0.45)
 
             func pointAt(hourX: Double, seconds: Double) -> CGPoint {
-                let x = left + CGFloat(min(max(hourX / 24.0, 0), 1)) * plotW
+                let x = m.left + CGFloat(min(max(hourX / 24.0, 0), 1)) * m.plotW
                 let yFrac = CGFloat(min(max(seconds / peakY, 0), 1))
-                let y = top + plotH * (1.0 - yFrac)
+                let y = m.top + m.plotH * (1.0 - yFrac)
                 return CGPoint(x: x, y: y)
             }
 
-            // 1. Subtle 6h vertical guides & baseline hairline (grounded from Frame 0)
-            var guides = Path()
+            // 1. Subtle 6h vertical guides, dashed horizontal Y guides & crisp baseline (aligned with 24h card)
+            var vGuides = Path()
             for hr in [0.0, 6.0, 12.0, 18.0, 24.0] {
-                let gx = left + CGFloat(hr / 24.0) * plotW
-                guides.move(to: CGPoint(x: gx, y: top))
-                guides.addLine(to: CGPoint(x: gx, y: top + plotH))
+                let gx = m.left + CGFloat(hr / 24.0) * m.plotW
+                vGuides.move(to: CGPoint(x: gx, y: m.top))
+                vGuides.addLine(to: CGPoint(x: gx, y: m.plotBottom))
             }
-            guides.move(to: CGPoint(x: left, y: top + plotH))
-            guides.addLine(to: CGPoint(x: left + plotW, y: top + plotH))
-            context.stroke(guides, with: .color(hairline), lineWidth: 0.6)
+            context.stroke(vGuides, with: .color(vGuideColor), lineWidth: 0.6)
 
-            // 2 & 3. Typical Baseline Band + Today Cumulative Curve swept left-to-right
+            let midY = (m.top + m.plotBottom) * 0.5
+            var hGuides = Path()
+            for y in [m.top, midY] {
+                hGuides.move(to: CGPoint(x: m.left, y: y))
+                hGuides.addLine(to: CGPoint(x: m.left + m.plotW, y: y))
+            }
+            context.stroke(
+                hGuides,
+                with: .color(hGuideColor),
+                style: StrokeStyle(lineWidth: 0.6, dash: [3.0, 3.5])
+            )
+
+            var baseline = Path()
+            baseline.move(to: CGPoint(x: m.left, y: m.plotBottom))
+            baseline.addLine(to: CGPoint(x: m.left + m.plotW, y: m.plotBottom))
+            context.stroke(baseline, with: .color(baselineColor), lineWidth: 0.75)
+
+            // Right-aligned Y-axis scale ticks
+            let yTicks: [(String, CGFloat)] = [
+                (L10n.compactLoupeDuration(peakY), m.top + 1),
+                (L10n.compactLoupeDuration(peakY * 0.5), midY),
+                ("0", m.plotBottom - 1)
+            ]
+            for (text, ty) in yTicks {
+                let resolved = context.resolve(
+                    Text(text)
+                        .font(.system(size: 10, weight: .medium))
+                        .monospacedDigit()
+                        .foregroundStyle(axisTextColor)
+                )
+                context.draw(resolved, at: CGPoint(x: size.width - 1, y: ty), anchor: .trailing)
+            }
+
+            // Bottom X-axis 6-hour clock marks aligned strictly to plot width
+            let axisY = m.plotBottom + 13.5
+            let xTicks: [(String, CGFloat, UnitPoint)] = [
+                ("00:00", m.left, .leading),
+                ("06:00", m.left + m.plotW * 0.25, .center),
+                ("12:00", m.left + m.plotW * 0.50, .center),
+                ("18:00", m.left + m.plotW * 0.75, .center),
+                ("24:00", m.left + m.plotW, .trailing)
+            ]
+            for (label, tx, anchor) in xTicks {
+                let resolved = context.resolve(
+                    Text(label)
+                        .font(.system(size: 10, weight: .medium))
+                        .monospacedDigit()
+                        .foregroundStyle(axisTextColor)
+                )
+                context.draw(resolved, at: CGPoint(x: tx, y: axisY), anchor: anchor)
+            }
+
+            // 2 & 3. Clean Typical Range Band (no mystery middle dashed line!) + Today Cumulative Curve
             var lastPoint = pointAt(hourX: 0, seconds: 0)
             if clampedReveal > 0.001 {
-                let revealMaxX = left + plotW * CGFloat(clampedReveal) + (clampedReveal >= 0.999 ? right : 2)
+                let revealMaxX = m.left + m.plotW * CGFloat(clampedReveal) + (clampedReveal >= 0.999 ? 4 : 2)
                 let revealClip = Path(CGRect(x: 0, y: 0, width: revealMaxX, height: size.height))
 
-                // Typical Baseline Range Band (P25–P75) + P50 Median Dashed Guide
-                let hasSpread = pace.points.contains {
-                    $0.baselineHighCumulativeSeconds - $0.baselineLowCumulativeSeconds >= 1.0
-                }
-                var upperLine = Path()
-                var lowerLine = Path()
-                var medianLine = Path()
-                var bandFill = Path()
+                let upperPts = pace.points.map { pointAt(hourX: $0.hourPosition, seconds: $0.baselineHighCumulativeSeconds) }
+                let lowerPts = pace.points.map { pointAt(hourX: $0.hourPosition, seconds: $0.baselineLowCumulativeSeconds) }
+                let upperLine = Path { $0.addLines(upperPts) }
+                let lowerLine = Path { $0.addLines(lowerPts) }
 
-                for (idx, pt) in pace.points.enumerated() {
-                    let pHigh = pointAt(hourX: Double(pt.id), seconds: pt.baselineHighCumulativeSeconds)
-                    let pMed = pointAt(hourX: Double(pt.id), seconds: pt.baselineCumulativeSeconds)
-                    let pLow = pointAt(hourX: Double(pt.id), seconds: pt.baselineLowCumulativeSeconds)
-                    if idx == 0 {
-                        upperLine.move(to: pHigh)
-                        lowerLine.move(to: pLow)
-                        medianLine.move(to: pMed)
-                        bandFill.move(to: pHigh)
-                    } else {
-                        upperLine.addLine(to: pHigh)
-                        lowerLine.addLine(to: pLow)
-                        medianLine.addLine(to: pMed)
-                        bandFill.addLine(to: pHigh)
-                    }
+                var todayPts = pace.points.prefix { $0.hourPosition < pace.nowHourPosition }.map {
+                    pointAt(hourX: $0.hourPosition, seconds: $0.todayCumulativeSeconds)
                 }
-
-                // Today Cumulative Curve strictly up to nowHourPosition
-                var todayLine = Path()
-                var todayArea = Path()
-                todayLine.move(to: lastPoint)
-                todayArea.move(to: CGPoint(x: lastPoint.x, y: top + plotH))
-                todayArea.addLine(to: lastPoint)
-
-                for pt in pace.points where pt.id > 0 {
-                    if Double(pt.id) <= pace.nowHourPosition + 0.0001, let cum = pt.todayCumulativeSeconds {
-                        let p = pointAt(hourX: Double(pt.id), seconds: cum)
-                        todayLine.addLine(to: p)
-                        todayArea.addLine(to: p)
-                        lastPoint = p
-                    }
-                }
-                if pace.nowHourPosition > floor(pace.nowHourPosition) + 0.001 || pace.nowHourPosition == 0 {
-                    let liveP = pointAt(hourX: pace.nowHourPosition, seconds: pace.todayElapsedSeconds)
-                    todayLine.addLine(to: liveP)
-                    todayArea.addLine(to: liveP)
-                    lastPoint = liveP
-                }
-                todayArea.addLine(to: CGPoint(x: lastPoint.x, y: top + plotH))
+                lastPoint = pointAt(hourX: pace.nowHourPosition, seconds: pace.todayElapsedSeconds)
+                todayPts.append(lastPoint)
+                let todayLine = Path { $0.addLines(todayPts) }
+                var todayArea = todayLine
+                todayArea.addLine(to: CGPoint(x: lastPoint.x, y: m.plotBottom))
+                todayArea.addLine(to: CGPoint(x: m.left, y: m.plotBottom))
                 todayArea.closeSubpath()
+
+                let nowX = lastPoint.x
 
                 // Zero-offscreen direct clip (avoids allocating a transparency render target at 120Hz)
                 do {
@@ -2345,31 +2460,50 @@ private struct TodayPaceTrajectoryCanvas: View, Animatable {
                     layer.clip(to: revealClip)
 
                     if hasSpread {
-                        for pt in pace.points.reversed() {
-                            let pLow = pointAt(hourX: Double(pt.id), seconds: pt.baselineLowCumulativeSeconds)
-                            bandFill.addLine(to: pLow)
+                        let bandFill = Path { path in
+                            path.addLines(upperPts)
+                            for point in lowerPts.reversed() { path.addLine(to: point) }
+                            path.closeSubpath()
                         }
-                        bandFill.closeSubpath()
-                        layer.fill(bandFill, with: .color(teal.opacity(isDark ? 0.20 : 0.14)))
-                        layer.stroke(
-                            upperLine,
-                            with: .color(teal.opacity(isDark ? 0.44 : 0.36)),
-                            style: StrokeStyle(lineWidth: 1.0, lineCap: .round, lineJoin: .round)
-                        )
-                        layer.stroke(
-                            lowerLine,
-                            with: .color(teal.opacity(isDark ? 0.36 : 0.28)),
-                            style: StrokeStyle(lineWidth: 1.0, lineCap: .round, lineJoin: .round)
-                        )
-                        layer.stroke(
-                            medianLine,
-                            with: .color(teal.opacity(isDark ? 0.78 : 0.70)),
-                            style: StrokeStyle(lineWidth: 1.35, lineCap: .round, lineJoin: .round, dash: [4.0, 3.5])
-                        )
+
+                        // Elapsed portion (up to now): richer clarity; upcoming portion (after now): calmer preview
+                        do {
+                            var pastLayer = layer
+                            pastLayer.clip(to: Path(CGRect(x: 0, y: 0, width: max(0, nowX), height: size.height)))
+                            pastLayer.fill(bandFill, with: .color(teal.opacity(isDark ? 0.22 : 0.15)))
+                            pastLayer.stroke(
+                                upperLine,
+                                with: .color(teal.opacity(isDark ? 0.44 : 0.36)),
+                                style: StrokeStyle(lineWidth: 1.0, lineCap: .round, lineJoin: .round)
+                            )
+                            pastLayer.stroke(
+                                lowerLine,
+                                with: .color(teal.opacity(isDark ? 0.34 : 0.26)),
+                                style: StrokeStyle(lineWidth: 1.0, lineCap: .round, lineJoin: .round)
+                            )
+                        }
+                        if nowX < m.left + m.plotW {
+                            var futureLayer = layer
+                            futureLayer.clip(to: Path(CGRect(x: nowX, y: 0, width: max(0, size.width - nowX), height: size.height)))
+                            futureLayer.fill(bandFill, with: .color(teal.opacity(isDark ? 0.12 : 0.08)))
+                            futureLayer.stroke(
+                                upperLine,
+                                with: .color(teal.opacity(isDark ? 0.26 : 0.20)),
+                                style: StrokeStyle(lineWidth: 0.9, lineCap: .round, lineJoin: .round)
+                            )
+                            futureLayer.stroke(
+                                lowerLine,
+                                with: .color(teal.opacity(isDark ? 0.20 : 0.15)),
+                                style: StrokeStyle(lineWidth: 0.9, lineCap: .round, lineJoin: .round)
+                            )
+                        }
                     } else {
+                        let medianLine = Path { path in
+                            path.addLines(pace.points.map { pointAt(hourX: $0.hourPosition, seconds: $0.baselineCumulativeSeconds) })
+                        }
                         var fallbackFill = medianLine
-                        fallbackFill.addLine(to: CGPoint(x: left + plotW, y: top + plotH))
-                        fallbackFill.addLine(to: CGPoint(x: left, y: top + plotH))
+                        fallbackFill.addLine(to: CGPoint(x: m.left + m.plotW, y: m.plotBottom))
+                        fallbackFill.addLine(to: CGPoint(x: m.left, y: m.plotBottom))
                         fallbackFill.closeSubpath()
                         layer.fill(fallbackFill, with: .color(teal.opacity(isDark ? 0.08 : 0.06)))
                         layer.stroke(
@@ -2383,8 +2517,8 @@ private struct TodayPaceTrajectoryCanvas: View, Animatable {
                         todayArea,
                         with: .linearGradient(
                             Gradient(colors: [accent.opacity(isDark ? 0.24 : 0.16), accent.opacity(0.02)]),
-                            startPoint: CGPoint(x: left, y: top),
-                            endPoint: CGPoint(x: left, y: top + plotH)
+                            startPoint: CGPoint(x: m.left, y: m.top),
+                            endPoint: CGPoint(x: m.left, y: m.plotBottom)
                         )
                     )
                     layer.stroke(
@@ -2394,11 +2528,21 @@ private struct TodayPaceTrajectoryCanvas: View, Animatable {
                     )
                 }
 
-                // 4. Live Solar Amber Anchor Bead (<5% warm touch) blooms right as sweep reaches now
+                // 4. Live Solar Amber Anchor Bead + subtle vertical anchor hairline to X-axis
                 let nowFrac = min(max(pace.nowHourPosition / 24.0, 0), 1)
                 let beadT = min(max((clampedReveal - max(0, nowFrac - 0.04)) / 0.16, 0), 1)
                 let beadScale = CGFloat(1.0 - pow(1.0 - beadT, 2))
                 if beadScale > 0.01 {
+                    if scrubbedHour == nil && lastPoint.y < m.plotBottom - 4 {
+                        var nowDrop = Path()
+                        nowDrop.move(to: CGPoint(x: lastPoint.x, y: lastPoint.y + 5))
+                        nowDrop.addLine(to: CGPoint(x: lastPoint.x, y: m.plotBottom))
+                        context.stroke(
+                            nowDrop,
+                            with: .color(amber.opacity((isDark ? 0.34 : 0.28) * Double(beadScale))),
+                            style: StrokeStyle(lineWidth: 0.9, dash: [2.5, 2.5])
+                        )
+                    }
                     let haloR = 8.0 * beadScale
                     let coreR = 4.2 * beadScale
                     context.fill(
@@ -2414,14 +2558,15 @@ private struct TodayPaceTrajectoryCanvas: View, Animatable {
 
             // 5. Active Scrubber Vertical Reticle & Range Span Anchors
             if let hr = scrubbedHour {
-                let sx = left + CGFloat(min(max(hr / 24.0, 0), 1)) * plotW
+                let sx = m.left + CGFloat(min(max(hr / 24.0, 0), 1)) * m.plotW
                 var ret = Path()
-                ret.move(to: CGPoint(x: sx, y: top))
-                ret.addLine(to: CGPoint(x: sx, y: top + plotH))
+                ret.move(to: CGPoint(x: sx, y: m.top))
+                ret.addLine(to: CGPoint(x: sx, y: m.plotBottom))
                 context.stroke(ret, with: .color(amber.opacity(0.75)), lineWidth: 1.2)
 
-                let lowP = pointAt(hourX: hr, seconds: pace.interpolatedBaselineLowSeconds(atHourPosition: hr))
-                let highP = pointAt(hourX: hr, seconds: pace.interpolatedBaselineHighSeconds(atHourPosition: hr))
+                let inspected = pace.point(atHourPosition: hr)
+                let lowP = pointAt(hourX: hr, seconds: inspected.baselineLowCumulativeSeconds)
+                let highP = pointAt(hourX: hr, seconds: inspected.baselineHighCumulativeSeconds)
                 if abs(lowP.y - highP.y) >= 2.0 {
                     var span = Path()
                     span.move(to: highP)
@@ -2430,14 +2575,14 @@ private struct TodayPaceTrajectoryCanvas: View, Animatable {
                     context.fill(Path(ellipseIn: CGRect(x: highP.x - 2.8, y: highP.y - 2.8, width: 5.6, height: 5.6)), with: .color(teal))
                     context.fill(Path(ellipseIn: CGRect(x: lowP.x - 2.8, y: lowP.y - 2.8, width: 5.6, height: 5.6)), with: .color(teal))
                 } else {
-                    let bp = pointAt(hourX: hr, seconds: pace.interpolatedBaselineSeconds(atHourPosition: hr))
+                    let bp = pointAt(hourX: hr, seconds: inspected.baselineCumulativeSeconds)
                     context.fill(
                         Path(ellipseIn: CGRect(x: bp.x - 3.5, y: bp.y - 3.5, width: 7, height: 7)),
                         with: .color(teal)
                     )
                 }
 
-                if let tSec = pace.interpolatedTodaySeconds(atHourPosition: hr) {
+                if let tSec = pace.todaySeconds(atHourPosition: hr) {
                     let tp = pointAt(hourX: hr, seconds: tSec)
                     context.fill(
                         Path(ellipseIn: CGRect(x: tp.x - 4, y: tp.y - 4, width: 8, height: 8)),

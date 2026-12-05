@@ -57,6 +57,18 @@ def check_xcstrings() -> list[str]:
     if incomplete:
         errors.append(f"Incomplete 10-language translations ({len(incomplete)} keys): {incomplete[:10]}")
 
+    # Forbid leaking internal Apple SDK framework name ("HealthKit") into end-user copy
+    sdk_leaks: list[str] = []
+    for key, entry in sorted(strings.items()):
+        if not isinstance(entry, dict):
+            continue
+        for lang, loc in entry.get("localizations", {}).items():
+            val = loc.get("stringUnit", {}).get("value", "")
+            if "HealthKit" in val:
+                sdk_leaks.append(f"{key}[{lang}]")
+    if sdk_leaks:
+        errors.append(f"User-facing copy must not leak internal 'HealthKit' SDK name (use Apple Health / Apple 健康): {sdk_leaks[:10]}")
+
     print(f"Localization check: {len(referenced)} referenced keys verified across {len(REQUIRED_LANGUAGES)} languages.")
     return errors
 
@@ -129,7 +141,7 @@ def check_color_semantics() -> list[str]:
     errors: list[str] = []
     ramp_guards = [
         ("Resonance/ListeningCharts.swift", r"func heatmapColor\(.*?\n    \}", "AppThemeColor.heatmapColor"),
-        ("Resonance/ListeningCharts.swift", r"private struct HourlyBlockMatrixCanvas:.*?\n\}", "HourlyBlockMatrixCanvas"),
+        ("Resonance/ListeningCharts.swift", r"private struct HourlyBarPlotCanvas:.*?\n\}", "HourlyBarPlotCanvas"),
         ("Resonance/TimingExplorer.swift", r"private struct WeekdayScheduleCanvas:.*?\n\}", "WeekdayScheduleCanvas"),
         ("Resonance/TrendExplorer.swift", r"private struct LuminousCalendarGrid:.*?\n\}", "LuminousCalendarGrid"),
     ]
@@ -138,6 +150,13 @@ def check_color_semantics() -> list[str]:
         m = re.search(pattern, text, re.S)
         if m and "Palette.volume" in m.group(0):
             errors.append(f"Color semantic violation: {label} ({rel}) must stay single-hue monotonic and never use Palette.volume.")
+
+    # Forbid raw RGB Color(red:...) literals in core semantic UI modules (use Palette.* tokens instead)
+    for rel in ("Resonance/ListeningSignature.swift", "Resonance/DeviceExplorer.swift", "Resonance/TrendExplorer.swift"):
+        text = (ROOT / rel).read_text(encoding="utf-8")
+        if "Color(red:" in text:
+            errors.append(f"Raw RGB literal 'Color(red:...)' forbidden in {rel}; use semantic Palette.* tokens.")
+
     print("Color semantics guardrails verified.")
     return errors
 
@@ -226,19 +245,23 @@ IN_EAR_TIP_ASSETS = {
 
 OPEN_EAR_ASSETS = {
     "HardwareGenericOpenEar",
-    "HardwareHuaweiFreeClip",
     "HardwareHuaweiFreeArc",
     "HardwareXiaomiOpenWear",
-    "HardwareOppoEncoClip",
     "HardwareHonorOpen",
-    "HardwareBoseOpen",
     "HardwareShokzOpenRun",
     "HardwareShokzOpenFit",
     "HardwareNankBone",
     "HardwareNankOpen",
-    "HardwareSanagClip",
     "HardwareCleerOpen",
     "HardwareOladanceOpen",
+}
+
+EAR_CLIP_ASSETS = {
+    "HardwareGenericEarClip",
+    "HardwareHuaweiFreeClip",
+    "HardwareOppoEncoClip",
+    "HardwareBoseOpen",
+    "HardwareSanagClip",
 }
 
 OVER_EAR_ASSETS = {
@@ -357,8 +380,8 @@ def check_hardware_assets() -> list[str]:
     if unregistered_shell:
         errors.append(f"Hardware HEIC assets missing from HardwareProductView.isWhiteShell: {unregistered_shell}")
 
-    # 4. Every HEIC asset must be classified in one of the 4 form-factor sets above
-    classified_all = HALF_IN_EAR_ASSETS | IN_EAR_TIP_ASSETS | OPEN_EAR_ASSETS | OVER_EAR_ASSETS
+    # 4. Every HEIC asset must be classified by form factor
+    classified_all = HALF_IN_EAR_ASSETS | IN_EAR_TIP_ASSETS | OPEN_EAR_ASSETS | EAR_CLIP_ASSETS | OVER_EAR_ASSETS
     unclassified = sorted(set(app_assets) - classified_all)
     if unclassified:
         errors.append(f"New Hardware HEIC assets must be registered in ci_checks.py form-factor sets: {unclassified}")
@@ -389,6 +412,8 @@ def check_hardware_assets() -> list[str]:
             errors.append(f"Form-factor mismatch: in-ear spec {key} binds to non-in-ear asset {asset}")
         elif vkind == "genericOpenEar" and asset not in OPEN_EAR_ASSETS:
             errors.append(f"Form-factor mismatch: open-ear spec {key} binds to non-open-ear asset {asset}")
+        elif vkind == "genericEarClip" and asset not in EAR_CLIP_ASSETS:
+            errors.append(f"Form-factor mismatch: ear-clip spec {key} binds to non-ear-clip asset {asset}")
 
     # 5b. Verify every Spec brandKey is represented in worldBrandRegistry
     wb_match = re.search(r"static let worldBrandRegistry:.*?\n\s*\]", catalog_text, re.S)

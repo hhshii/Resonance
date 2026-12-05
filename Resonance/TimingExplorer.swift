@@ -107,7 +107,6 @@ struct TimingExplorer: View {
     @Environment(\.appThemeColor) private var themeColor
 
     @State private var selectedDay: Int?
-    @State private var lastSelectedDay: Int?
     @State private var selectedHour: Int?
     @State private var isScrubbing = false
     @State private var openDay: TimingDaySelection?
@@ -139,11 +138,12 @@ struct TimingExplorer: View {
         selectedDay != nil || isScrubbing
     }
 
-    /// Calibrated 4-step single-hue monotonic ramp matching the annual heatmap (zero abrupt hue jumps).
     private var tierPalette: (light: Color, normal: Color, high: Color, peak: Color) {
-        (
-            light: themeColor.heatmapColor(level: 1, scheme: scheme),
-            normal: themeColor.heatmapColor(level: 2, scheme: scheme),
+        let light = themeColor.heatmapColor(level: 1, scheme: scheme)
+        let normal = themeColor.heatmapColor(level: 2, scheme: scheme)
+        return (
+            light: light.mix(with: normal, by: 0.4, in: .perceptual),
+            normal: normal,
             high: themeColor.heatmapColor(level: 3, scheme: scheme),
             peak: themeColor.heatmapColor(level: 4, scheme: scheme)
         )
@@ -197,31 +197,34 @@ struct TimingExplorer: View {
         let hourShareOfDay = shownDayTotal > 0 ? shownSec / shownDayTotal : 0
         let dayName = L10n.weekdayShort(shownDay, calendar: calendar)
         let clockRange = String(format: "%02d:00–%02d:00", shownHour, shownHour + 1)
+        let detailLabel = L10n.tr("gear.open_profile")
+        let showDayDetail = selectedDay != nil
 
         SculptedBentoCard(padding: 20, cornerRadius: 28, spacing: 14, fillsHeight: fillsHeight) {
-            // Header + Contextual 24h Day Detail Button
-            let showDayDetail = selectedDay != nil
-            let detailDay = selectedDay ?? lastSelectedDay ?? shownDay
-            let detailDayName = L10n.weekdayShort(detailDay, calendar: calendar)
-
-            HStack(alignment: .center, spacing: 8) {
-                Text(L10n.tr("matrix.title"))
-                    .font(.headline.weight(.semibold))
-                    .tracking(-0.2)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.84)
-                    .accessibilityAddTraits(.isHeader)
+            HStack(spacing: 8) {
+                Label {
+                    Text(L10n.tr("matrix.title"))
+                        .tracking(-0.2)
+                        .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
+                        .minimumScaleFactor(0.84)
+                } icon: {
+                    Image(systemName: "calendar")
+                        .foregroundStyle(palette.peak)
+                }
+                .font(.title3.weight(.semibold))
+                .layoutPriority(1)
+                .accessibilityAddTraits(.isHeader)
 
                 Spacer(minLength: 4)
 
-                if showDayDetail {
+                if !typeSize.isAccessibilitySize {
                     Button {
                         guard let targetDay = selectedDay else { return }
                         TactileEngine.shared.faderDetent()
                         openDay = TimingDaySelection(day: targetDay)
                     } label: {
                         HStack(spacing: 3) {
-                            Text("\(detailDayName) · \(L10n.tr("gear.open_profile"))")
+                            Text(detailLabel)
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.85)
                             Image(systemName: "chevron.right")
@@ -234,12 +237,14 @@ struct TimingExplorer: View {
                         .background(Palette.accent.opacity(0.11), in: Capsule())
                     }
                     .buttonStyle(TactileCardPressStyle(reduceMotion: reduceMotion, scale: 0.95))
-                    .transition(.opacity.combined(with: .scale(scale: 0.94)))
-                    .accessibilityLabel("\(detailDayName) \(L10n.tr("gear.open_profile"))")
+                    .opacity(showDayDetail ? 1 : 0)
+                    .allowsHitTesting(showDayDetail)
+                    .accessibilityHidden(!showDayDetail)
+                    .accessibilityLabel("\(L10n.weekdayFull(shownDay, calendar: calendar)) \(detailLabel)")
                     .accessibilityIdentifier("timing-open-day-detail")
                 }
             }
-            .animation(reduceMotion ? nil : .spring(duration: 0.22, bounce: 0.0), value: showDayDetail)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: showDayDetail)
             .contentShape(Rectangle())
             .onTapGesture {
                 if isInspecting { resetSelection() }
@@ -247,15 +252,27 @@ struct TimingExplorer: View {
 
             // Live Apple-Health-Style Hero Readout (tap readout area while inspecting to reset calmly)
             VStack(alignment: .leading, spacing: 3) {
-                if shownSec > 0 {
-                    MetricDurationText(seconds: shownSec, style: .display)
-                } else {
+                ZStack(alignment: .leading) {
                     Text(L10n.tr("common.no_record"))
-                        .font(.system(size: 26, weight: .bold, design: .rounded))
+                        .font(.title2.weight(.bold))
+                        .fontDesign(.rounded)
                         .tracking(-0.5)
                         .foregroundStyle(Palette.muted)
                         .lineLimit(1)
                         .minimumScaleFactor(0.76)
+                        .opacity(shownSec > 0 ? 0 : 1)
+                        .accessibilityHidden(shownSec > 0)
+
+                    // Reserve the natural height of a full duration at this Dynamic Type size.
+                    MetricDurationText(seconds: max(distribution.maxHour, 61 * 60), style: .display)
+                        .hidden()
+                        .accessibilityHidden(true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .overlay(alignment: .leading) {
+                    if shownSec > 0 {
+                        MetricDurationText(seconds: shownSec, style: .display)
+                    }
                 }
 
                 HStack(spacing: 5) {
@@ -266,6 +283,7 @@ struct TimingExplorer: View {
                         .lineLimit(1)
                         .contentTransition(.numericText(value: Double(shownDay * 24 + shownHour)))
                         .animation(reduceMotion ? nil : Motion.snappy, value: shownDay * 24 + shownHour)
+                        .accessibilityIdentifier("timing-chart-context")
 
                     Text("·")
                         .font(.caption)
@@ -295,6 +313,8 @@ struct TimingExplorer: View {
                 accessibleGrid
             } else {
                 verticalScheduleChart(palette: palette)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(L10n.tr("matrix.title"))
                     .studioAudioGraph(lazy: {
                         let dayLabels = (0..<7).map { L10n.weekdayShort($0, calendar: calendar) }
                         let pts = (0..<7).map { day in
@@ -312,6 +332,7 @@ struct TimingExplorer: View {
                             )
                         )
                     })
+                    .accessibilityIdentifier("timing-weekly-schedule")
             }
 
             if fillsHeight {
@@ -437,7 +458,6 @@ struct TimingExplorer: View {
             }
 
             TactileEngine.shared.faderDetent()
-            lastSelectedDay = day
             withAnimation(reduceMotion ? nil : .spring(duration: 0.22, bounce: 0.0)) {
                 selectedDay = day
                 selectedHour = rawHour
@@ -451,7 +471,6 @@ struct TimingExplorer: View {
                 TactileEngine.shared.dialTick(intensityNormalized: norm)
             }
             if !isScrubbing { isScrubbing = true }
-            if lastSelectedDay != day { lastSelectedDay = day }
             if selectedDay != day { selectedDay = day }
             if selectedHour != rawHour { selectedHour = rawHour }
         }
@@ -521,6 +540,7 @@ struct TimingExplorer: View {
                 Text(L10n.tr("matrix.weekday_vs_weekend"))
                     .font(.headline.weight(.semibold))
                     .tracking(-0.2)
+                    .accessibilityIdentifier("timing-comparison-title")
                 Text(insight ?? L10n.tr("matrix.compare_fallback"))
                     .font(.caption)
                     .foregroundStyle(Palette.muted)
@@ -665,7 +685,7 @@ private struct WeekdayScheduleCanvas: View, Animatable {
             let gridInk = isDark ? Color.white : Color(red: 0.07, green: 0.09, blue: 0.14)
             let horizontalLineColor = gridInk.opacity(isDark ? 0.09 : 0.075)
             let verticalDashColor = gridInk.opacity(isDark ? 0.11 : 0.085)
-            let axisTextColor = gridInk.opacity(isDark ? 0.46 : 0.45)
+            let axisTextColor = gridInk.opacity(isDark ? 0.72 : 0.66)
 
             // 0. Pixel-aligned column wash matching the exact vertical dashed dividers
             if let sDay = selectedDay, sDay >= 0 && sDay < 7 {
@@ -677,7 +697,7 @@ private struct WeekdayScheduleCanvas: View, Animatable {
                 )
                 context.fill(
                     Path(colRect),
-                    with: .color(gridInk.opacity((isDark ? 0.042 : 0.032) * focusProgress))
+                    with: .color(peakColor.opacity((isDark ? 0.14 : 0.09) * focusProgress))
                 )
             }
 
@@ -737,7 +757,7 @@ private struct WeekdayScheduleCanvas: View, Animatable {
                 let dayTxt = context.resolve(
                     Text(dayLabels.indices.contains(d) ? dayLabels[d] : "")
                         .font(.system(size: 11, weight: isColSelected ? .semibold : .medium))
-                        .foregroundStyle(dayColor.opacity(selectedDay == nil || isColSelected ? 1.0 : 0.48))
+                        .foregroundStyle(dayColor.opacity(selectedDay == nil || isColSelected ? 1.0 : 0.7))
                 )
                 context.draw(dayTxt, at: CGPoint(x: cx, y: size.height - 8), anchor: .center)
 

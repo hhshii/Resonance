@@ -127,32 +127,33 @@ struct CircadianChronometerSection: View {
 
                 Spacer(minLength: 4)
 
-                if canResetPeak {
-                    Button {
-                        TactileEngine.shared.faderDetent()
-                        let peak = signature.peakHour
-                        if reduceMotion {
+                Button {
+                    TactileEngine.shared.faderDetent()
+                    let peak = signature.peakHour
+                    if reduceMotion {
+                        focusedHour = nil
+                        dialPosition += shortestHourDelta(from: dialPosition, to: Double(peak))
+                    } else {
+                        withAnimation(.spring(duration: 0.30, bounce: 0.06)) {
                             focusedHour = nil
                             dialPosition += shortestHourDelta(from: dialPosition, to: Double(peak))
-                        } else {
-                            withAnimation(.spring(duration: 0.30, bounce: 0.06)) {
-                                focusedHour = nil
-                                dialPosition += shortestHourDelta(from: dialPosition, to: Double(peak))
-                            }
                         }
-                    } label: {
-                        Text(L10n.tr("dial.reset_peak"))
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(Palette.accent)
-                            .padding(.horizontal, 9)
-                            .padding(.vertical, 5)
-                            .background(Palette.accent.opacity(0.12), in: Capsule())
-                            .frame(minHeight: 36)
-                            .contentShape(Capsule())
                     }
-                    .buttonStyle(TactileCardPressStyle(reduceMotion: reduceMotion, scale: 0.95))
-                    .transition(.opacity.combined(with: .scale(scale: 0.92)))
+                } label: {
+                    Text(L10n.tr("dial.reset_peak"))
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(Palette.accent)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 5)
+                        .background(Palette.accent.opacity(0.12), in: Capsule())
+                        .frame(minHeight: 36)
+                        .contentShape(Capsule())
                 }
+                .buttonStyle(TactileCardPressStyle(reduceMotion: reduceMotion, scale: 0.95))
+                .opacity(canResetPeak ? 1 : 0)
+                .scaleEffect(canResetPeak ? 1 : 0.92)
+                .allowsHitTesting(canResetPeak)
+                .accessibilityHidden(!canResetPeak)
             }
             .animation(reduceMotion ? nil : .spring(duration: 0.22, bounce: 0.0), value: canResetPeak)
 

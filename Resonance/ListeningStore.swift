@@ -8,7 +8,7 @@ struct CachedTodayDetail: Codable, Sendable {
     let hourlySeconds: [Double]
     let topDeviceName: String?
     let breakdown: ListeningDayBreakdown?
-    var pace: TodayPaceComparison? = nil
+    var recentPace: TodayPaceComparison? = nil
 }
 
 struct CachedLaunchSnapshot: Codable, Sendable {
@@ -355,6 +355,30 @@ private enum LocalLaunchCache {
             }
             return lhs.id < rhs.id
         }
+    }
+
+    private func restoreSettingsForRecognizedHeadphones() {
+        let storedIDs = excludedDeviceIDs.union(deviceOverrides.keys)
+        guard !storedIDs.isEmpty else { return }
+        let liveByID = Dictionary(uniqueKeysWithValues: rawHeadphones.map { ($0.id, $0) })
+        var exclusionsChanged = false
+        var overridesChanged = false
+        for storedID in storedIDs.sorted() where liveByID[storedID] == nil {
+            guard let id = HeadphoneCatalog.updatedArtworkDeviceID(for: storedID),
+                  let headphone = liveByID[id] else { continue }
+            if excludedDeviceIDs.remove(storedID) != nil {
+                excludedDeviceIDs.insert(id)
+                excludedCatalog.removeValue(forKey: storedID)
+                excludedCatalog[id] = headphone
+                exclusionsChanged = true
+            }
+            if let override = deviceOverrides.removeValue(forKey: storedID) {
+                deviceOverrides[id] = deviceOverrides[id] ?? override
+                overridesChanged = true
+            }
+        }
+        if exclusionsChanged { persistExclusions() }
+        if overridesChanged { persistIdentityOverrides() }
     }
 
     private func resolvedManagedHeadphones(base: [Headphones], secondsMap: [String: Double]) -> [Headphones] {
@@ -733,6 +757,7 @@ private enum LocalLaunchCache {
         reportDate = .now
         reportCalendar = .current
         lastRead = reportDate
+        restoreSettingsForRecognizedHeadphones()
         rebuildFilteredLibrary(clearCache: false)
     }
 }

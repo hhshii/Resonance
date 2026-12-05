@@ -1,33 +1,3 @@
-# Resonance · 耳机回声
+# Resonance
 
-只读取 Apple 健康里已有的耳机音频音量样本（`.headphoneAudioExposure`）。无服务端、无账户、无上传、无云同步；不写入健康数据。图表以有记录的音频播放时间计，不代表佩戴时间。默认显示 Apple 健康当前保留且允许读取的全部历史，可切换最近 7、30、90、365 天或自选起止日期，日期和耳机筛选跨五页实时同步。
-
-## 在 Mac 上打开
-
-用 Xcode 打开 `Resonance.xcodeproj`。目标为 iPhone，最低 iOS 18（在 iOS 26 及以上自动启用原生 Liquid Glass）。真机运行前在 Signing & Capabilities 选择自己的开发团队；如 bundle ID 冲突，可修改它。App 仅申请 Headphone Audio Levels 只读权限，所有统计与声纹海报均在 iPhone 本机完成。
-
-## 统计口径
-
-- 重叠区间只计一次，同一时间只采用一个样本的音量；时间段按本地日历午夜及夏令时切分。
-- 间隔不超过 180 秒的播放归为同一次，间隔本身不计入时长；存在达 60 秒的会话时只计达标会话次数，否则保留短会话次数。
-- 等效音量（含总览、趋势、时段、逐小时及单副耳机）均采用按时长加权的声能均值：`10 × log₁₀(Σ(t × 10^(dB/10)) / Σt)`，不直接平均分贝；80 dB(A) 仅作为统计分界，不是医疗判断。
-- 耳机分组按可辨识的设备字段；同名同款可能合并，缺失信息归入「未知耳机」，不会将记录样本的 iPhone 或 Apple Watch 当作耳机。
-
-## 五大页面与核心能力
-
-- **总览**：深曜石主卡呈现使用日均、累计时长、数据驱动 24 小时极坐标声纹雕塑、工作室微声压表与连听天数；Bento 双卡呈现单次沉浸节奏与个人声学画像，并支持一键打开**声纹海报工作室**（本机 3× 高清渲染与原生分享）。
-- **24 小时声纹表盘**：支持「聆听时长 / 等效音量」双视角切换，360° 沿表盘滑动精查每小时时长与分贝并伴随逐格触感反馈。
-- **趋势**：按周、月、年查看历史柱图与均值参考线；每日详情含等效声压、五段微条、近 7 日均线与高对比月历热图。
-- **时段**：支持「聆听时长 / 等效音量」双视角 7×4 热力矩阵，点按任一格查看逐小时时长与声压明细；工作日与周末对比附带等效分贝与节奏洞察。
-- **音量**：50–100 dB(A) 工作室声压标尺、单日等效范围、五段分布条，支持按日期排行、按音量区间回查与带 80 dB 警示带的等效音量走势。
-- **耳机**：按比例尺对比各副耳机时长、独立等效声压、高音量占比、活跃天数与各自的 24 小时使用节律微柱图，点按同步筛选全站五页。
-
-## 本地检查
-
-模拟器通过 Xcode 的 Product → Test（⌘U）运行 `DashboardUITests`（使用仅在模拟器编译的内部测试种子，正式真机版本不含任何演示模式或模拟数据）。
-
-```sh
-mkdir -p .build/ModuleCache.noindex
-swiftc -module-cache-path "$PWD/.build/ModuleCache.noindex" Resonance/ListeningReport.swift Tests/ListeningReportTests.swift -o .build/report-tests
-.build/report-tests
-```
+Native iOS 18+ SwiftUI app reading local Apple Health `.headphoneAudioExposure` data. Verify with `./Scripts/verify.sh`.

@@ -37,13 +37,11 @@ struct ResonanceTimelineProvider: TimelineProvider {
 
         var entries = [ResonanceWidgetEntry(date: now, snapshot: snapshot, isPreview: false)]
 
-        // Schedule a midnight rollover entry so "Today" automatically resets to 0m at 00:00 even before the app reopens.
-        if let tomorrow = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)) {
+        if let tomorrow = calendar.dateInterval(of: .day, for: now)?.end {
             entries.append(ResonanceWidgetEntry(date: tomorrow, snapshot: snapshot, isPreview: false))
         }
 
-        // The app reloads timelines when the snapshot changes. Retry if the shared file was unavailable.
-        completion(Timeline(entries: entries, policy: snapshot == nil ? .atEnd : .never))
+        completion(Timeline(entries: entries, policy: .atEnd))
     }
 }
 

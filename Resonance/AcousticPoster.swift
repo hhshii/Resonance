@@ -1176,11 +1176,10 @@ struct PosterStudioSheet: View {
                                       !resolvedTopName.localizedCaseInsensitiveContains(code) else { return "" }
                                 return " · \(code)"
                             }()
-                            Text(resolvedTopName + (isSingleDevice ? singleSuffix : " · \(topShare)"))
-                            .font(.caption.weight(.semibold))
-                            .monospacedDigit()
-                            .foregroundStyle(theme.primaryInk)
-                            .lineLimit(1)
+                            posterDeviceValue(
+                                isSingleDevice ? resolvedTopName + singleSuffix : resolvedTopName,
+                                metric: isSingleDevice ? nil : topShare
+                            )
                         }
 
                         if !isSingleDevice, let freq = mostFreq, freq.id != top.id, freq.sessions > 0 {
@@ -1189,11 +1188,10 @@ struct PosterStudioSheet: View {
                                     .font(.caption2)
                                     .foregroundStyle(theme.secondaryInk)
                                 Spacer()
-                                Text("\(freq.headphone.disambiguatedName(among: allHeadphones)) · \(L10n.sessions(freq.sessions))")
-                                    .font(.caption.weight(.semibold))
-                                    .monospacedDigit()
-                                    .foregroundStyle(theme.primaryInk)
-                                    .lineLimit(1)
+                                posterDeviceValue(
+                                    freq.headphone.disambiguatedName(among: allHeadphones),
+                                    metric: L10n.sessions(freq.sessions)
+                                )
                             }
                         }
                     }
@@ -1763,26 +1761,32 @@ struct PosterStudioSheet: View {
                         .minimumScaleFactor(0.78)
                 }
 
-                HStack {
+                HStack(spacing: 10) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(topDevice?.headphone.localizedName ?? deviceLabel)
                             .font(.caption.weight(.bold))
                             .foregroundStyle(theme.primaryInk)
                             .lineLimit(1)
+                            .allowsTightening(true)
+                            .minimumScaleFactor(0.80)
+                            .truncationMode(.tail)
                         Text(isSingleDevice ? L10n.tr("poster.featured_gear") : L10n.tr("poster.lead_gear"))
                             .font(.caption2)
                             .foregroundStyle(theme.secondaryInk)
                     }
-                    Spacer()
+                    Spacer(minLength: 6)
                     VStack(alignment: .trailing, spacing: 2) {
                         Text(signature.hourRange(signature.peakHour))
                             .font(.caption.weight(.bold))
                             .monospacedDigit()
                             .foregroundStyle(theme.accent)
+                            .fixedSize()
                         Text(L10n.tr("gear.peak_hour"))
                             .font(.caption2)
                             .foregroundStyle(theme.secondaryInk)
+                            .fixedSize()
                     }
+                    .layoutPriority(1)
                 }
                 }
 
@@ -1963,6 +1967,21 @@ struct PosterStudioSheet: View {
         .padding(11)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(theme.tileFill, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    private func posterDeviceValue(_ name: String, metric: String?) -> some View {
+        HStack(spacing: 0) {
+            Text(name)
+            if let metric {
+                Text(verbatim: " · \(metric)")
+                    .fixedSize(horizontal: true, vertical: false)
+            }
+        }
+        .font(.caption.weight(.semibold))
+        .monospacedDigit()
+        .foregroundStyle(theme.primaryInk)
+        .lineLimit(1)
+        .accessibilityElement(children: .combine)
     }
 
     private func posterTile(_ label: String, value: String) -> some View {

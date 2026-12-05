@@ -638,9 +638,10 @@ extension View {
         @ViewBuilder content: () -> BarContent,
         @ViewBuilder fallbackFill: () -> FallbackFill
     ) -> some View {
+        // Use layout-driven safeAreaInset instead of safeAreaBar so zoom transitions
+        // never detach or collapse the top header during dismiss/present.
         if #available(iOS 26.0, *), AdaptiveSurfaceMode.usesLiquidGlass {
-            // Apply edge style OUTSIDE safeAreaBar so environment flows downward into safeAreaBar + child ScrollView
-            self.safeAreaBar(edge: .top, spacing: 0) {
+            self.safeAreaInset(edge: .top, spacing: 0) {
                 content()
             }
             .modifier(StudioTopEdgePocketGate(state: scrollState))
@@ -680,14 +681,14 @@ extension View {
     }
 
     @ViewBuilder
-    func matchedDeviceZoomSource(
-        origin: DeviceZoomOrigin?,
+    func matchedZoomSource<ID: Hashable>(
+        id: ID?,
         cornerRadius: CGFloat,
         namespace: Namespace.ID?,
         surfaceColor: Color
     ) -> some View {
-        if let origin, let namespace {
-            self.matchedTransitionSource(id: origin, in: namespace) { config in
+        if let id, let namespace {
+            self.matchedTransitionSource(id: id, in: namespace) { config in
                 config
                     .background(surfaceColor)
                     .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
@@ -695,6 +696,21 @@ extension View {
         } else {
             self
         }
+    }
+
+    @ViewBuilder
+    func matchedDeviceZoomSource(
+        origin: DeviceZoomOrigin?,
+        cornerRadius: CGFloat,
+        namespace: Namespace.ID?,
+        surfaceColor: Color
+    ) -> some View {
+        self.matchedZoomSource(
+            id: origin,
+            cornerRadius: cornerRadius,
+            namespace: namespace,
+            surfaceColor: surfaceColor
+        )
     }
 }
 

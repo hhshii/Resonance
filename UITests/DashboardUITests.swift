@@ -3,6 +3,240 @@ import XCTest
 @MainActor final class DashboardUITests: XCTestCase {
     private let launchSettings = ["-healthRequestShown", "NO", "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
 
+    override func setUp() async throws {
+        try await super.setUp()
+        await MainActor.run { XCUIDevice.shared.orientation = .portrait }
+    }
+
+    func testBriefingScheduleUpdatesWhenMonthlyNotificationsChange() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = launchSettings + [
+            "-ResonanceUITestSeed", "-ResonanceStartTab", "overview",
+            "-briefing.masterEnabled", "YES", "-briefing.monthlyHour", "9", "-briefing.monthlyMinute", "30"
+        ]
+        app.launch()
+
+        let settings = app.buttons["open-settings-button"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 15))
+        settings.tap()
+        let notifications = app.buttons["settings-notifications-link"]
+        XCTAssertTrue(notifications.waitForExistence(timeout: 5))
+        notifications.tap()
+
+        let daily = app.buttons["notifications-daily-schedule"]
+        let weekly = app.buttons["notifications-weekly-schedule"]
+        let monthly = app.buttons["notifications-monthly-schedule"]
+        XCTAssertTrue(daily.waitForExistence(timeout: 5))
+        XCTAssertTrue(weekly.exists)
+        XCTAssertTrue(monthly.exists)
+        let dailyStatus = daily.value as? String
+        let weeklyStatus = weekly.value as? String
+
+        monthly.tap()
+        let toggle = app.switches["notifications-monthly-toggle"]
+        let control = toggle.switches.firstMatch
+        let time = element("notifications-monthly-time", in: app)
+        XCTAssertTrue(control.waitForExistence(timeout: 5))
+        let initiallyEnabled = toggle.value as? String == "1"
+        if initiallyEnabled {
+            control.tap()
+        }
+        XCTAssertTrue(time.waitForNonExistence(timeout: 5))
+        control.tap()
+        XCTAssertTrue(time.waitForExistence(timeout: 5))
+        app.navigationBars["月报"].buttons.firstMatch.tap()
+        XCTAssertTrue(monthly.waitForExistence(timeout: 5))
+        XCTAssertTrue(
+            monthly.label.contains("每月 1 日") || (monthly.value as? String)?.contains("每月 1 日") == true
+        )
+        XCTAssertEqual(daily.value as? String, dailyStatus)
+        XCTAssertEqual(weekly.value as? String, weeklyStatus)
+        screenshot("Briefing-Schedules")
+
+        monthly.tap()
+        control.tap()
+        XCTAssertTrue(time.waitForNonExistence(timeout: 5))
+        app.navigationBars["月报"].buttons.firstMatch.tap()
+        XCTAssertTrue(monthly.waitForExistence(timeout: 5))
+        XCTAssertTrue(monthly.label.contains("已关闭") || monthly.value as? String == "已关闭")
+        if initiallyEnabled {
+            monthly.tap()
+            control.tap()
+        }
+    }
+
+    func testCalendarKeepsItsMonthWhileHeadphoneFilterLoads() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = launchSettings + [
+            "-ResonanceUITestSeed", "-ResonanceStartTab", "calendar", "-ResonanceUITestSlowCalendarFilter"
+        ]
+        app.launch()
+
+        let filter = app.buttons["top-filter-button"]
+        let month = app.buttons["calendar-month-jump-button"]
+        let loading = element("calendar-loading", in: app)
+        XCTAssertTrue(month.waitForExistence(timeout: 10))
+        let initialMonth = month.label
+        let heatmap = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", " / ")).firstMatch
+        XCTAssertTrue(heatmap.exists)
+        let initialCount = heatmap.label
+
+        func select(_ headphone: XCUIElement) {
+            filter.tap()
+            XCTAssertTrue(headphone.waitForExistence(timeout: 5))
+            headphone.tap()
+            app.buttons["filter-done-button"].tap()
+        }
+
+        let historical = app.buttons.matching(
+            NSPredicate(format: "identifier BEGINSWITH %@ AND identifier ENDSWITH %@", "filter-device-", "|airpods-pro-1")
+        ).firstMatch
+        select(historical)
+        XCTAssertTrue(month.exists, "The calendar should stay visible while the filter loads")
+        XCTAssertTrue(loading.waitForExistence(timeout: 2))
+        XCTAssertFalse(month.isEnabled)
+        screenshot("Calendar-Filter-Loading")
+        XCTAssertTrue(loading.waitForNonExistence(timeout: 10))
+        XCTAssertTrue(month.isEnabled)
+        XCTAssertEqual(month.label, initialMonth)
+        let historicalCount = heatmap.label
+        XCTAssertTrue(historicalCount.hasPrefix("使用 0 / "), "This device has recordings outside the heatmap window")
+
+        select(app.buttons["filter-device-all"])
+        XCTAssertEqual(heatmap.label, initialCount)
+        XCTAssertEqual(month.label, initialMonth)
+        select(historical)
+        XCTAssertFalse(loading.exists)
+        XCTAssertEqual(heatmap.label, historicalCount)
+        XCTAssertEqual(month.label, initialMonth)
+    }
+
+    func testCalendarCanBrowseOlderMonthsWithThirtyDayFilter() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = launchSettings + [
+            "-ResonanceUITestSeed", "-ResonanceStartTab", "listening"
+        ]
+        app.launch()
+
+        let filter = app.buttons["top-filter-button"]
+        XCTAssertTrue(filter.waitForExistence(timeout: 15))
+        filter.tap()
+        let thirtyDays = app.buttons["filter-range-30"]
+        XCTAssertTrue(thirtyDays.waitForExistence(timeout: 5))
+        thirtyDays.tap()
+        let done = app.buttons["filter-done-button"]
+        done.tap()
+        XCTAssertTrue((filter.value as? String)?.contains("30 天") == true)
+
+        let calendarTab = app.buttons["listening-chart-calendar"]
+        XCTAssertTrue(calendarTab.waitForExistence(timeout: 5))
+        calendarTab.tap()
+        let jump = app.buttons["calendar-month-jump-button"]
+        XCTAssertTrue(jump.waitForExistence(timeout: 15))
+        XCTAssertTrue(app.staticTexts["近半年记录"].exists)
+        let calendar = Calendar.current
+        let end = try XCTUnwrap(calendar.dateInterval(of: .day, for: Date())?.end)
+        let start = try XCTUnwrap(calendar.date(byAdding: .month, value: -6, to: end))
+        let heatmapDays = try XCTUnwrap(calendar.dateComponents([.day], from: start, to: end).day)
+        let heatmapCount = app.staticTexts.matching(NSPredicate(format: "label ENDSWITH %@", "/ \(heatmapDays) 天")).firstMatch
+        XCTAssertTrue(heatmapCount.exists, "热力图应统计近六个月的数据")
+        jump.tap()
+        let year = element("month-jump-year-title", in: app)
+        XCTAssertTrue(year.waitForExistence(timeout: 5))
+        let initialYear = try XCTUnwrap(Int(year.label))
+        let previousYear = app.buttons["month-jump-prev-year"]
+        XCTAssertTrue(previousYear.isEnabled, "选择近 30 天后，日历仍应能浏览去年的月份")
+        previousYear.tap()
+        XCTAssertTrue(app.staticTexts[String(initialYear - 1)].waitForExistence(timeout: 5))
+        let july = app.buttons["month-jump-\(initialYear - 1)-7"]
+        XCTAssertTrue(july.waitForExistence(timeout: 5))
+        XCTAssertTrue(july.isEnabled)
+        july.tap()
+        XCTAssertTrue(jump.waitForExistence(timeout: 5))
+        XCTAssertTrue(jump.label.contains("\(initialYear - 1)年7月"))
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "trend-calendar-\(initialYear - 1)-07-")).firstMatch.exists)
+
+        filter.tap()
+        XCTAssertTrue(done.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["filter-range-30"].exists)
+        done.tap()
+
+        app.buttons["listening-back"].tap()
+        app.buttons["listening-chart-trend"].tap()
+        XCTAssertTrue(element("charts-trend-readout", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue((filter.value as? String)?.contains("30 天") == true)
+    }
+
+    func testWeeklyScheduleStaysInPlaceWhileInspecting() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = launchSettings + ["-ResonanceUITestSeed", "-ResonanceStartTab", "clock", "-ResonanceForceLight"]
+        app.launch()
+
+        let chart = element("timing-weekly-schedule", in: app)
+        let context = element("timing-chart-context", in: app)
+        let comparison = element("timing-comparison-title", in: app)
+        let details = app.buttons["timing-open-day-detail"]
+        XCTAssertTrue(element("chronometer-active-reading", in: app).waitForExistence(timeout: 10))
+        for _ in 0..<4 {
+            if chart.isHittable && comparison.isHittable && context.isHittable { break }
+            app.swipeUp(velocity: .slow)
+        }
+        XCTAssertTrue(chart.isHittable)
+        XCTAssertTrue(context.isHittable)
+        XCTAssertTrue(comparison.isHittable)
+        XCTAssertFalse(details.exists)
+
+        let idleChart = chart.frame
+        let idleComparisonY = comparison.frame.minY
+        let peak = context.label.split(separator: " ")
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "zh_CN")
+        let weekdays = Array(formatter.shortWeekdaySymbols.dropFirst()) + formatter.shortWeekdaySymbols.prefix(1)
+        let peakDay = try XCTUnwrap(peak.first.flatMap { weekdays.firstIndex(of: String($0)) })
+        let peakHour = try XCTUnwrap(peak.last.flatMap { Int($0.prefix(2)) })
+        let nextDay = (peakDay + 1) % weekdays.count
+
+        // The canvas is 268 points high, with plot insets of 4/44 and 8/26.
+        func point(day: Int, hour: Int) -> XCUICoordinate {
+            chart.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(
+                dx: 4 + (CGFloat(day) + 0.5) * (idleChart.width - 48) / 7,
+                dy: 8 + (CGFloat(hour) + 0.5) * (268 - 34) / 24
+            ))
+        }
+        func assertLayout(file: StaticString = #filePath, line: UInt = #line) {
+            XCTAssertEqual(chart.frame.minY, idleChart.minY, accuracy: 1, file: file, line: line)
+            XCTAssertEqual(comparison.frame.minY, idleComparisonY, accuracy: 1, file: file, line: line)
+        }
+
+        point(day: peakDay, hour: peakHour).tap()
+        XCTAssertTrue(details.waitForExistence(timeout: 3))
+        assertLayout()
+        screenshot("Weekly-Schedule-Selected")
+
+        // The seeded report has no sessions at 02:00. Move from a populated cell into an empty one.
+        point(day: peakDay, hour: peakHour).press(forDuration: 0.25, thenDragTo: point(day: nextDay, hour: 2))
+        XCTAssertTrue(context.label.hasPrefix("\(weekdays[nextDay]) 02:00"), context.label)
+        assertLayout()
+
+        point(day: nextDay, hour: 2).press(forDuration: 0.25, thenDragTo: point(day: peakDay, hour: 2))
+        XCTAssertTrue(context.label.hasPrefix("\(weekdays[peakDay]) 02:00"), context.label)
+        assertLayout()
+        details.tap()
+        let detailDay = element("timing-detail-period", in: app)
+        XCTAssertTrue(detailDay.waitForExistence(timeout: 5))
+        XCTAssertEqual(detailDay.label, formatter.weekdaySymbols[(peakDay + 1) % 7])
+
+        app.buttons["完成"].tap()
+        XCTAssertTrue(context.waitForExistence(timeout: 5))
+        context.tap()
+        XCTAssertTrue(details.waitForNonExistence(timeout: 3))
+        assertLayout()
+    }
+
     func testOnboardingAndMethodology() {
         continueAfterFailure = false
         let app = XCUIApplication()
@@ -37,7 +271,12 @@ import XCTest
             screenshot("12-设置-15款图标画廊")
             app.navigationBars.buttons.element(boundBy: 0).tap()
         }
-        app.buttons["settings-methodology-link"].tap()
+        let methodology = element("settings-methodology-link", in: app)
+        for _ in 0..<4 where !methodology.isHittable {
+            app.swipeUp()
+        }
+        XCTAssertTrue(methodology.isHittable)
+        methodology.tap()
         XCTAssertTrue(app.navigationBars["统计说明"].waitForExistence(timeout: 5))
         app.buttons["settings-done-button"].tap()
     }
@@ -54,7 +293,7 @@ import XCTest
         screenshot("01d-今日-首标签")
 
         // 1. Overview: compact top bar + centered Apple page indicator
-        tapNativeTab("总览", in: app)
+        tapNativeTab("聆听", in: app)
         XCTAssertTrue(element("overview-total-duration", in: app).waitForExistence(timeout: 8))
         screenshot("02-总览-全部耳机")
 
@@ -87,7 +326,7 @@ import XCTest
             personaBtn.tap()
             XCTAssertTrue(element("chronometer-active-reading", in: app).waitForExistence(timeout: 5))
             screenshot("03-24小时表盘直达")
-            tapNativeTab("总览", in: app)
+            app.buttons["listening-back"].tap()
             XCTAssertTrue(element("overview-total-duration", in: app).waitForExistence(timeout: 5))
         }
 
@@ -138,10 +377,7 @@ import XCTest
         app.buttons["完成"].firstMatch.tap()
 
         // 6. Stats -> Trend (unique multi-scale trend + Listening Fun Facts, redundant 2x2 milestones & awards removed)
-        tapNativeTab("统计", in: app)
-        if app.buttons["charts-section-趋势"].waitForExistence(timeout: 3) {
-            app.buttons["charts-section-趋势"].tap()
-        }
+        openListeningChart("trend", in: app)
         XCTAssertTrue(element("charts-trend-readout", in: app).waitForExistence(timeout: 6))
         XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS '当前仅看'")).firstMatch.exists, "统计页不应再受单耳机筛选影响")
         app.swipeUp()
@@ -150,7 +386,7 @@ import XCTest
 
         // 7. Stats -> 日历 (Sapphire Heatmap + real L->R gradient reveal + Month Ribbon + Year×Month Grid)
         app.swipeDown()
-        app.buttons["charts-section-足迹"].tap()
+        openListeningChart("calendar", in: app)
         // Capture mid-sweep screenshot immediately to visually verify L->R gradient fade animation!
         RunLoop.current.run(until: Date().addingTimeInterval(0.35))
         let midShot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
@@ -232,7 +468,7 @@ import XCTest
         app.launch()
 
         XCTAssertTrue(element("today-total-duration", in: app).waitForExistence(timeout: 15))
-        tapNativeTab("Overview", in: app)
+        tapNativeTab("Listening", in: app)
         XCTAssertTrue(element("overview-total-duration", in: app).waitForExistence(timeout: 8))
         app.buttons["open-poster-studio"].tap()
         let awardsTab = app.buttons["poster-style-awards"]
@@ -241,7 +477,7 @@ import XCTest
         screenshot("EN-Dark-01-AwardsPoster")
         app.buttons["Done"].firstMatch.tap()
 
-        tapNativeTab("Stats", in: app)
+        openListeningChart("trend", tab: "Listening", in: app)
         XCTAssertTrue(element("charts-trend-readout", in: app).waitForExistence(timeout: 6))
         app.swipeUp()
         XCTAssertTrue(element("highlights-facts-title", in: app).waitForExistence(timeout: 5))
@@ -256,6 +492,36 @@ import XCTest
         screenshot("EN-Dark-03-GearLessThan1")
     }
 
+    func testChronometerStaysInPlaceWhenResetAppears() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = launchSettings + ["-ResonanceUITestSeed"]
+        app.launch()
+
+        XCTAssertTrue(element("today-total-duration", in: app).waitForExistence(timeout: 15))
+        openListeningChart("clock", in: app)
+
+        let dial = app.descendants(matching: .any).matching(
+            NSPredicate(format: "label == %@ AND value CONTAINS %@", "24 小时分布", ":00")
+        ).firstMatch
+        let reset = app.buttons["回到峰值"]
+        XCTAssertTrue(dial.waitForExistence(timeout: 6))
+        XCTAssertFalse(reset.exists)
+        let peakReading = dial.value as? String
+        let peakFrame = dial.frame
+
+        let selectionOffset = peakReading?.hasPrefix("00:00") == true ? 0.8 : 0.2
+        dial.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: selectionOffset)).tap()
+        XCTAssertTrue(reset.waitForExistence(timeout: 5))
+        XCTAssertNotEqual(dial.value as? String, peakReading)
+        XCTAssertEqual(dial.frame.minY, peakFrame.minY, accuracy: 1, "The dial should stay in place when the reset button appears")
+
+        reset.tap()
+        XCTAssertTrue(reset.waitForNonExistence(timeout: 5))
+        XCTAssertEqual(dial.value as? String, peakReading)
+        XCTAssertEqual(dial.frame.minY, peakFrame.minY, accuracy: 1)
+    }
+
     /// Verifies adaptive portrait + landscape layouts across iPhone, iPad mini (~Duo inner size), and iPad Pro 13".
     func testAdaptiveLayoutGallery() {
         continueAfterFailure = false
@@ -268,19 +534,19 @@ import XCTest
         XCTAssertTrue(element("today-total-duration", in: app).waitForExistence(timeout: 15))
         screenshot("Portrait-00-Today")
 
-        tapNativeTab("总览", in: app)
+        tapNativeTab("聆听", in: app)
         XCTAssertTrue(element("overview-total-duration", in: app).waitForExistence(timeout: 8))
         screenshot("Portrait-01-Overview")
 
-        tapNativeTab("统计", in: app)
+        openListeningChart("trend", in: app)
         XCTAssertTrue(element("charts-trend-readout", in: app).waitForExistence(timeout: 6))
         screenshot("Portrait-02-Stats-Trend")
 
-        app.buttons["charts-section-表盘"].tap()
+        openListeningChart("clock", in: app)
         XCTAssertTrue(element("chronometer-active-reading", in: app).waitForExistence(timeout: 5))
         screenshot("Portrait-03-Stats-Clock")
 
-        app.buttons["charts-section-足迹"].tap()
+        openListeningChart("calendar", in: app)
         XCTAssertTrue(element("calendar-day-reading", in: app).waitForExistence(timeout: 5))
         RunLoop.current.run(until: Date().addingTimeInterval(0.9))
         screenshot("Portrait-04-Stats-Calendar")
@@ -298,22 +564,21 @@ import XCTest
         XCTAssertTrue(element("today-total-duration", in: app).waitForExistence(timeout: 6))
         screenshot("Landscape-00-Today")
 
-        tapNativeTab("总览", in: app)
+        tapNativeTab("聆听", in: app)
+        let back = app.buttons["listening-back"]
+        if back.exists { back.tap() }
         XCTAssertTrue(element("overview-total-duration", in: app).waitForExistence(timeout: 6))
         screenshot("Landscape-01-Overview")
 
-        tapNativeTab("统计", in: app)
-        if app.buttons["charts-section-趋势"].waitForExistence(timeout: 4) {
-            app.buttons["charts-section-趋势"].tap()
-        }
+        openListeningChart("trend", in: app)
         XCTAssertTrue(element("charts-trend-readout", in: app).waitForExistence(timeout: 6))
         screenshot("Landscape-02-Stats-Trend")
 
-        app.buttons["charts-section-表盘"].tap()
+        openListeningChart("clock", in: app)
         XCTAssertTrue(element("chronometer-active-reading", in: app).waitForExistence(timeout: 5))
         screenshot("Landscape-03-Stats-Clock")
 
-        app.buttons["charts-section-足迹"].tap()
+        openListeningChart("calendar", in: app)
         XCTAssertTrue(element("calendar-day-reading", in: app).waitForExistence(timeout: 5))
         RunLoop.current.run(until: Date().addingTimeInterval(0.9))
         screenshot("Landscape-04-Stats-Calendar")
@@ -328,9 +593,9 @@ import XCTest
         app.launch()
 
         XCTAssertTrue(element("today-total-duration", in: app).waitForExistence(timeout: 15))
-        tapNativeTab("总览", in: app)
+        tapNativeTab("聆听", in: app)
         XCTAssertTrue(element("overview-total-duration", in: app).waitForExistence(timeout: 8))
-        XCTAssertTrue(app.staticTexts["耳机回声"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["聆听"].firstMatch.waitForExistence(timeout: 5))
 
         app.buttons["open-settings-button"].tap()
         XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 5))
@@ -347,7 +612,7 @@ import XCTest
         app.launch()
 
         XCTAssertTrue(element("today-total-duration", in: app).waitForExistence(timeout: 15))
-        tapNativeTab("总览", in: app)
+        tapNativeTab("聆听", in: app)
         XCTAssertTrue(element("overview-total-duration", in: app).waitForExistence(timeout: 8))
 
         // Open Settings -> Theme Color Gallery
@@ -371,10 +636,7 @@ import XCTest
         XCTAssertTrue(element("overview-total-duration", in: app).waitForExistence(timeout: 6))
         screenshot("Theme-03-Overview-Emerald")
 
-        tapNativeTab("统计", in: app)
-        let calBtn = element("charts-section-足迹", in: app)
-        XCTAssertTrue(calBtn.waitForExistence(timeout: 6))
-        calBtn.tap()
+        openListeningChart("calendar", in: app)
         XCTAssertTrue(element("calendar-day-reading", in: app).waitForExistence(timeout: 6))
         screenshot("Theme-04-Calendar-Emerald")
 
@@ -388,9 +650,7 @@ import XCTest
         screenshot("Theme-05-Gallery-Amethyst")
         app.buttons["settings-done-button"].tap()
 
-        let trendBtn = element("charts-section-趋势", in: app)
-        XCTAssertTrue(trendBtn.waitForExistence(timeout: 6))
-        trendBtn.tap()
+        openListeningChart("trend", in: app)
         XCTAssertTrue(element("charts-trend-readout", in: app).waitForExistence(timeout: 6))
         screenshot("Theme-06-Trend-Amethyst")
 
@@ -432,7 +692,7 @@ import XCTest
         XCTAssertFalse(element("gear-count-badge", in: app).exists)
         screenshot("Many14-Landscape-Gear")
 
-        tapNativeTab("总览", in: app)
+        tapNativeTab("聆听", in: app)
         XCTAssertTrue(element("overview-total-duration", in: app).waitForExistence(timeout: 8))
         screenshot("Many14-Landscape-Overview")
 
@@ -447,7 +707,7 @@ import XCTest
         app.launch()
 
         XCTAssertTrue(element("today-total-duration", in: app).waitForExistence(timeout: 15))
-        tapNativeTab("总览", in: app)
+        tapNativeTab("聆听", in: app)
         let totalEl = element("overview-total-duration", in: app)
         XCTAssertTrue(totalEl.waitForExistence(timeout: 8))
         let originalTotal = totalEl.label
@@ -502,7 +762,7 @@ import XCTest
         app.buttons["settings-done-button"].tap()
 
         // 6. Verify Overview total duration matches original exact value
-        tapNativeTab("总览", in: app)
+        tapNativeTab("聆听", in: app)
         XCTAssertTrue(totalEl.waitForExistence(timeout: 8))
         XCTAssertEqual(totalEl.label, originalTotal, "恢复全部耳机后，总览累计时长应完全还原")
     }
@@ -515,7 +775,7 @@ import XCTest
         app.launch()
 
         XCTAssertTrue(element("today-total-duration", in: app).waitForExistence(timeout: 15))
-        tapNativeTab("总览", in: app)
+        tapNativeTab("聆听", in: app)
         XCTAssertTrue(element("overview-total-duration", in: app).waitForExistence(timeout: 8))
 
         // 1. Scroll Overview to inspect the new NetEase-style Acoustic Persona card in Dark Mode
@@ -564,90 +824,59 @@ import XCTest
         screenshot("Dark-05-Native-Share-Sheet")
     }
 
-    @MainActor
-    func testTimeSwipeGesturesOnTrendAndCalendar() {
+    func testChartTimeControlsWorkWithSwipeBack() {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments = launchSettings + ["-ResonanceUITestSeed", "-ResonanceForceLight"]
+        app.launchArguments = launchSettings + ["-ResonanceUITestSeed", "-ResonanceForceLight", "-ResonanceStartTab", "listening"]
         app.launch()
 
-        XCTAssertTrue(element("today-total-duration", in: app).waitForExistence(timeout: 15))
-        tapNativeTab("统计", in: app)
-
-        // 1. Trend chart (Month view - Apple Health continuous month-by-month scrolling!)
-        if app.buttons["charts-section-趋势"].waitForExistence(timeout: 4) {
-            app.buttons["charts-section-趋势"].tap()
+        let back = app.buttons["listening-back"]
+        func swipeBack(on surface: XCUIElement) {
+            let start = surface.coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: 0.5))
+            let y = (surface.frame.midY - app.frame.minY) / app.frame.height
+            let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: y))
+            start.press(forDuration: 0.02, thenDragTo: end, withVelocity: .fast, thenHoldForDuration: 0)
         }
-        let headingEl = element("charts-trend-heading", in: app)
-        let spanEl = element("charts-trend-span", in: app)
-        let plotEl = element("charts-trend-plot", in: app)
-        XCTAssertTrue(headingEl.waitForExistence(timeout: 5))
-        XCTAssertTrue(plotEl.waitForExistence(timeout: 5))
 
-        // Default on full history is Month granularity: verify tapping `<` steps by 1 single month!
-        let monthUnit = app.buttons["charts-trend-unit-月"]
-        if monthUnit.waitForExistence(timeout: 3) {
-            monthUnit.tap()
-            RunLoop.current.run(until: Date().addingTimeInterval(0.35))
-        }
-        let initialMonthHeading = headingEl.label
-        let earlierBtn = app.buttons["charts-trend-page-earlier"]
-        XCTAssertTrue(earlierBtn.waitForExistence(timeout: 4))
-        earlierBtn.tap()
-        RunLoop.current.run(until: Date().addingTimeInterval(0.6))
-        let oneMonthBackHeading = headingEl.label
-        XCTAssertNotEqual(oneMonthBackHeading, initialMonthHeading, "月视图点按左箭头应向左滑动 1 个月")
-        screenshot("Swipe-00-Trend-MonthByMonth-1Step")
+        let trend = app.buttons["listening-chart-trend"]
+        XCTAssertTrue(trend.waitForExistence(timeout: 15))
+        trend.tap()
+        let plot = element("charts-trend-plot", in: app)
+        let heading = element("charts-trend-heading", in: app)
+        XCTAssertTrue(plot.waitForExistence(timeout: 8))
+        XCTAssertTrue(heading.exists)
+        let initialHeading = heading.label
+        app.buttons["charts-trend-page-earlier"].tap()
+        let changedHeading = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label != %@", initialHeading), object: heading)
+        XCTAssertEqual(XCTWaiter.wait(for: [changedHeading], timeout: 5), .completed)
+        let earlierHeading = heading.label
+        plot.swipeLeft()
+        let swipedHeading = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label != %@", earlierHeading), object: heading)
+        XCTAssertEqual(XCTWaiter.wait(for: [swipedHeading], timeout: 5), .completed)
+        XCTAssertTrue(back.exists)
 
-        // Gentle horizontal drag on Month chart -> continuously scrolls month-by-month!
-        let dragStart = plotEl.coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: 0.5))
-        let dragEnd = plotEl.coordinate(withNormalizedOffset: CGVector(dx: 0.58, dy: 0.5))
-        dragStart.press(forDuration: 0.02, thenDragTo: dragEnd)
-        RunLoop.current.run(until: Date().addingTimeInterval(0.7))
-        let draggedMonthHeading = headingEl.label
-        XCTAssertNotEqual(draggedMonthHeading, oneMonthBackHeading, "月视图手势轻滑应按月连续平滑滑动")
-        XCTAssertTrue(spanEl.exists)
-        screenshot("Swipe-01-Trend-MonthByMonth-Drag")
+        swipeBack(on: plot)
+        XCTAssertTrue(back.waitForNonExistence(timeout: 5), "A right swipe starting on the trend plot should return")
 
-        // Day granularity: swipe right -> scrolls earlier days smoothly, swipe left -> returns
-        let dayUnit = app.buttons["charts-trend-unit-日"]
-        XCTAssertTrue(dayUnit.waitForExistence(timeout: 5))
-        dayUnit.tap()
-        RunLoop.current.run(until: Date().addingTimeInterval(0.4))
-        let initialDayHeading = headingEl.label
-        plotEl.swipeRight()
-        RunLoop.current.run(until: Date().addingTimeInterval(0.8))
-        let earlierDayHeading = headingEl.label
-        XCTAssertNotEqual(earlierDayHeading, initialDayHeading, "日视图向右滑动应连续滑向更早日期")
-        screenshot("Swipe-01b-Trend-Day-Earlier")
+        let calendar = app.buttons["listening-chart-calendar"]
+        XCTAssertTrue(calendar.waitForExistence(timeout: 5))
+        calendar.tap()
+        let month = element("calendar-month-title", in: app)
+        XCTAssertTrue(month.waitForExistence(timeout: 8))
+        let currentMonth = month.label
+        app.buttons["calendar-prev-month"].tap()
+        XCTAssertNotEqual(month.label, currentMonth)
+        let pager = element("calendar-month-pager", in: app)
+        for _ in 0..<2 where !pager.isHittable { app.swipeUp() }
+        XCTAssertTrue(pager.isHittable)
+        pager.swipeLeft()
+        let nextMonth = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", currentMonth), object: month)
+        XCTAssertEqual(XCTWaiter.wait(for: [nextMonth], timeout: 5), .completed)
+        XCTAssertTrue(back.exists)
 
-        // 2. Calendar card: swipe right -> previous month, swipe left -> next month
-        let calBtn = app.buttons["charts-section-足迹"]
-        XCTAssertTrue(calBtn.waitForExistence(timeout: 5))
-        calBtn.tap()
-
-        let monthTitleEl = element("calendar-month-title", in: app)
-        let calPagerEl = element("calendar-month-pager", in: app)
-        XCTAssertTrue(monthTitleEl.waitForExistence(timeout: 6))
-        XCTAssertTrue(calPagerEl.waitForExistence(timeout: 6))
-        RunLoop.current.run(until: Date().addingTimeInterval(0.5))
-
-        // Scroll slightly so the calendar grid is fully centered on screen
-        if !calPagerEl.isHittable {
-            app.swipeUp()
-            RunLoop.current.run(until: Date().addingTimeInterval(0.4))
-        }
-        let initialMonthTitle = monthTitleEl.label
-
-        calPagerEl.swipeRight()
-        RunLoop.current.run(until: Date().addingTimeInterval(0.6))
-        let prevMonthTitle = monthTitleEl.label
-        XCTAssertNotEqual(prevMonthTitle, initialMonthTitle, "向右滑动月历应切换到上一个月")
-        screenshot("Swipe-02-Calendar-PrevMonth")
-
-        calPagerEl.swipeLeft()
-        RunLoop.current.run(until: Date().addingTimeInterval(0.6))
-        XCTAssertEqual(monthTitleEl.label, initialMonthTitle, "向左滑动月历应切回当前月")
+        swipeBack(on: pager)
+        XCTAssertTrue(back.waitForNonExistence(timeout: 5), "A right swipe starting on the month grid should return")
+        XCTAssertTrue(calendar.waitForExistence(timeout: 5))
     }
 
     @MainActor
@@ -658,9 +887,9 @@ import XCTest
         app.launch()
 
         XCTAssertTrue(element("today-total-duration", in: app).waitForExistence(timeout: 15))
-        tapNativeTab("统计", in: app)
+        tapNativeTab("聆听", in: app)
 
-        let calBtn = app.buttons["charts-section-足迹"]
+        let calBtn = app.buttons["listening-chart-calendar"]
         XCTAssertTrue(calBtn.waitForExistence(timeout: 5))
         calBtn.tap()
 
@@ -693,6 +922,29 @@ import XCTest
         XCTAssertTrue(paceCard.waitForExistence(timeout: 6), "今日页应展示实时节奏对照卡")
         screenshot("Phase1-01-Today-LivePace")
 
+        let paceHelp = app.buttons["today-pace-info"]
+        let baseline = app.staticTexts["today-pace-baseline"]
+        func openPaceHelp() {
+            for _ in 0..<4 where !paceHelp.isHittable {
+                app.swipeUp()
+            }
+            XCTAssertTrue(paceHelp.isHittable)
+            paceHelp.tap()
+            XCTAssertTrue(baseline.waitForExistence(timeout: 5))
+        }
+        func closePaceHelp() {
+            let y = paceHelp.frame.midY > app.frame.midY ? 0.15 : 0.85
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: y)).tap()
+            XCTAssertTrue(baseline.waitForNonExistence(timeout: 5))
+        }
+        XCTAssertFalse(baseline.exists)
+        openPaceHelp()
+        let originalBaseline = baseline.label
+        XCTAssertTrue(originalBaseline.hasPrefix("由最近") && originalBaseline.hasSuffix("数据计算得出"))
+        XCTAssertTrue(originalBaseline.contains("天") || originalBaseline.contains("个周末"))
+        screenshot("Phase1-01b-Today-PaceHelp")
+        closePaceHelp()
+
         app.swipeUp()
         let ribbon = element("today-session-ribbon", in: app)
         XCTAssertTrue(ribbon.waitForExistence(timeout: 5), "今日页应渲染 48pt 声压分段条")
@@ -704,7 +956,7 @@ import XCTest
         screenshot("Phase1-02-Today-SessionRibbon")
 
         // 2. Unified Filter Sheet on Overview (combines Time Range + Headphone scope in one panel)
-        tapNativeTab("总览", in: app)
+        tapNativeTab("聆听", in: app)
         XCTAssertTrue(element("overview-total-duration", in: app).waitForExistence(timeout: 8))
         let filterButton = app.buttons["top-filter-button"]
         XCTAssertTrue(filterButton.waitForExistence(timeout: 5), "总览页顶栏应提供统一筛选入口")
@@ -725,6 +977,11 @@ import XCTest
             }
             RunLoop.current.run(until: Date().addingTimeInterval(0.55))
             screenshot("Phase1-03-Overview-ScopedDevice")
+            tapNativeTab("今日", in: app)
+            openPaceHelp()
+            XCTAssertEqual(baseline.label, originalBaseline, "今日基准取近期历史，与总览筛选无关")
+            closePaceHelp()
+            tapNativeTab("聆听", in: app)
             filterButton.tap()
             let resetBtn = app.buttons["filter-reset-button"]
             if resetBtn.waitForExistence(timeout: 3) && resetBtn.isEnabled {
@@ -741,9 +998,9 @@ import XCTest
             }
         }
 
-        // 3. Stats -> Pure 24h Clock & removed Sound Pressure section/lens checks
-        tapNativeTab("统计", in: app)
-        let clockTab = element("charts-section-表盘", in: app)
+        // The listening tab still exposes the duration-only clock.
+        tapNativeTab("聆听", in: app)
+        let clockTab = app.buttons["listening-chart-clock"]
         XCTAssertTrue(clockTab.waitForExistence(timeout: 8))
         XCTAssertFalse(element("charts-section-声压", in: app).exists, "统计页不应再包含声压页签")
         clockTab.tap()
@@ -751,6 +1008,101 @@ import XCTest
         XCTAssertFalse(app.buttons["chronometer-lens-level"].exists, "24h 表盘不应再包含时长/声压切换开关")
         XCTAssertFalse(app.buttons["matrix-lens-level"].exists, "星期与时段矩阵不应再包含时长/声压切换开关")
         screenshot("Phase1-04-Clock-UnifiedDuration")
+    }
+
+    func testFilterKeepsTimeOptionsAnchoredAndUpdatesHeadphones() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = launchSettings + [
+            "-ResonanceUITestSeed", "-ResonanceForceLight", "-ResonanceManyDevices", "-ResonanceStartTab", "overview"
+        ]
+        app.launch()
+
+        let filter = app.buttons["top-filter-button"]
+        XCTAssertTrue(filter.waitForExistence(timeout: 8))
+        filter.tap()
+        let all = app.buttons["filter-range-0"]
+        let month = app.buttons["filter-range-30"]
+        let custom = app.buttons["filter-range--1"]
+        func deviceRow(_ model: String) -> XCUIElement {
+            app.buttons.matching(
+                NSPredicate(format: "identifier BEGINSWITH %@ AND identifier ENDSWITH %@", "filter-device-", "|\(model)")
+            ).firstMatch
+        }
+        let historicalDevice = deviceRow("airpods-pro-1")
+        let airPods = deviceRow("airpods-4-anc")
+        let beats = deviceRow("beats-studio-pro")
+
+        XCTAssertTrue(all.waitForExistence(timeout: 5))
+        all.tap()
+        XCTAssertTrue(historicalDevice.waitForExistence(timeout: 5))
+
+        custom.tap()
+        let datePicker = app.datePickers.firstMatch
+        XCTAssertTrue(datePicker.waitForExistence(timeout: 5))
+        let expandedMonthFrame = month.frame
+        month.tap()
+        XCTAssertTrue(datePicker.waitForNonExistence(timeout: 5))
+        XCTAssertEqual(month.frame.minY, expandedMonthFrame.minY, accuracy: 2)
+        XCTAssertEqual(month.frame.midX, expandedMonthFrame.midX, accuracy: 2)
+        XCTAssertTrue(historicalDevice.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(airPods.exists && beats.exists)
+        XCTAssertLessThan(beats.frame.minY, airPods.frame.minY)
+
+        all.tap()
+        XCTAssertTrue(historicalDevice.waitForExistence(timeout: 5))
+        XCTAssertLessThan(airPods.frame.minY, beats.frame.minY)
+        app.buttons["filter-done-button"].tap()
+        XCTAssertTrue(filter.waitForExistence(timeout: 5))
+    }
+
+    func testFilterAppliesLatestCustomDatesAndRemembersThem() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = launchSettings + [
+            "-ResonanceUITestSeed", "-ResonanceForceLight", "-ResonanceManyDevices", "-ResonanceStartTab", "overview"
+        ]
+        app.launch()
+
+        let filter = app.buttons["top-filter-button"]
+        XCTAssertTrue(filter.waitForExistence(timeout: 8))
+        filter.tap()
+        let week = app.buttons["filter-range-7"]
+        XCTAssertTrue(week.waitForExistence(timeout: 5))
+        week.tap()
+        app.buttons["filter-range-90"].tap()
+        app.buttons["filter-range--1"].tap()
+        app.buttons["上月"].tap()
+        app.buttons["近 14 天"].tap()
+        XCTAssertTrue(app.staticTexts["共 14 天"].waitForExistence(timeout: 5))
+        let done = app.buttons["filter-done-button"]
+        done.tap()
+        XCTAssertTrue(done.waitForNonExistence(timeout: 5))
+        XCTAssertTrue((filter.value as? String)?.contains("自选日期") == true)
+
+        filter.tap()
+        XCTAssertTrue(app.staticTexts["共 14 天"].waitForExistence(timeout: 5))
+        app.buttons["filter-reset-button"].tap()
+        done.tap()
+        XCTAssertTrue(done.waitForNonExistence(timeout: 5))
+        XCTAssertTrue((filter.value as? String)?.contains("全部历史") == true)
+    }
+
+    private func openListeningChart(_ section: String, tab: String = "聆听", in app: XCUIApplication) {
+        let card = app.buttons["listening-chart-\(section)"]
+        let back = app.buttons["listening-back"]
+        if !card.exists && !back.exists {
+            tapNativeTab(tab, in: app)
+        }
+        if back.isHittable {
+            back.tap()
+        }
+        XCTAssertTrue(card.waitForExistence(timeout: 6))
+        for _ in 0..<3 where !card.isHittable {
+            app.swipeUp()
+        }
+        XCTAssertTrue(card.isHittable)
+        card.tap()
     }
 
     private func tapNativeTab(_ title: String, in app: XCUIApplication) {
@@ -792,6 +1144,198 @@ import XCTest
             }
         }
         tabBarBtn.tap()
+    }
+
+    func testLongHeadphoneNameFitsAndRemainsReadableInDetails() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = launchSettings + ["-ResonanceUITestSeed", "-ResonanceStartTab", "headphones", "-ResonanceForceLight"]
+        app.launch()
+
+        let card = app.buttons["device-inspect-0"]
+        XCTAssertTrue(card.waitForExistence(timeout: 15))
+        card.tap()
+        let dismiss = app.buttons["detail-dismiss-button"]
+        XCTAssertTrue(dismiss.waitForExistence(timeout: 8))
+
+        let calibrate = app.buttons["detail-calibrate-button"]
+        for _ in 0..<6 where !calibrate.isHittable {
+            app.swipeUp()
+        }
+        XCTAssertTrue(calibrate.isHittable)
+        calibrate.tap()
+
+        let field = app.textFields["耳机名称"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+        let suffix = " Studio " + String(repeating: "WidebandWireless", count: 11) + " Edition"
+        field.typeText(suffix)
+        let longName = try XCTUnwrap(field.value as? String)
+        XCTAssertTrue(longName.hasSuffix(suffix))
+        app.buttons["应用自定义外观"].tap()
+        XCTAssertTrue(field.waitForNonExistence(timeout: 5))
+
+        let nameBelowHeader = app.staticTexts.matching(NSPredicate(format: "label == %@", longName)).allElementsBoundByIndex.first {
+            $0.frame.minY >= calibrate.frame.maxY - 2
+        }
+        screenshot("LongName-Details")
+        XCTAssertGreaterThan(nameBelowHeader?.frame.height ?? 0, 50, "完整名称需要在详情中换行显示")
+
+        dismiss.tap()
+        XCTAssertTrue(card.waitForExistence(timeout: 5))
+        XCTAssertTrue(card.label.contains(longName))
+        let screen = app.frame
+        XCTAssertGreaterThanOrEqual(card.frame.minX, screen.minX)
+        XCTAssertLessThanOrEqual(card.frame.maxX, screen.maxX)
+        screenshot("LongName-Gallery")
+
+        app.buttons["hardware-mode-对比"].tap()
+        let swap = app.buttons["compare-swap-button"]
+        XCTAssertTrue(swap.waitForExistence(timeout: 5))
+        XCTAssertTrue(swap.isHittable)
+        swap.tap()
+        screenshot("LongName-Compare")
+    }
+
+    func testEarClipCalibrationUsesSelectedForm() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = launchSettings + ["-ResonanceUITestSeed", "-ResonanceForceLight"]
+        app.launch()
+        XCTAssertTrue(element("today-total-duration", in: app).waitForExistence(timeout: 15))
+        tapNativeTab("耳机", in: app)
+
+        let card = app.buttons["device-inspect-0"]
+        XCTAssertTrue(card.waitForExistence(timeout: 8))
+        card.tap()
+        XCTAssertTrue(app.buttons["detail-dismiss-button"].waitForExistence(timeout: 8))
+        let calibrate = app.buttons["detail-calibrate-button"]
+        for _ in 0..<6 where !calibrate.isHittable {
+            app.swipeUp()
+        }
+        XCTAssertTrue(calibrate.isHittable)
+        calibrate.tap()
+
+        let picker = element("headphone-calibration-form-picker", in: app)
+        XCTAssertTrue(picker.waitForExistence(timeout: 5))
+        picker.tap()
+        let clip = app.buttons["耳夹式"].firstMatch
+        XCTAssertTrue(clip.waitForExistence(timeout: 5))
+        clip.tap()
+        let apply = app.buttons["应用自定义外观"]
+        XCTAssertTrue(apply.isHittable)
+        screenshot("EarClip-Calibration")
+        apply.tap()
+        XCTAssertTrue(picker.waitForNonExistence(timeout: 5))
+        calibrate.tap()
+        XCTAssertTrue(picker.waitForExistence(timeout: 5))
+        XCTAssertTrue(picker.label.contains("耳夹式") || (picker.value as? String) == "耳夹式")
+    }
+
+    func testHoursCardOpensHoursAfterVisitingCalendarDay() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = launchSettings + ["-ResonanceUITestSeed", "-ResonanceStartTab", "listening"]
+        app.launch()
+
+        let calendar = app.buttons["listening-chart-calendar"]
+        XCTAssertTrue(calendar.waitForExistence(timeout: 15))
+        calendar.tap()
+        let dayReading = element("calendar-day-reading", in: app)
+        XCTAssertTrue(dayReading.waitForExistence(timeout: 8))
+        dayReading.tap()
+        let dayDetail = element("day-detail-timeline-title", in: app)
+        XCTAssertTrue(dayDetail.waitForExistence(timeout: 5))
+        app.buttons["完成"].tap()
+
+        let back = app.buttons["listening-back"]
+        XCTAssertTrue(back.waitForExistence(timeout: 5))
+        back.tap()
+        let hours = app.buttons["listening-chart-clock"]
+        XCTAssertTrue(hours.waitForExistence(timeout: 5))
+        hours.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        XCTAssertTrue(element("chronometer-active-reading", in: app).waitForExistence(timeout: 5))
+        XCTAssertFalse(dayDetail.exists)
+        XCTAssertFalse(dayReading.exists)
+    }
+
+    func testListeningChartDetailsSupportSwipeBack() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = launchSettings + ["-ResonanceUITestSeed", "-ResonanceStartTab", "listening"]
+        app.launch()
+
+        let sections = ["trend", "clock", "calendar"]
+        for section in sections {
+            let link = app.buttons["listening-chart-\(section)"]
+            XCTAssertTrue(link.waitForExistence(timeout: 15), "\(section) 入口卡片应存在")
+            link.tap()
+
+            let back = app.buttons["listening-back"]
+            XCTAssertTrue(back.waitForExistence(timeout: 8), "\(section) 详情页应打开")
+
+            let leftEdge = app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.5))
+            let rightTarget = app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5))
+            leftEdge.press(forDuration: 0.02, thenDragTo: rightTarget, withVelocity: .fast, thenHoldForDuration: 0)
+
+            XCTAssertTrue(link.waitForExistence(timeout: 5), "\(section) 详情页应支持从左边缘侧滑返回")
+            XCTAssertTrue(back.waitForNonExistence(timeout: 5), "\(section) 侧滑返回后返回按钮应消失")
+        }
+    }
+
+    func testListeningChartDetailsSupportFullWidthSwipeBack() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = launchSettings + ["-ResonanceUITestSeed", "-ResonanceForceLight", "-ResonanceStartTab", "listening"]
+        app.launch()
+
+        let back = app.buttons["listening-back"]
+        for (section, x, y) in [("trend", 0.40, 0.48), ("clock", 0.52, 0.56), ("calendar", 0.60, 0.62)] {
+            let link = app.buttons["listening-chart-\(section)"]
+            XCTAssertTrue(link.waitForExistence(timeout: 15))
+            link.tap()
+            XCTAssertTrue(back.waitForExistence(timeout: 8))
+
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y))
+            let shortTarget = app.coordinate(withNormalizedOffset: CGVector(dx: x + 0.09, dy: y))
+            start.press(forDuration: 0.02, thenDragTo: shortTarget, withVelocity: .slow, thenHoldForDuration: 0)
+            XCTAssertTrue(back.exists, "\(section) should stay open after a short, slow drag")
+
+            let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: y))
+            start.press(forDuration: 0.02, thenDragTo: end, withVelocity: .fast, thenHoldForDuration: 0)
+
+            XCTAssertTrue(back.waitForNonExistence(timeout: 5), "\(section) should pop after a swipe starting inside the page")
+            XCTAssertTrue(link.waitForExistence(timeout: 5))
+        }
+    }
+
+    func testHeldRightDragOnTrendCancelsOrReturnsToCard() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = launchSettings + ["-ResonanceUITestSeed", "-ResonanceForceLight", "-ResonanceStartTab", "listening"]
+        app.launch()
+
+        let trend = app.buttons["listening-chart-trend"]
+        XCTAssertTrue(trend.waitForExistence(timeout: 15))
+        trend.tap()
+
+        let back = app.buttons["listening-back"]
+        XCTAssertTrue(back.waitForExistence(timeout: 8))
+
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.42, dy: 0.48))
+        let shortTarget = start.withOffset(CGVector(dx: min(60, app.frame.width * 0.17), dy: 0))
+        let longTarget = app.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.48))
+
+        XCTContext.runActivity(named: "Hold the short drag before releasing to cancel") { _ in
+            start.press(forDuration: 0.02, thenDragTo: shortTarget, withVelocity: .slow, thenHoldForDuration: 2)
+        }
+        XCTAssertTrue(back.isHittable, "Releasing the short drag should restore the detail page")
+
+        XCTContext.runActivity(named: "Hold the long drag before releasing to return") { _ in
+            start.press(forDuration: 0.02, thenDragTo: longTarget, withVelocity: .fast, thenHoldForDuration: 2)
+        }
+        XCTAssertTrue(back.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(trend.isHittable, "Releasing the long drag should return to the trend card")
     }
 
     private func element(_ identifier: String, in app: XCUIApplication) -> XCUIElement {
