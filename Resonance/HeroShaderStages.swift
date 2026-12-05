@@ -981,25 +981,38 @@ struct TodayFullScreenStage: View {
         let topDeviceText = summary.topDeviceName ?? "—"
         let showHeroSkeleton = isDetailsLoading && !summary.hasRecord
 
+        let header = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: 6))
+
         return VStack(alignment: .leading, spacing: 16) {
-            HStack(alignment: .center, spacing: 6) {
-                Image(systemName: "sun.max.fill")
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(summary.hasRecord ? Palette.amber : (isDetailsLoading ? Palette.amber.opacity(0.65) : Palette.muted))
-                    .accessibilityHidden(true)
-                Text(L10n.tr("widget.today.title"))
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.primary)
-                Text("·")
-                    .font(.caption)
-                    .foregroundStyle(Palette.subtleInk)
+            header {
+                Label {
+                    Text(L10n.tr("widget.today.title"))
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.primary)
+                } icon: {
+                    Image(systemName: "sun.max.fill")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(summary.hasRecord ? Palette.amber : (isDetailsLoading ? Palette.amber.opacity(0.65) : Palette.muted))
+                        .accessibilityHidden(true)
+                }
+
+                if !typeSize.isAccessibilitySize {
+                    Text("·")
+                        .font(.caption)
+                        .foregroundStyle(Palette.subtleInk)
+                        .accessibilityHidden(true)
+                }
+
                 Text(L10n.dateMDWeekday(summary.date))
                     .font(.caption.weight(.medium))
                     .monospacedDigit()
                     .foregroundStyle(Palette.muted)
-                    .lineLimit(1)
+                    .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
+                    .fixedSize(horizontal: false, vertical: true)
 
-                Spacer(minLength: 4)
+                if !typeSize.isAccessibilitySize { Spacer(minLength: 4) }
 
                 if isDetailsLoading {
                     Text(L10n.sessions(2))
@@ -1024,7 +1037,7 @@ struct TodayFullScreenStage: View {
                             Text(L10n.sessions(summary.sessions))
                                 .font(.caption2.weight(.semibold))
                                 .monospacedDigit()
-                                .foregroundStyle(Palette.accent)
+                                .foregroundStyle(.primary)
                                 .padding(.horizontal, 9)
                                 .padding(.vertical, 4)
                                 .background(Palette.accent.opacity(isDark ? 0.18 : 0.11), in: Capsule())
@@ -1066,7 +1079,7 @@ struct TodayFullScreenStage: View {
             EditorialRule()
 
             VStack(spacing: 13) {
-                HStack(alignment: .top, spacing: 0) {
+                todayMetricPair {
                     TimelineView(.everyMinute) { context in
                         let pace = summary.pace.advancing(to: context.date, calendar: calendar)
                         let hasPaceMetric = pace.baselineKind != .none && pace.baselineFullDayHighSeconds > 0
@@ -1090,10 +1103,7 @@ struct TodayFullScreenStage: View {
                             skeletonWidth: 74
                         )
                     }
-                    .padding(.trailing, 12)
-
-                    Rectangle().fill(Palette.hairline).frame(width: 0.6).padding(.vertical, 2)
-
+                } second: {
                     todayMetricCell(
                         icon: "speaker.wave.2.fill",
                         tint: (summary.decibels ?? 0) >= 80 ? Palette.volume : Palette.teal,
@@ -1102,12 +1112,11 @@ struct TodayFullScreenStage: View {
                         isSkeleton: showHeroSkeleton,
                         skeletonWidth: 82
                     )
-                    .padding(.leading, 14)
                 }
 
                 EditorialRule()
 
-                HStack(alignment: .top, spacing: 0) {
+                todayMetricPair {
                     todayMetricCell(
                         icon: "flame.fill",
                         tint: Palette.accent,
@@ -1116,10 +1125,7 @@ struct TodayFullScreenStage: View {
                         isSkeleton: isDetailsLoading && peak == nil,
                         skeletonWidth: 102
                     )
-                    .padding(.trailing, 12)
-
-                    Rectangle().fill(Palette.hairline).frame(width: 0.6).padding(.vertical, 2)
-
+                } second: {
                     todayMetricCell(
                         icon: "headphones",
                         tint: Palette.accent,
@@ -1128,7 +1134,6 @@ struct TodayFullScreenStage: View {
                         isSkeleton: isDetailsLoading && summary.topDeviceName == nil,
                         skeletonWidth: 118
                     )
-                    .padding(.leading, 14)
                 }
             }
 
@@ -1139,6 +1144,26 @@ struct TodayFullScreenStage: View {
         .padding(20)
         .frame(maxWidth: .infinity, maxHeight: fillsHeight ? .infinity : nil, alignment: .topLeading)
         .modifier(HeroCardChrome(isDark: isDark, isWarmAccent: false))
+    }
+
+    @ViewBuilder
+    private func todayMetricPair<First: View, Second: View>(
+        @ViewBuilder _ first: () -> First,
+        @ViewBuilder second: () -> Second
+    ) -> some View {
+        if typeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 13) {
+                first()
+                EditorialRule()
+                second()
+            }
+        } else {
+            HStack(alignment: .top, spacing: 0) {
+                first().padding(.trailing, 12)
+                Rectangle().fill(Palette.hairline).frame(width: 0.6).padding(.vertical, 2)
+                second().padding(.leading, 14)
+            }
+        }
     }
 
     private func todayMetricCell(
@@ -1157,31 +1182,32 @@ struct TodayFullScreenStage: View {
                 Text(label)
                     .font(.caption.weight(.medium))
                     .foregroundStyle(Palette.muted)
-                    .lineLimit(1)
+                    .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
             }
             if isSkeleton {
                 Text("12:00–13:00")
-                    .font(.system(size: 19, weight: .bold, design: .rounded))
+                    .font(typeSize.isAccessibilitySize ? .headline.weight(.bold) : .system(size: 19, weight: .bold, design: .rounded))
                     .tracking(-0.3)
                     .monospacedDigit()
-                    .lineLimit(1)
+                    .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
                     .hidden()
                     .overlay(alignment: .leading) {
                         skeletonRect(width: skeletonWidth, height: 19, cornerRadius: 6)
                     }
             } else {
                 Text(value)
-                    .font(.system(size: 19, weight: .bold, design: .rounded))
+                    .font(typeSize.isAccessibilitySize ? .headline.weight(.bold) : .system(size: 19, weight: .bold, design: .rounded))
                     .tracking(-0.3)
                     .monospacedDigit()
                     .foregroundStyle(value == "—" ? Palette.muted : .primary)
-                    .lineLimit(1)
+                    .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
                     .allowsTightening(true)
-                    .minimumScaleFactor(0.74)
+                    .minimumScaleFactor(typeSize.isAccessibilitySize ? 1 : 0.74)
                     .truncationMode(.tail)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 
     private func todayHourlyLoadingCard(fillsHeight: Bool) -> some View {
@@ -1407,11 +1433,14 @@ struct TodayFullScreenStage: View {
     ) -> some View {
         let canFilter = devices.count >= 2
         return SculptedBentoCard(padding: 18, cornerRadius: 24, spacing: 12, fillsHeight: fillsHeight) {
-            HStack(alignment: .center, spacing: 8) {
+            let header = typeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+                : AnyLayout(HStackLayout(alignment: .center, spacing: 8))
+            header {
                 Text(L10n.tr("calendar.day_devices_title"))
                     .font(.headline.weight(.semibold))
                     .tracking(-0.2)
-                Spacer(minLength: 4)
+                if !typeSize.isAccessibilitySize { Spacer(minLength: 4) }
                 if isDetailsLoading && devices.isEmpty {
                     Text(L10n.fmt("calendar.day_devices_count_fmt", 2))
                         .font(.caption2.weight(.semibold))
@@ -1485,8 +1514,11 @@ struct TodayFullScreenStage: View {
                                         assetName: headphone.productAssetName,
                                         size: 42
                                     )
+                                    let readings = typeSize.isAccessibilitySize
+                                        ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                                        : AnyLayout(HStackLayout(alignment: .center, spacing: 6))
                                     VStack(alignment: .leading, spacing: 5) {
-                                        HStack(alignment: .center, spacing: 6) {
+                                        readings {
                                             if canFilter {
                                                 Circle()
                                                     .fill(segColor)
@@ -1495,16 +1527,16 @@ struct TodayFullScreenStage: View {
                                             Text(headphone.disambiguatedName(among: allHeadphones))
                                                 .font(.subheadline.weight(.semibold))
                                                 .foregroundStyle(.primary)
-                                                .lineLimit(1)
+                                                .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
                                                 .allowsTightening(true)
-                                                .minimumScaleFactor(0.84)
+                                                .minimumScaleFactor(typeSize.isAccessibilitySize ? 1 : 0.84)
                                                 .truncationMode(.tail)
-                                            Spacer(minLength: 6)
+                                            if !typeSize.isAccessibilitySize { Spacer(minLength: 6) }
                                             Text(duration(usage.seconds))
                                                 .font(.subheadline.weight(.bold))
                                                 .monospacedDigit()
-                                                .foregroundStyle(isSelected ? segColor : Color.primary)
-                                                .fixedSize()
+                                                .foregroundStyle(.primary)
+                                                .fixedSize(horizontal: !typeSize.isAccessibilitySize, vertical: typeSize.isAccessibilitySize)
                                                 .layoutPriority(1)
                                             if canInspectSingle {
                                                 Image(systemName: "chevron.right")
@@ -1521,13 +1553,13 @@ struct TodayFullScreenStage: View {
                                             )
                                         }
 
-                                        HStack(spacing: 6) {
+                                        readings {
                                             Text("\(spanLabel) · \(L10n.fmt("calendar.day_sessions_count_fmt", usage.sessionCount))")
                                                 .font(.caption2)
                                                 .monospacedDigit()
                                                 .foregroundStyle(Palette.muted)
-                                                .lineLimit(1)
-                                            Spacer(minLength: 4)
+                                                .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
+                                            if !typeSize.isAccessibilitySize { Spacer(minLength: 4) }
                                             if canFilter {
                                                 Text(L10n.sharePercent(share))
                                                     .font(.caption2.weight(.semibold))
@@ -1546,6 +1578,7 @@ struct TodayFullScreenStage: View {
                             }
                             .buttonStyle(TactileCardPressStyle(reduceMotion: reduceMotion, scale: 0.985))
                             .allowsHitTesting(canFilter || canInspectSingle)
+                            .accessibilityIdentifier(canInspectSingle ? "today-open-profile-\(usage.deviceID)" : "today-filter-device-\(usage.deviceID)")
 
                             if canFilter, let target = matchedDevice, let inspect = onInspectDevice {
                                 Button {
@@ -1557,11 +1590,13 @@ struct TodayFullScreenStage: View {
                                         .foregroundStyle(isSelected ? segColor : Palette.subtleInk)
                                         .frame(width: 26, height: 26)
                                         .background(Palette.innerWell, in: Circle())
-                                        .frame(width: 34, height: 44)
+                                        .frame(width: 44, height: 44)
                                         .contentShape(Rectangle())
                                 }
                                 .buttonStyle(TactileCardPressStyle(reduceMotion: reduceMotion, scale: 0.90))
                                 .accessibilityLabel(L10n.tr("gear.open_profile"))
+                                .accessibilityValue(headphone.disambiguatedName(among: allHeadphones))
+                                .accessibilityIdentifier("today-open-profile-\(target.id)")
                             }
                         }
                         .padding(.horizontal, 10)
@@ -1617,12 +1652,15 @@ struct TodayFullScreenStage: View {
     ) -> some View {
         let focusedSession = highlightedSessionID.flatMap { id in allSessions.first(where: { $0.id == id }) }
         return SculptedBentoCard(padding: 18, cornerRadius: 24, spacing: 14, fillsHeight: fillsHeight) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
+            let header = typeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+                : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
+            header {
                 Text(L10n.tr("calendar.day_timeline_title"))
                     .font(.headline.weight(.semibold))
                     .tracking(-0.2)
                     .accessibilityIdentifier("today-detail-timeline-title")
-                Spacer(minLength: 4)
+                if !typeSize.isAccessibilitySize { Spacer(minLength: 4) }
                 if isDetailsLoading && displayedSessions.isEmpty {
                     Text(L10n.fmt("calendar.day_sessions_count_fmt", 2))
                         .font(.caption2.weight(.semibold))
@@ -1645,8 +1683,8 @@ struct TodayFullScreenStage: View {
                             Text("\(formatSessionRange(focused.start, focused.end, dayInterval: dayInterval))\(dbSuffix)")
                                 .font(.caption2.weight(.semibold))
                                 .monospacedDigit()
-                                .foregroundStyle(focusedColor)
-                                .lineLimit(1)
+                                .foregroundStyle(.primary)
+                                .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
                         }
                         .padding(.horizontal, 9)
                         .padding(.vertical, 4)
@@ -1656,7 +1694,7 @@ struct TodayFullScreenStage: View {
                         Text(L10n.fmt("calendar.day_sessions_count_fmt", displayedSessions.count))
                             .font(.caption2.weight(.semibold))
                             .monospacedDigit()
-                            .foregroundStyle(Palette.accent)
+                            .foregroundStyle(Palette.accentInk)
                             .padding(.horizontal, 9)
                             .padding(.vertical, 4)
                             .background(Palette.accent.opacity(isDark ? 0.18 : 0.11), in: Capsule())
@@ -1667,10 +1705,12 @@ struct TodayFullScreenStage: View {
             .animation(reduceMotion ? nil : Motion.snappy, value: highlightedSessionID)
             .frame(minHeight: 22)
 
-            if isDetailsLoading && allSessions.isEmpty {
-                todayTimelineSkeletonStrip()
-            } else {
-                todayTimelineStrip(sessions: allSessions, devices: devices, dayInterval: dayInterval)
+            if !typeSize.isAccessibilitySize {
+                if isDetailsLoading && allSessions.isEmpty {
+                    todayTimelineSkeletonStrip()
+                } else {
+                    todayTimelineStrip(sessions: allSessions, devices: devices, dayInterval: dayInterval)
+                }
             }
 
             EditorialRule()
@@ -1721,37 +1761,46 @@ struct TodayFullScreenStage: View {
                     .frame(width: isHighlighted ? 5 : 4, height: 28)
                     .accessibilityHidden(true)
 
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(timeRange)
-                        .font(.subheadline.weight(.semibold))
-                        .monospacedDigit()
-                        .foregroundStyle(.primary)
-                    HStack(spacing: 5) {
-                        Text(headphone.shortDisambiguatedName(among: allHeadphones))
-                            .font(.caption)
-                            .foregroundStyle(Palette.muted)
-                            .lineLimit(1)
-                            .allowsTightening(true)
-                            .truncationMode(.tail)
-                        if let db = session.decibels {
-                            Text("· \(Int(db.rounded())) dB")
-                                .font(.caption2)
-                                .monospacedDigit()
-                                .foregroundStyle(db >= 80 ? Palette.volume : Palette.subtleInk)
-                                .fixedSize()
-                                .layoutPriority(1)
+                let rowLayout = typeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 5))
+                    : AnyLayout(HStackLayout(alignment: .center, spacing: 11))
+                rowLayout {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(timeRange)
+                            .font(.subheadline.weight(.semibold))
+                            .monospacedDigit()
+                            .foregroundStyle(.primary)
+                        let metadataLayout = typeSize.isAccessibilitySize
+                            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 3))
+                            : AnyLayout(HStackLayout(spacing: 5))
+                        metadataLayout {
+                            Text(headphone.shortDisambiguatedName(among: allHeadphones))
+                                .font(.caption)
+                                .foregroundStyle(Palette.muted)
+                                .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
+                                .allowsTightening(true)
+                                .truncationMode(.tail)
+                            if let db = session.decibels {
+                                Text("\(Int(db.rounded())) dB")
+                                    .font(.caption2)
+                                    .monospacedDigit()
+                                    .foregroundStyle(db >= 80 ? Palette.volume : Palette.subtleInk)
+                                    .fixedSize(horizontal: !typeSize.isAccessibilitySize, vertical: typeSize.isAccessibilitySize)
+                                    .layoutPriority(1)
+                            }
                         }
                     }
+
+                    if !typeSize.isAccessibilitySize { Spacer(minLength: 6) }
+
+                    Text(duration(session.seconds))
+                        .font(.subheadline.weight(.bold))
+                        .fontDesign(.rounded)
+                        .monospacedDigit()
+                        .foregroundStyle(isHighlighted ? Palette.accentInk : .primary)
+                        .fixedSize(horizontal: !typeSize.isAccessibilitySize, vertical: typeSize.isAccessibilitySize)
                 }
-
-                Spacer(minLength: 6)
-
-                Text(duration(session.seconds))
-                    .font(.subheadline.weight(.bold))
-                    .fontDesign(.rounded)
-                    .monospacedDigit()
-                    .foregroundStyle(isHighlighted ? Palette.accent : .primary)
-                    .fixedSize()
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(.horizontal, isHighlighted ? 8 : 0)
             .padding(.vertical, 9)
@@ -2049,7 +2098,10 @@ private struct TodayPaceTrajectoryCard: View {
         }()
 
         SculptedBentoCard(padding: 20, cornerRadius: 28, spacing: 14, fillsHeight: fillsHeight) {
-            HStack(alignment: .top, spacing: 8) {
+            let headerLayout = typeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+                : AnyLayout(HStackLayout(alignment: .top, spacing: 8))
+            headerLayout {
                 Text(L10n.tr("today.pace.title"))
                     .font(.headline.weight(.semibold))
                     .tracking(-0.2)
@@ -2059,12 +2111,12 @@ private struct TodayPaceTrajectoryCard: View {
                         paceHelp(baseline: baselineSummary)
                     }
 
-                Spacer(minLength: 4)
+                if !typeSize.isAccessibilitySize { Spacer(minLength: 4) }
 
                 if let stateLabel {
                     Text(stateLabel)
                         .font(.caption2.weight(.bold))
-                        .foregroundStyle(paceStateColor(pace.state))
+                        .foregroundStyle(.primary)
                         .padding(.horizontal, 9)
                         .padding(.vertical, 4)
                         .background(paceStateColor(pace.state).opacity(isDark ? 0.16 : 0.10), in: Capsule())
@@ -2072,16 +2124,19 @@ private struct TodayPaceTrajectoryCard: View {
             }
 
             if hasBaseline {
-                HStack(alignment: .firstTextBaseline, spacing: 14) {
+                let readingsLayout = typeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                    : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 14))
+                readingsLayout {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(L10n.tr("today.pace.today_cum"))
                             .font(.caption2.weight(.medium))
                             .foregroundStyle(Palette.muted)
                         Text(inspectTodaySec.map(duration) ?? "—")
-                            .font(.system(size: 19, weight: .bold, design: .rounded))
+                            .font(typeSize.isAccessibilitySize ? .headline : .system(size: 19, weight: .bold, design: .rounded))
                             .monospacedDigit()
-                            .foregroundStyle(inspectTodaySec == nil ? Palette.muted : Palette.accent)
-                            .lineLimit(1)
+                            .foregroundStyle(inspectTodaySec == nil ? Palette.muted : Palette.accentInk)
+                            .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
                             .minimumScaleFactor(0.8)
                     }
 
@@ -2090,16 +2145,16 @@ private struct TodayPaceTrajectoryCard: View {
                             .font(.caption2.weight(.medium))
                             .foregroundStyle(Palette.muted)
                         Text(inspectRangeText)
-                            .font(.system(size: 19, weight: .bold, design: .rounded))
+                            .font(typeSize.isAccessibilitySize ? .headline : .system(size: 19, weight: .bold, design: .rounded))
                             .monospacedDigit()
-                            .foregroundStyle(Palette.teal)
-                            .lineLimit(1)
+                            .foregroundStyle(.primary)
+                            .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
                             .minimumScaleFactor(0.76)
                     }
 
-                    Spacer(minLength: 4)
+                    if !typeSize.isAccessibilitySize { Spacer(minLength: 4) }
 
-                    VStack(alignment: .trailing, spacing: 2) {
+                    VStack(alignment: typeSize.isAccessibilitySize ? .leading : .trailing, spacing: 2) {
                         HStack(spacing: 4) {
                             Circle()
                                 .fill(Palette.amber)
@@ -2120,11 +2175,11 @@ private struct TodayPaceTrajectoryCard: View {
                                 Text("-\(duration(-delta))")
                                     .font(.caption.weight(.bold))
                                     .monospacedDigit()
-                                    .foregroundStyle(Palette.teal)
+                                    .foregroundStyle(.primary)
                             } else if isScrubbingPace {
                                 Text(L10n.tr("today.pace.in_range"))
                                     .font(.caption.weight(.bold))
-                                    .foregroundStyle(Palette.teal)
+                                    .foregroundStyle(.primary)
                             }
                         }
                     }

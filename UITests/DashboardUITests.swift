@@ -148,9 +148,11 @@ import XCTest
         XCTAssertTrue(year.waitForExistence(timeout: 5))
         let initialYear = try XCTUnwrap(Int(year.label))
         let previousYear = app.buttons["month-jump-prev-year"]
+        XCTAssertEqual(previousYear.label, "上一年")
         XCTAssertTrue(previousYear.isEnabled, "选择近 30 天后，日历仍应能浏览去年的月份")
         previousYear.tap()
         XCTAssertTrue(app.staticTexts[String(initialYear - 1)].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.buttons["month-jump-next-year"].label, "下一年")
         let july = app.buttons["month-jump-\(initialYear - 1)-7"]
         XCTAssertTrue(july.waitForExistence(timeout: 5))
         XCTAssertTrue(july.isEnabled)
@@ -188,7 +190,8 @@ import XCTest
         XCTAssertTrue(chart.isHittable)
         XCTAssertTrue(context.isHittable)
         XCTAssertTrue(comparison.isHittable)
-        XCTAssertFalse(details.exists)
+        XCTAssertTrue(details.exists)
+        XCTAssertTrue(element("timing-weekday-picker", in: app).exists)
 
         let idleChart = chart.frame
         let idleComparisonY = comparison.frame.minY
@@ -233,7 +236,7 @@ import XCTest
         app.buttons["完成"].tap()
         XCTAssertTrue(context.waitForExistence(timeout: 5))
         context.tap()
-        XCTAssertTrue(details.waitForNonExistence(timeout: 3))
+        XCTAssertTrue(details.exists)
         assertLayout()
     }
 
@@ -791,10 +794,9 @@ import XCTest
         XCTAssertTrue(app.buttons["device-inspect-0"].waitForExistence(timeout: 8))
         screenshot("Dark-02-Gear-AirPodsMax")
 
-        // Tap AirPods Pro 2 row in Gear list to focus AirPods Pro in Dark Mode
-        let secondDot = element("gear-stage-dot-airpods-pro-2-usbc", in: app)
-        if secondDot.waitForExistence(timeout: 3) {
-            secondDot.tap()
+        let secondDevice = app.buttons["gear-list-row-1"]
+        if secondDevice.waitForExistence(timeout: 3) {
+            secondDevice.tap()
             screenshot("Dark-03-Gear-AirPodsPro")
         }
 
@@ -832,8 +834,8 @@ import XCTest
 
         let back = app.buttons["listening-back"]
         func swipeBack(on surface: XCUIElement) {
-            let start = surface.coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: 0.5))
             let y = (surface.frame.midY - app.frame.minY) / app.frame.height
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: y))
             let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: y))
             start.press(forDuration: 0.02, thenDragTo: end, withVelocity: .fast, thenHoldForDuration: 0)
         }
@@ -856,7 +858,7 @@ import XCTest
         XCTAssertTrue(back.exists)
 
         swipeBack(on: plot)
-        XCTAssertTrue(back.waitForNonExistence(timeout: 5), "A right swipe starting on the trend plot should return")
+        XCTAssertTrue(back.waitForNonExistence(timeout: 5), "A swipe from the leading edge beside the trend plot should return")
 
         let calendar = app.buttons["listening-chart-calendar"]
         XCTAssertTrue(calendar.waitForExistence(timeout: 5))
@@ -869,13 +871,18 @@ import XCTest
         let pager = element("calendar-month-pager", in: app)
         for _ in 0..<2 where !pager.isHittable { app.swipeUp() }
         XCTAssertTrue(pager.isHittable)
-        pager.swipeLeft()
+        let visiblePager = pager.frame.intersection(app.frame)
+        XCTAssertFalse(visiblePager.isEmpty)
+        let pagerY = (visiblePager.midY - app.frame.minY) / app.frame.height
+        let right = app.coordinate(withNormalizedOffset: CGVector(dx: 0.78, dy: pagerY))
+        let left = app.coordinate(withNormalizedOffset: CGVector(dx: 0.22, dy: pagerY))
+        right.press(forDuration: 0.02, thenDragTo: left, withVelocity: .fast, thenHoldForDuration: 0)
         let nextMonth = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", currentMonth), object: month)
-        XCTAssertEqual(XCTWaiter.wait(for: [nextMonth], timeout: 5), .completed)
+        XCTAssertEqual(XCTWaiter.wait(for: [nextMonth], timeout: 5), .completed, "Calendar stayed on \(month.label) after a drag through \(visiblePager)")
         XCTAssertTrue(back.exists)
 
         swipeBack(on: pager)
-        XCTAssertTrue(back.waitForNonExistence(timeout: 5), "A right swipe starting on the month grid should return")
+        XCTAssertTrue(back.waitForNonExistence(timeout: 5), "A swipe from the leading edge beside the month grid should return")
         XCTAssertTrue(calendar.waitForExistence(timeout: 5))
     }
 
@@ -1066,8 +1073,17 @@ import XCTest
 
         let filter = app.buttons["top-filter-button"]
         XCTAssertTrue(filter.waitForExistence(timeout: 8))
+        let initialScope = filter.value as? String
         filter.tap()
         let week = app.buttons["filter-range-7"]
+        XCTAssertTrue(week.waitForExistence(timeout: 5))
+        week.tap()
+        let cancel = app.buttons["filter-cancel-button"]
+        cancel.tap()
+        XCTAssertTrue(cancel.waitForNonExistence(timeout: 5))
+        XCTAssertEqual(filter.value as? String, initialScope)
+
+        filter.tap()
         XCTAssertTrue(week.waitForExistence(timeout: 5))
         week.tap()
         app.buttons["filter-range-90"].tap()
@@ -1086,6 +1102,114 @@ import XCTest
         done.tap()
         XCTAssertTrue(done.waitForNonExistence(timeout: 5))
         XCTAssertTrue((filter.value as? String)?.contains("全部历史") == true)
+    }
+
+    func testHistoricalFilterKeepsTodayOnlyHeadphoneProfile() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = launchSettings + [
+            "-ResonanceUITestSeed", "-ResonanceUITestTodayOnlyProfile", "-ResonanceStartTab", "overview"
+        ]
+        app.launch()
+
+        let filter = app.buttons["top-filter-button"]
+        XCTAssertTrue(filter.waitForExistence(timeout: 12))
+        filter.tap()
+        let custom = app.buttons["filter-range--1"]
+        XCTAssertTrue(custom.waitForExistence(timeout: 5))
+        custom.tap()
+        app.buttons["上月"].tap()
+        let done = app.buttons["filter-done-button"]
+        done.tap()
+        XCTAssertTrue(done.waitForNonExistence(timeout: 5))
+        XCTAssertTrue((filter.value as? String)?.contains("自选日期") == true)
+
+        tapNativeTab("今日", in: app)
+        let profile = app.buttons.matching(NSPredicate(
+            format: "identifier BEGINSWITH %@ AND (label CONTAINS %@ OR value CONTAINS %@)",
+            "today-open-profile-", "AirPods Pro 2", "AirPods Pro 2"
+        )).firstMatch
+        for _ in 0..<6 where !profile.isHittable {
+            app.swipeUp()
+        }
+        XCTAssertTrue(profile.isHittable)
+        profile.tap()
+        XCTAssertTrue(app.buttons["detail-dismiss-button"].waitForExistence(timeout: 6))
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "AirPods Pro 2")).firstMatch.exists)
+    }
+
+    func testPosterWaitsForNewHeadphoneReport() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = launchSettings + [
+            "-ResonanceUITestSeed", "-ResonanceUITestSlowOverviewFilter", "-ResonanceStartTab", "overview"
+        ]
+        app.launch()
+
+        let filter = app.buttons["top-filter-button"]
+        XCTAssertTrue(filter.waitForExistence(timeout: 12))
+        filter.tap()
+        let headphone = app.buttons.matching(NSPredicate(
+            format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "filter-device-", "AirPods Pro 2"
+        )).firstMatch
+        XCTAssertTrue(headphone.waitForExistence(timeout: 5))
+        headphone.tap()
+        let done = app.buttons["filter-done-button"]
+        done.tap()
+        XCTAssertTrue(done.waitForNonExistence(timeout: 5))
+
+        let share = app.buttons["open-poster-studio"]
+        XCTAssertFalse(share.isEnabled)
+        let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true"), object: share)
+        XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 10), .completed)
+        share.tap()
+        XCTAssertTrue(element("poster-share-button", in: app).waitForExistence(timeout: 8))
+    }
+
+    func testDefaultRangeUsesShortAllLabel() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = launchSettings + [
+            "-ResonanceUITestSeed", "-ResonanceStartModal", "settings", "-defaultListeningRange", "0"
+        ]
+        app.launch()
+
+        let picker = element("settings-default-range-picker", in: app)
+        XCTAssertTrue(picker.waitForExistence(timeout: 8))
+        let summary = [picker.label, picker.value as? String].compactMap { $0 }.joined(separator: " ")
+        XCTAssertTrue(summary.contains("全部"), summary)
+        XCTAssertFalse(summary.contains("全部历史"), summary)
+        XCTAssertTrue(picker.isHittable)
+        screenshot("Settings-Default-Range")
+    }
+
+    func testClockKeepsSelectedWeekdayAcrossRotation() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = launchSettings + ["-ResonanceUITestSeed", "-ResonanceStartTab", "clock"]
+        app.launch()
+
+        let context = element("timing-chart-context", in: app)
+        let picker = element("timing-weekday-picker", in: app)
+        XCTAssertTrue(context.waitForExistence(timeout: 12))
+        for _ in 0..<5 where !picker.isHittable {
+            app.swipeUp(velocity: .slow)
+        }
+        XCTAssertTrue(picker.isHittable)
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "zh_CN")
+        let selected = try XCTUnwrap(formatter.shortWeekdaySymbols.indices.first { !context.label.hasPrefix(formatter.shortWeekdaySymbols[$0]) })
+        let day = formatter.shortWeekdaySymbols[selected]
+        picker.tap()
+        let option = app.buttons[formatter.weekdaySymbols[selected]]
+        XCTAssertTrue(option.waitForExistence(timeout: 5))
+        option.tap()
+        XCTAssertTrue(context.label.hasPrefix(day), context.label)
+
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
+        XCTAssertTrue(context.waitForExistence(timeout: 8))
+        XCTAssertTrue(context.label.hasPrefix(day), context.label)
     }
 
     private func openListeningChart(_ section: String, tab: String = "聆听", in app: XCUIApplication) {
@@ -1172,7 +1296,9 @@ import XCTest
         field.typeText(suffix)
         let longName = try XCTUnwrap(field.value as? String)
         XCTAssertTrue(longName.hasSuffix(suffix))
-        app.buttons["应用自定义外观"].tap()
+        let apply = app.buttons["headphone-calibration-apply-custom"]
+        XCTAssertTrue(apply.isHittable)
+        apply.tap()
         XCTAssertTrue(field.waitForNonExistence(timeout: 5))
 
         let nameBelowHeader = app.staticTexts.matching(NSPredicate(format: "label == %@", longName)).allElementsBoundByIndex.first {
@@ -1222,7 +1348,7 @@ import XCTest
         let clip = app.buttons["耳夹式"].firstMatch
         XCTAssertTrue(clip.waitForExistence(timeout: 5))
         clip.tap()
-        let apply = app.buttons["应用自定义外观"]
+        let apply = app.buttons["headphone-calibration-apply-custom"]
         XCTAssertTrue(apply.isHittable)
         screenshot("EarClip-Calibration")
         apply.tap()
@@ -1232,31 +1358,44 @@ import XCTest
         XCTAssertTrue(picker.label.contains("耳夹式") || (picker.value as? String) == "耳夹式")
     }
 
-    func testHoursCardOpensHoursAfterVisitingCalendarDay() {
+    func testHoursCardOpensOnlyHoursBeforeAndAfterVisitingCalendarDay() {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = launchSettings + ["-ResonanceUITestSeed", "-ResonanceStartTab", "listening"]
         app.launch()
 
+        let hours = app.buttons["listening-chart-clock"]
         let calendar = app.buttons["listening-chart-calendar"]
-        XCTAssertTrue(calendar.waitForExistence(timeout: 15))
-        calendar.tap()
-        let dayReading = element("calendar-day-reading", in: app)
-        XCTAssertTrue(dayReading.waitForExistence(timeout: 8))
-        dayReading.tap()
+        let back = app.buttons["listening-back"]
         let dayDetail = element("day-detail-timeline-title", in: app)
+        let dayReading = element("calendar-day-reading", in: app)
+
+        func openHours(at offset: CGVector) {
+            XCTAssertTrue(hours.waitForExistence(timeout: 15))
+            hours.coordinate(withNormalizedOffset: offset).tap()
+            XCTAssertTrue(element("chronometer-active-reading", in: app).waitForExistence(timeout: 5))
+            XCTAssertFalse(dayDetail.exists)
+            XCTAssertFalse(dayReading.exists)
+        }
+
+        openHours(at: CGVector(dx: 0.5, dy: 0.5))
+        back.tap()
+        XCTAssertTrue(calendar.waitForExistence(timeout: 5))
+        calendar.tap()
+        XCTAssertTrue(dayReading.waitForExistence(timeout: 8))
+
+        let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.48))
+        let cancel = edge.withOffset(CGVector(dx: min(60, app.frame.width * 0.17), dy: 0))
+        edge.press(forDuration: 0.02, thenDragTo: cancel, withVelocity: .slow, thenHoldForDuration: 0.4)
+        XCTAssertTrue(dayReading.isHittable, "The calendar should remain interactive after canceling its return gesture")
+
+        dayReading.tap()
         XCTAssertTrue(dayDetail.waitForExistence(timeout: 5))
         app.buttons["完成"].tap()
 
-        let back = app.buttons["listening-back"]
         XCTAssertTrue(back.waitForExistence(timeout: 5))
         back.tap()
-        let hours = app.buttons["listening-chart-clock"]
-        XCTAssertTrue(hours.waitForExistence(timeout: 5))
-        hours.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
-        XCTAssertTrue(element("chronometer-active-reading", in: app).waitForExistence(timeout: 5))
-        XCTAssertFalse(dayDetail.exists)
-        XCTAssertFalse(dayReading.exists)
+        openHours(at: CGVector(dx: 0.9, dy: 0.5))
     }
 
     func testListeningChartDetailsSupportSwipeBack() {
@@ -1283,33 +1422,55 @@ import XCTest
         }
     }
 
-    func testListeningChartDetailsSupportFullWidthSwipeBack() {
+    func testChartBackSwipeStartsInsideLeadingSideAndCanCancel() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = launchSettings + ["-ResonanceUITestSeed", "-ResonanceStartTab", "listening"]
+        app.launch()
+
+        let back = app.buttons["listening-back"]
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.17, dy: 0.48))
+        let shortTarget = start.withOffset(CGVector(dx: 30, dy: 2))
+        let longTarget = start.withOffset(CGVector(dx: 104, dy: 26))
+
+        for section in ["trend", "clock", "calendar"] {
+            let card = app.buttons["listening-chart-\(section)"]
+            XCTAssertTrue(card.waitForExistence(timeout: 15))
+            card.tap()
+            XCTAssertTrue(back.waitForExistence(timeout: 8))
+
+            start.press(forDuration: 0.02, thenDragTo: shortTarget, withVelocity: .slow, thenHoldForDuration: 0)
+            XCTAssertTrue(back.isHittable, "\(section) should stay open after a short drag")
+
+            start.press(forDuration: 0.02, thenDragTo: longTarget, withVelocity: .slow, thenHoldForDuration: 0)
+            XCTAssertTrue(back.waitForNonExistence(timeout: 5), "\(section) should return after a diagonal swipe starting inside the leading side")
+            XCTAssertTrue(card.isHittable)
+        }
+    }
+
+    func testListeningChartDetailsCloseBackToTheSameCard() {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = launchSettings + ["-ResonanceUITestSeed", "-ResonanceForceLight", "-ResonanceStartTab", "listening"]
         app.launch()
 
         let back = app.buttons["listening-back"]
-        for (section, x, y) in [("trend", 0.40, 0.48), ("clock", 0.52, 0.56), ("calendar", 0.60, 0.62)] {
+        for section in ["trend", "clock", "calendar"] {
             let link = app.buttons["listening-chart-\(section)"]
             XCTAssertTrue(link.waitForExistence(timeout: 15))
+            let cardFrame = link.frame
             link.tap()
             XCTAssertTrue(back.waitForExistence(timeout: 8))
+            XCTAssertFalse(link.isHittable, "\(section) source should be inactive while its detail is open")
 
-            let start = app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y))
-            let shortTarget = app.coordinate(withNormalizedOffset: CGVector(dx: x + 0.09, dy: y))
-            start.press(forDuration: 0.02, thenDragTo: shortTarget, withVelocity: .slow, thenHoldForDuration: 0)
-            XCTAssertTrue(back.exists, "\(section) should stay open after a short, slow drag")
-
-            let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: y))
-            start.press(forDuration: 0.02, thenDragTo: end, withVelocity: .fast, thenHoldForDuration: 0)
-
-            XCTAssertTrue(back.waitForNonExistence(timeout: 5), "\(section) should pop after a swipe starting inside the page")
+            back.tap()
+            XCTAssertTrue(back.waitForNonExistence(timeout: 5))
             XCTAssertTrue(link.waitForExistence(timeout: 5))
+            XCTAssertEqual(link.frame, cardFrame, "\(section) should return to its original location")
         }
     }
 
-    func testHeldRightDragOnTrendCancelsOrReturnsToCard() {
+    func testHeldEdgeDragOnTrendCancelsOrReturnsToCard() {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = launchSettings + ["-ResonanceUITestSeed", "-ResonanceForceLight", "-ResonanceStartTab", "listening"]
@@ -1322,7 +1483,7 @@ import XCTest
         let back = app.buttons["listening-back"]
         XCTAssertTrue(back.waitForExistence(timeout: 8))
 
-        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.42, dy: 0.48))
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.48))
         let shortTarget = start.withOffset(CGVector(dx: min(60, app.frame.width * 0.17), dy: 0))
         let longTarget = app.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.48))
 

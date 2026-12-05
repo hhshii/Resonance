@@ -76,26 +76,6 @@ enum ListeningBriefingComposer {
         )
     }
 
-    static func previousMonthMetrics(
-        samples: [ListeningSample],
-        headphones: [Headphones],
-        now: Date,
-        calendar: Calendar
-    ) -> BriefingPeriodMetrics {
-        let startOfCurrentMonth = calendar.dateInterval(of: .month, for: now)?.start ?? calendar.startOfDay(for: now)
-        let lastDayOfPrevMonth = calendar.date(byAdding: .day, value: -1, to: startOfCurrentMonth) ?? now
-        let prevMonthInterval = calendar.dateInterval(of: .month, for: lastDayOfPrevMonth)
-        let start = prevMonthInterval?.start ?? calendar.startOfDay(for: lastDayOfPrevMonth)
-        let end = calendar.startOfDay(for: lastDayOfPrevMonth)
-        return analyzeWindow(
-            samples: samples,
-            headphones: headphones,
-            customRange: min(start, end)...max(start, end),
-            today: now,
-            calendar: calendar
-        )
-    }
-
     static func currentMonthMetrics(
         samples: [ListeningSample],
         headphones: [Headphones],
@@ -216,6 +196,7 @@ enum ListeningBriefingComposer {
 
     @ObservationIgnored private let defaults = UserDefaults.standard
     @ObservationIgnored private var syncTask: Task<Void, Never>?
+    @ObservationIgnored private var scheduleCommitTask: Task<Void, Never>?
 
     var preferences: BriefingPreferences {
         didSet {
@@ -315,6 +296,7 @@ enum ListeningBriefingComposer {
 
     func refreshAuthorizationStatus() async {
         let settings = await UNUserNotificationCenter.current().notificationSettings()
+        guard !Task.isCancelled else { return }
         authorizationStatus = settings.authorizationStatus
     }
 
@@ -334,35 +316,59 @@ enum ListeningBriefingComposer {
         calendar: Calendar = .current
     ) {
         syncTask?.cancel()
+        scheduleCommitTask?.cancel()
         let currentPrefs = preferences
-        let snapshotSamples = samples
-        let snapshotHeadphones = headphones
-        let cal = calendar
 
         syncTask = Task { [weak self] in
-            guard let self else { return }
-            await self.refreshAuthorizationStatus()
+            guard let self, !Task.isCancelled else { return }
+            if currentPrefs.masterEnabled {
+                await self.refreshAuthorizationStatus()
+            }
             guard !Task.isCancelled else { return }
-            await self.applySchedules(
+            guard currentPrefs.masterEnabled, self.isSystemAuthorized else {
+                self.commitSchedules([])
+                return
+            }
+            let requests = await self.makeScheduleRequests(
                 preferences: currentPrefs,
-                samples: snapshotSamples,
-                headphones: snapshotHeadphones,
-                calendar: cal
+                samples: samples,
+                headphones: headphones,
+                calendar: calendar
             )
+            guard !Task.isCancelled else { return }
+            self.commitSchedules(requests)
         }
     }
 
-    private func applySchedules(
+    private func commitSchedules(_ requests: [UNNotificationRequest]) {
+        let previousCommit = scheduleCommitTask
+        scheduleCommitTask = Task {
+            // An OS add already in progress can finish even after cancellation.
+            // Reconcile the new plan only after every prior commit has stopped writing.
+            await previousCommit?.value
+            guard !Task.isCancelled else { return }
+
+            let center = UNUserNotificationCenter.current()
+            let desiredIDs = Set(requests.map(\.identifier))
+            center.removePendingNotificationRequests(withIdentifiers: RequestID.allManaged.filter { !desiredIDs.contains($0) })
+            for request in requests {
+                guard !Task.isCancelled else { return }
+                do {
+                    try await center.add(request)
+                } catch {
+                    // If replacement fails, retire the prior version of this request.
+                    center.removePendingNotificationRequests(withIdentifiers: [request.identifier])
+                }
+            }
+        }
+    }
+
+    private func makeScheduleRequests(
         preferences: BriefingPreferences,
         samples: [ListeningSample],
         headphones: [Headphones],
         calendar: Calendar
-    ) async {
-        let center = UNUserNotificationCenter.current()
-        center.removePendingNotificationRequests(withIdentifiers: RequestID.allManaged)
-
-        guard preferences.masterEnabled, isSystemAuthorized else { return }
-
+    ) async -> [UNNotificationRequest] {
         let now = Date.now
         let metricsBundle = await Task.detached(priority: .utility) {
             (
@@ -378,16 +384,17 @@ enum ListeningBriefingComposer {
                     now: now,
                     calendar: calendar
                 ),
-                month: ListeningBriefingComposer.previousMonthMetrics(
+                month: preferences.monthlyEnabled ? ListeningBriefingComposer.currentMonthMetrics(
                     samples: samples,
                     headphones: headphones,
                     now: now,
                     calendar: calendar
-                )
+                ) : nil
             )
         }.value
 
-        guard !Task.isCancelled else { return }
+        guard !Task.isCancelled else { return [] }
+        var requests: [UNNotificationRequest] = []
 
         // 1. Daily briefing
         if preferences.dailyEnabled {
@@ -410,7 +417,7 @@ enum ListeningBriefingComposer {
                     route: .daily
                 )
                 let trigger = UNCalendarNotificationTrigger(dateMatching: todayFireComponents, repeats: false)
-                try? await center.add(UNNotificationRequest(identifier: RequestID.dailyToday, content: content, trigger: trigger))
+                requests.append(UNNotificationRequest(identifier: RequestID.dailyToday, content: content, trigger: trigger))
             } else if !preferences.quietWhenNoRecord {
                 // Schedule a gentle next-day prompt without ever quoting stale numbers
                 let tomorrow = calendar.date(byAdding: .day, value: isTodayFireStillAhead ? 0 : 1, to: now) ?? now
@@ -424,7 +431,7 @@ enum ListeningBriefingComposer {
                     route: .daily
                 )
                 let trigger = UNCalendarNotificationTrigger(dateMatching: nextComponents, repeats: false)
-                try? await center.add(UNNotificationRequest(identifier: RequestID.dailyRecurring, content: content, trigger: trigger))
+                requests.append(UNNotificationRequest(identifier: RequestID.dailyRecurring, content: content, trigger: trigger))
             }
         }
 
@@ -448,45 +455,36 @@ enum ListeningBriefingComposer {
                         route: .weekly
                     )
                     let trigger = UNCalendarNotificationTrigger(dateMatching: fireComps, repeats: false)
-                    try? await center.add(UNNotificationRequest(identifier: RequestID.weekly, content: content, trigger: trigger))
+                    requests.append(UNNotificationRequest(identifier: RequestID.weekly, content: content, trigger: trigger))
                 }
             }
         }
 
         // 3. Monthly briefing (one-shot on the 1st of next month summarizing the current month-to-date)
-        if preferences.monthlyEnabled {
-            let currentMonthMetrics = await Task.detached(priority: .utility) {
-                ListeningBriefingComposer.currentMonthMetrics(
-                    samples: samples,
-                    headphones: headphones,
-                    now: now,
-                    calendar: calendar
-                )
-            }.value
-
-            if !Task.isCancelled,
-               let body = ListeningBriefingComposer.formatBody(
+        if let currentMonthMetrics = metricsBundle.month,
+           let body = ListeningBriefingComposer.formatBody(
                 leadFormatKey: "notifications.lead.month_fmt",
                 metrics: currentMonthMetrics,
                 preferences: preferences
-               ) {
-                var target = DateComponents()
-                target.day = 1
-                target.hour = preferences.monthlyHour
-                target.minute = preferences.monthlyMinute
+           ) {
+            var target = DateComponents()
+            target.day = 1
+            target.hour = preferences.monthlyHour
+            target.minute = preferences.monthlyMinute
 
-                if let nextFire = calendar.nextDate(after: now.addingTimeInterval(30), matching: target, matchingPolicy: .nextTime) {
-                    let fireComps = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: nextFire)
-                    let content = makeContent(
-                        title: L10n.tr("notifications.monthly.title"),
-                        body: body,
-                        route: .monthly
-                    )
-                    let trigger = UNCalendarNotificationTrigger(dateMatching: fireComps, repeats: false)
-                    try? await center.add(UNNotificationRequest(identifier: RequestID.monthly, content: content, trigger: trigger))
-                }
+            if let nextFire = calendar.nextDate(after: now.addingTimeInterval(30), matching: target, matchingPolicy: .nextTime) {
+                let fireComps = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: nextFire)
+                let content = makeContent(
+                    title: L10n.tr("notifications.monthly.title"),
+                    body: body,
+                    route: .monthly
+                )
+                let trigger = UNCalendarNotificationTrigger(dateMatching: fireComps, repeats: false)
+                requests.append(UNNotificationRequest(identifier: RequestID.monthly, content: content, trigger: trigger))
             }
         }
+
+        return requests
     }
 
     private func makeContent(title: String, body: String, route: BriefingNotificationRoute) -> UNMutableNotificationContent {

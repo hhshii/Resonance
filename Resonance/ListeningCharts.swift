@@ -762,10 +762,25 @@ enum Palette {
         light: UIColor(red: 0.345, green: 0.373, blue: 0.435, alpha: 1.0),
         dark: UIColor(red: 0.580, green: 0.616, blue: 0.690, alpha: 1.0)
     )
-    static let subtleInk = dynamic(
-        light: UIColor(red: 0.470, green: 0.500, blue: 0.560, alpha: 1.0),
-        dark: UIColor(red: 0.530, green: 0.570, blue: 0.650, alpha: 1.0)
-    )
+    static let subtleInk = Color(uiColor: UIColor { traits in
+        if traits.accessibilityContrast == .high {
+            return UIColor.label.resolvedColor(with: traits)
+        }
+        return traits.userInterfaceStyle == .dark
+            ? UIColor(red: 0.638, green: 0.677, blue: 0.753, alpha: 1)
+            : UIColor(red: 0.365, green: 0.404, blue: 0.466, alpha: 1)
+    })
+
+    static var accentInk: Color {
+        let light = UIColor(currentTheme.accentDeep)
+        let dark = UIColor(currentTheme.accentBright)
+        return Color(uiColor: UIColor { traits in
+            if traits.accessibilityContrast == .high {
+                return UIColor.label.resolvedColor(with: traits)
+            }
+            return (traits.userInterfaceStyle == .dark ? dark : light).resolvedColor(with: traits)
+        })
+    }
 
     /// Primary theme accent (default: Apple Spatial Sapphire).
     /// All single-dimension continuous intensity ramps (annual heatmap, 7x24 schedule, monthly calendar, hourly bars)
@@ -2166,7 +2181,10 @@ struct OperableTrendChart: View {
 
         SculptedBentoCard(padding: 20, cornerRadius: 28, spacing: 14, fillsHeight: fillsHeight) {
             // Header + Compact Granularity Switch
-            HStack(alignment: .center, spacing: 8) {
+            let headerLayout = typeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+                : AnyLayout(HStackLayout(alignment: .center, spacing: 8))
+            headerLayout {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
                         .font(.headline.weight(.semibold))
@@ -2182,8 +2200,31 @@ struct OperableTrendChart: View {
                         .opacity(hasWindowAvg ? 1 : 0)
                         .accessibilityHidden(!hasWindowAvg)
                 }
-                Spacer(minLength: 4)
-                if !typeSize.isAccessibilitySize {
+                if typeSize.isAccessibilitySize {
+                    Picker(title, selection: Binding(
+                        get: { unit },
+                        set: { granularity in
+                            guard unit != granularity else { return }
+                            TactileEngine.shared.faderDetent()
+                            switchUnit(
+                                to: granularity,
+                                currentPeriods: periods,
+                                currentScroll: currentScroll,
+                                defaultScroll: scrollIndex ?? computeDefaultScrollIndex(for: unit, periods: periods),
+                                focusedIdx: focusedIdx
+                            )
+                        }
+                    )) {
+                        ForEach(TrendGranularity.allCases) { granularity in
+                            Text(granularity.localizedLabel).tag(granularity)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    .tint(.primary)
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier("\(accessibilityPrefix)-granularity")
+                } else {
+                    Spacer(minLength: 4)
                     HStack(spacing: 2) {
                         ForEach(TrendGranularity.allCases) { g in
                             let on = unit == g
@@ -2201,7 +2242,7 @@ struct OperableTrendChart: View {
                                 Text(g.localizedLabel)
                                     .font(.caption.weight(on ? .semibold : .medium))
                                     .foregroundStyle(on ? Color.primary : Palette.muted)
-                                    .frame(minWidth: 36, minHeight: 26)
+                                    .frame(minWidth: 44, minHeight: 44)
                                     .background {
                                         if on {
                                             Capsule()
@@ -2247,7 +2288,13 @@ struct OperableTrendChart: View {
             if let focusedIdx, totalItems > 0 {
                 let itemSec = itemSeconds(at: focusedIdx, periods: periods)
                 let itemDateVal = itemDate(at: focusedIdx, periods: periods)
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                let readoutLayout = typeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+                    : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
+                let dateLayout = typeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 3))
+                    : AnyLayout(HStackLayout(spacing: 5))
+                readoutLayout {
                     VStack(alignment: .leading, spacing: 2) {
                         Group {
                             if itemSec > 0 {
@@ -2257,35 +2304,36 @@ struct OperableTrendChart: View {
                                     .font(.system(size: 28, weight: .bold, design: .rounded))
                                     .tracking(-0.6)
                                     .foregroundStyle(Palette.muted)
-                                    .lineLimit(1)
+                                    .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
                                     .minimumScaleFactor(0.75)
                             }
                         }
                         .accessibilityIdentifier("\(accessibilityPrefix)-readout")
 
-                        HStack(spacing: 5) {
+                        dateLayout {
                             Text(periodHeading(itemDateVal))
                                 .font(.caption.weight(.medium))
-                                .foregroundStyle(Palette.accent)
+                                .foregroundStyle(.primary)
                                 .monospacedDigit()
-                                .lineLimit(1)
+                                .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
                                 .contentTransition(.numericText())
                                 .animation(reduceMotion ? nil : Motion.snappy, value: itemDateVal)
                                 .accessibilityIdentifier("\(accessibilityPrefix)-heading")
                             if clampedWindowEnd >= clampedWindowStart, activeIdx == nil {
                                 let firstDate = itemDate(at: clampedWindowStart, periods: periods)
                                 let lastDate = itemDate(at: clampedWindowEnd, periods: periods)
-                                Text("· \(windowSpan(firstDate, lastDate))")
+                                let span = windowSpan(firstDate, lastDate)
+                                Text(typeSize.isAccessibilitySize ? span : "· \(span)")
                                     .font(.caption)
                                     .foregroundStyle(Palette.subtleInk)
                                     .monospacedDigit()
-                                    .lineLimit(1)
+                                    .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
                                     .accessibilityIdentifier("\(accessibilityPrefix)-span")
                             }
                         }
-                        .minimumScaleFactor(0.84)
+                        .minimumScaleFactor(typeSize.isAccessibilitySize ? 1 : 0.84)
                     }
-                    Spacer(minLength: 4)
+                    if !typeSize.isAccessibilitySize { Spacer(minLength: 4) }
                     HStack(spacing: 2) {
                         pageButton(
                             "chevron.left",
@@ -2646,7 +2694,7 @@ struct OperableTrendChart: View {
                 .frame(width: 32, height: 32)
                 .background(Palette.innerWell, in: Circle())
                 .frame(minWidth: 44, minHeight: 44)
-                .contentShape(Circle())
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .foregroundStyle(enabled ? Color.primary : Palette.subtleInk.opacity(0.35))
@@ -2982,12 +3030,18 @@ private struct HourlyReadoutHeader: View {
     let focusedHour: Int?
     let duration: (Double) -> String
 
+    @Environment(\.dynamicTypeSize) private var typeSize
+
     var body: some View {
         let activeHour = focusedHour ?? peakHour
         let activeSec = hours.indices.contains(activeHour) ? hours[activeHour] : 0
         let activeShare = totalSeconds > 0 ? activeSec / totalSeconds : 0
 
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
+
+        layout {
             VStack(alignment: .leading, spacing: 2) {
                 Group {
                     if activeSec > 0 {
@@ -2997,7 +3051,7 @@ private struct HourlyReadoutHeader: View {
                             .font(.system(size: 24, weight: .bold, design: .rounded))
                             .tracking(-0.45)
                             .foregroundStyle(Palette.muted)
-                            .lineLimit(1)
+                            .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
                             .minimumScaleFactor(0.75)
                     }
                 }
@@ -3007,15 +3061,15 @@ private struct HourlyReadoutHeader: View {
                         ? L10n.fmt("chart.daily_peak_fmt", String(format: "%02d:00–%02d:00", peakHour, peakHour + 1))
                         : "00:00–24:00"))
                     .font(.caption.weight(.medium))
-                    .foregroundStyle(focusedHour != nil ? Palette.accent : Palette.muted)
+                    .foregroundStyle(focusedHour != nil ? Palette.accentInk : Palette.muted)
                     .monospacedDigit()
             }
-            Spacer()
+            if !typeSize.isAccessibilitySize { Spacer(minLength: 4) }
             let hasShare = activeSec > 0
             Text(L10n.fmt("chart.day_share_fmt", L10n.sharePercent(activeShare)))
                 .font(.caption.weight(.semibold))
                 .monospacedDigit()
-                .foregroundStyle(Palette.accent)
+                .foregroundStyle(Palette.accentInk)
                 .padding(.horizontal, 10).padding(.vertical, 5)
                 .background(Palette.accent.opacity(0.11), in: Capsule())
                 .opacity(hasShare ? 1 : 0)
@@ -4280,22 +4334,19 @@ private struct ContinuousTrendPlotCanvas: View, Animatable {
 
 // MARK: - Interactive Horizontal Time Pager (For Calendar Month Grid & Year Jump Grid)
 
-struct HorizontalSwipePanGesture: UIGestureRecognizerRepresentable {
+private struct HorizontalSwipePanGesture: UIGestureRecognizerRepresentable {
     struct Sample {
-        let translation: CGPoint
-        let velocity: CGPoint
-        let origin: CGPoint
+        let translationX: CGFloat
+        let velocityX: CGFloat
     }
 
     var isEnabled: Bool = true
     var backDirection: LayoutDirection? = nil
-    var onChanged: (Sample) -> Void
+    var onChanged: (Sample) -> Void = { _ in }
     var onEnded: (Sample?) -> Void
 
     func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator {
-        let coordinator = Coordinator()
-        coordinator.backDirection = backDirection
-        return coordinator
+        Coordinator(backDirection: backDirection)
     }
 
     func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
@@ -4314,12 +4365,7 @@ struct HorizontalSwipePanGesture: UIGestureRecognizerRepresentable {
     func handleUIGestureRecognizerAction(_ recognizer: UIPanGestureRecognizer, context: Context) {
         let translation = context.converter.localTranslation ?? recognizer.translation(in: recognizer.view)
         let velocity = context.converter.localVelocity ?? recognizer.velocity(in: recognizer.view)
-        let location = context.converter.localLocation
-        let sample = Sample(
-            translation: translation,
-            velocity: velocity,
-            origin: CGPoint(x: location.x - translation.x, y: location.y - translation.y)
-        )
+        let sample = Sample(translationX: translation.x, velocityX: velocity.x)
         switch recognizer.state {
         case .began, .changed:
             onChanged(sample)
@@ -4335,24 +4381,54 @@ struct HorizontalSwipePanGesture: UIGestureRecognizerRepresentable {
     @MainActor final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         var backDirection: LayoutDirection?
 
+        init(backDirection: LayoutDirection?) {
+            self.backDirection = backDirection
+        }
+
         func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-            guard let pan = gestureRecognizer as? UIPanGestureRecognizer else { return true }
-            let v = pan.velocity(in: pan.view)
-            let forward = switch backDirection {
-            case .leftToRight?: v.x
-            case .rightToLeft?: -v.x
-            default: abs(v.x)
-            }
-            return forward > abs(v.y) * 1.25
+            guard let pan = gestureRecognizer as? UIPanGestureRecognizer, let view = pan.view else { return false }
+            let velocity = pan.velocity(in: view)
+            guard abs(velocity.x) > abs(velocity.y) * 1.25 else { return false }
+            guard let backDirection else { return true }
+
+            let startX = pan.location(in: view).x - pan.translation(in: view).x
+            let toTrailing = backDirection == .leftToRight ? velocity.x : -velocity.x
+            let inset = backDirection == .leftToRight ? startX - view.bounds.minX : view.bounds.maxX - startX
+            // Keep the system's screen-edge gesture and reserve the rest of the chart for paging.
+            return toTrailing > 0 && inset >= 18 && inset <= min(120, view.bounds.width * 0.27)
         }
 
         func gestureRecognizer(
             _ gestureRecognizer: UIGestureRecognizer,
-            shouldBeRequiredToFailBy other: UIGestureRecognizer
+            shouldBeRequiredToFailBy otherGestureRecognizer: UIGestureRecognizer
         ) -> Bool {
-            guard backDirection != nil, other is UIPanGestureRecognizer,
-                  let view = gestureRecognizer.view, let child = other.view else { return false }
-            return child.isDescendant(of: view)
+            guard backDirection != nil, otherGestureRecognizer is UIPanGestureRecognizer,
+                  let view = gestureRecognizer.view, let otherView = otherGestureRecognizer.view else { return false }
+            return otherView !== view && otherView.isDescendant(of: view)
+        }
+    }
+}
+
+struct ListeningChartBackSwipe: ViewModifier {
+    @Environment(\.layoutDirection) private var layoutDirection
+    let isEnabled: Bool
+    let onBack: () -> Void
+
+    func body(content: Content) -> some View {
+        content.gesture(HorizontalSwipePanGesture(
+            isEnabled: isEnabled,
+            backDirection: layoutDirection,
+            onEnded: finishSwipe
+        ))
+    }
+
+    private func finishSwipe(_ sample: HorizontalSwipePanGesture.Sample?) {
+        guard let sample else { return }
+        let direction: CGFloat = layoutDirection == .leftToRight ? 1 : -1
+        let distance = sample.translationX * direction
+        let projected = distance + sample.velocityX * direction * 0.12
+        if distance >= 38, projected >= 78 {
+            onBack()
         }
     }
 }
@@ -4502,10 +4578,10 @@ struct InteractiveTimePager<ResetID: Equatable, PageContent: View>: View {
             HorizontalSwipePanGesture(
                 isEnabled: pageCount > 1,
                 onChanged: { pan in
-                    handlePanChanged(translationX: pan.translation.x)
+                    handlePanChanged(translationX: pan.translationX)
                 },
                 onEnded: { pan in
-                    handlePanEnded(translationX: pan?.translation.x ?? 0, velocityX: pan?.velocity.x ?? 0)
+                    handlePanEnded(translationX: pan?.translationX ?? 0, velocityX: pan?.velocityX ?? 0)
                 }
             )
         )
@@ -4662,6 +4738,7 @@ struct UnifiedFilterSheet: View {
     let appliesDeviceToActiveSpace: Bool
     let shortRangeLabel: (ListeningRange) -> String
     let duration: (Double) -> String
+    let onApply: () -> Void
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.calendar) private var calendar
@@ -4682,7 +4759,8 @@ struct UnifiedFilterSheet: View {
         allHeadphones: [Headphones],
         appliesDeviceToActiveSpace: Bool,
         shortRangeLabel: @escaping (ListeningRange) -> String,
-        duration: @escaping (Double) -> String
+        duration: @escaping (Double) -> String,
+        onApply: @escaping () -> Void
     ) {
         self.draft = draft
         self.samples = samples
@@ -4693,6 +4771,7 @@ struct UnifiedFilterSheet: View {
         self.appliesDeviceToActiveSpace = appliesDeviceToActiveSpace
         self.shortRangeLabel = shortRangeLabel
         self.duration = duration
+        self.onApply = onApply
         self._sheetDetent = State(initialValue: draft.showsRange && draft.range == .custom ? .large : .medium)
     }
 
@@ -4769,12 +4848,26 @@ struct UnifiedFilterSheet: View {
         NavigationStack {
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 14) {
+                    Button {
+                        TactileEngine.shared.lockConfirm()
+                        if draft.showsRange { draft.range = .all }
+                        draft.selectedDevice = "all"
+                    } label: {
+                        Text(L10n.tr("menu.reset_filters"))
+                            .font(.subheadline.weight(.semibold))
+                            .frame(minHeight: 44)
+                    }
+                    .foregroundStyle(hasActiveFilter ? Color.primary : Palette.muted.opacity(0.65))
+                    .disabled(!hasActiveFilter)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .accessibilityIdentifier("filter-reset-button")
+
                     if draft.showsRange {
                         SculptedBentoCard(padding: 16, cornerRadius: 24, spacing: 0) {
                             HStack(spacing: 6) {
                                 Image(systemName: "calendar")
                                     .font(.caption.weight(.semibold))
-                                    .foregroundStyle(Palette.accent)
+                                    .foregroundStyle(Palette.accentInk)
                                 Text(L10n.tr("menu.range_title"))
                                     .font(.subheadline.weight(.semibold))
                                     .foregroundStyle(.primary)
@@ -4784,8 +4877,8 @@ struct UnifiedFilterSheet: View {
                                     Text(L10n.fmt("custom.selected_days_fmt", dayCount))
                                         .font(.caption2.weight(.semibold))
                                         .monospacedDigit()
-                                        .foregroundStyle(Palette.accent)
-                                        .lineLimit(1)
+                                        .foregroundStyle(Palette.accentInk)
+                                        .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
                                         .contentTransition(reduceMotion ? .identity : .numericText())
                                         .animation(reduceMotion ? nil : Motion.snappy, value: dayCount)
                                 }
@@ -4804,11 +4897,11 @@ struct UnifiedFilterSheet: View {
                                     } label: {
                                         Text(shortRangeLabel(item))
                                             .font(.subheadline.weight(.semibold))
-                                            .foregroundStyle(isSelected ? Palette.accent : .primary)
-                                            .lineLimit(1)
-                                            .minimumScaleFactor(0.80)
+                                            .foregroundStyle(isSelected ? Palette.accentInk : .primary)
+                                            .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
+                                            .minimumScaleFactor(typeSize.isAccessibilitySize ? 1 : 0.80)
                                             .frame(maxWidth: .infinity)
-                                            .frame(minHeight: 42)
+                                            .frame(minHeight: 44)
                                             .padding(.horizontal, 8)
                                             .background(
                                                 isSelected
@@ -4909,7 +5002,7 @@ struct UnifiedFilterSheet: View {
                             HStack(spacing: 6) {
                                 Image(systemName: "headphones")
                                     .font(.caption.weight(.semibold))
-                                    .foregroundStyle(Palette.accent)
+                                    .foregroundStyle(Palette.accentInk)
                                 Text(L10n.tr("filter.headphones_section"))
                                     .font(.subheadline.weight(.semibold))
                                     .foregroundStyle(.primary)
@@ -4918,7 +5011,7 @@ struct UnifiedFilterSheet: View {
                                     Text(L10n.tr("filter.scope_overview_stats_note"))
                                         .font(.caption2.weight(.medium))
                                         .foregroundStyle(Palette.muted)
-                                        .lineLimit(1)
+                                        .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
                                         .minimumScaleFactor(0.84)
                                 }
                             }
@@ -4974,28 +5067,33 @@ struct UnifiedFilterSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(L10n.tr("menu.reset_filters")) {
-                        TactileEngine.shared.lockConfirm()
-                        if draft.showsRange { draft.range = .all }
-                        draft.selectedDevice = "all"
-                    }
-                    .disabled(!hasActiveFilter)
-                    .accessibilityIdentifier("filter-reset-button")
+                    Button(L10n.tr("common.cancel")) { dismiss() }
+                        .foregroundStyle(.primary)
+                        .accessibilityIdentifier("filter-cancel-button")
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(L10n.tr("common.done")) {
+                    Button {
                         TactileEngine.shared.faderDetent()
+                        onApply()
                         dismiss()
+                    } label: {
+                        Text(L10n.tr("common.done"))
+                            .fontWeight(.semibold)
+                            .foregroundStyle(.primary)
                     }
-                    .fontWeight(.semibold)
+                    .tint(.primary)
                     .accessibilityIdentifier("filter-done-button")
                 }
             }
         }
+        .tint(Palette.accentInk)
         .task(id: allHeadphones.count >= 2 ? request : nil) {
             if let request, allHeadphones.count >= 2 { await updateDevicePreview(request) }
         }
         .presentationDetents([.medium, .large], selection: $sheetDetent)
+        .onChange(of: typeSize.isAccessibilitySize, initial: true) { _, largeText in
+            if largeText { sheetDetent = .large }
+        }
         .presentationDragIndicator(.visible)
         .presentationCornerRadius(32)
     }
@@ -5030,31 +5128,37 @@ struct UnifiedFilterSheet: View {
                 } else {
                     Image(systemName: "headphones")
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(isSelected ? Palette.accent : .primary)
+                        .foregroundStyle(isSelected ? Palette.accentInk : .primary)
                         .frame(width: 30, height: 30)
                         .background(Palette.surfaceElevated, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                 }
 
-                Text(title)
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
-                    .allowsTightening(true)
-                    .minimumScaleFactor(0.84)
-                    .truncationMode(.tail)
+                let textLayout = typeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 3))
+                    : AnyLayout(HStackLayout(spacing: 6))
+                textLayout {
+                    Text(title)
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(.primary)
+                        .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
+                        .allowsTightening(true)
+                        .minimumScaleFactor(typeSize.isAccessibilitySize ? 1 : 0.84)
+                        .truncationMode(.tail)
 
-                Spacer(minLength: 6)
+                    if !typeSize.isAccessibilitySize { Spacer(minLength: 6) }
 
-                if let detail {
-                    Text(detail)
-                        .font(.caption.weight(.medium))
-                        .monospacedDigit()
-                        .foregroundStyle(Palette.muted)
-                        .lineLimit(1)
-                        .fixedSize(horizontal: true, vertical: false)
-                        .layoutPriority(1)
-                        .contentTransition(reduceMotion ? .identity : .opacity)
+                    if let detail {
+                        Text(detail)
+                            .font(.caption.weight(.medium))
+                            .monospacedDigit()
+                            .foregroundStyle(Palette.muted)
+                            .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
+                            .fixedSize(horizontal: !typeSize.isAccessibilitySize, vertical: typeSize.isAccessibilitySize)
+                            .layoutPriority(1)
+                            .contentTransition(reduceMotion ? .identity : .opacity)
+                    }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
 
                 Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                     .font(.body)
@@ -5088,8 +5192,9 @@ struct UnifiedFilterSheet: View {
         } label: {
             Text(title)
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(Palette.accent)
-                .padding(.horizontal, 12).padding(.vertical, 6)
+                .foregroundStyle(Palette.accentInk)
+                .padding(.horizontal, 12)
+                .frame(minHeight: 44)
                 .background(Palette.accent.opacity(0.11), in: Capsule())
         }
         .buttonStyle(.plain)

@@ -126,7 +126,7 @@ enum AppIconOption: String, CaseIterable, Identifiable {
     }
 }
 
-private enum SettingsSplitDestination: Hashable {
+private enum SettingsDestination: Hashable {
     case health
     case notifications
     case headphones
@@ -143,13 +143,14 @@ struct SettingsSheet: View {
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @AppStorage("appColorScheme") private var appearanceRaw: Int = AppAppearancePreference.system.rawValue
     @AppStorage("appThemeColor") private var themeColorRaw: String = AppThemeColor.sapphire.rawValue
     @AppStorage("defaultListeningRange") private var defaultRangeRaw: Int = ListeningRange.all.rawValue
     @State private var activeAppIcon: AppIconOption = .from(alternateIconName: UIApplication.shared.alternateIconName)
     @State private var briefingCenter = ListeningBriefingCenter.shared
-    @State private var splitSelection: SettingsSplitDestination? = .health
+    @State private var selectedDestination: SettingsDestination?
 
     private var activeThemeColor: AppThemeColor {
         AppThemeColor.resolved(rawValue: themeColorRaw)
@@ -158,6 +159,39 @@ struct SettingsSheet: View {
     private let selectableDefaultRanges: [ListeningRange] = [.all, .year, .quarter, .month, .week]
     private static let appStoreURL = URL(string: "https://apps.apple.com/app/id6839256369")!
     private static let appStoreReviewURL = URL(string: "https://apps.apple.com/app/id6839256369?action=write-review")!
+
+    private var compactPath: Binding<[SettingsDestination]> {
+        Binding(
+            get: { selectedDestination.map { [$0] } ?? [] },
+            set: { selectedDestination = $0.last }
+        )
+    }
+
+    private var defaultRangePicker: some View {
+        LabeledContent {
+            Picker(L10n.tr("settings.default_range"), selection: $defaultRangeRaw) {
+                ForEach(selectableDefaultRanges) { item in
+                    Text(item == .all ? L10n.tr("common.all") : item.label).tag(item.rawValue)
+                }
+            }
+            .pickerStyle(.menu)
+            .labelsHidden()
+            .fixedSize(horizontal: !typeSize.isAccessibilitySize, vertical: false)
+            .accessibilityIdentifier("settings-default-range-picker")
+        } label: {
+            Label {
+                Text(L10n.tr("settings.default_range"))
+            } icon: {
+                SettingsRowIconBadge(
+                    symbol: "calendar",
+                    colors: [
+                        Color(red: 1.00, green: 0.39, blue: 0.36),
+                        Color(red: 0.90, green: 0.18, blue: 0.25)
+                    ]
+                )
+            }
+        }
+    }
 
     @ViewBuilder
     private var shareAndRateRows: some View {
@@ -244,7 +278,7 @@ struct SettingsSheet: View {
     }
 
     @ViewBuilder
-    private func splitDestinationView(_ dest: SettingsSplitDestination) -> some View {
+    private func destinationView(_ dest: SettingsDestination) -> some View {
         switch dest {
         case .health:
             AppleHealthDetailView(store: store, activeIcon: activeAppIcon, onDone: { dismiss() })
@@ -269,8 +303,15 @@ struct SettingsSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(L10n.tr("common.done")) { dismiss() }
-                        .accessibilityIdentifier("settings-done-button")
+                    Button {
+                        dismiss()
+                    } label: {
+                        Text(L10n.tr("common.done"))
+                            .fontWeight(.semibold)
+                            .foregroundStyle(.primary)
+                    }
+                    .tint(.primary)
+                    .accessibilityIdentifier("settings-done-button")
                 }
             }
         }
@@ -279,19 +320,19 @@ struct SettingsSheet: View {
     var body: some View {
         let activeTheme = activeThemeColor
         Group {
-            if horizontalSizeClass == .regular {
+            if horizontalSizeClass == .regular && !typeSize.isAccessibilitySize {
                 // Native iPadOS & iPhone Duo Two-Column Settings Split View
                 NavigationSplitView(columnVisibility: .constant(.all)) {
-                    List(selection: $splitSelection) {
+                    List(selection: $selectedDestination) {
                         Section(L10n.tr("settings.section.health")) {
-                            NavigationLink(value: SettingsSplitDestination.health) {
+                            NavigationLink(value: SettingsDestination.health) {
                                 LabeledContent {
                                     if store.isLoading && store.totalSampleCount == 0 {
                                         ProgressView()
                                     } else {
                                         Text(healthRowSummary)
                                             .monospacedDigit()
-                                            .lineLimit(1)
+                                            .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
                                     }
                                 } label: {
                                     Label {
@@ -325,35 +366,13 @@ struct SettingsSheet: View {
                         }
 
                         Section(L10n.tr("settings.section.preferences")) {
-                            Picker(selection: $defaultRangeRaw) {
-                                ForEach(selectableDefaultRanges) { item in
-                                    Text(item.label).tag(item.rawValue)
-                                }
-                            } label: {
-                                Label {
-                                    Text(L10n.tr("settings.default_range"))
-                                } icon: {
-                                    SettingsRowIconBadge(
-                                        symbol: "calendar",
-                                        colors: [
-                                            Color(red: 1.00, green: 0.39, blue: 0.36),
-                                            Color(red: 0.90, green: 0.18, blue: 0.25)
-                                        ]
-                                    )
-                                }
-                            }
-                            .onChange(of: defaultRangeRaw) { _, newVal in
-                                TactileEngine.shared.faderDetent()
-                                if let parsed = ListeningRange(rawValue: newVal), parsed != .custom {
-                                    onApplyDefaultRange(parsed)
-                                }
-                            }
+                            defaultRangePicker
 
-                            NavigationLink(value: SettingsSplitDestination.notifications) {
+                            NavigationLink(value: SettingsDestination.notifications) {
                                 LabeledContent {
                                     Text(briefingCenter.settingsRowSummary)
                                         .monospacedDigit()
-                                        .lineLimit(1)
+                                        .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
                                 } label: {
                                     Label {
                                         Text(L10n.tr("settings.notifications.title"))
@@ -370,9 +389,9 @@ struct SettingsSheet: View {
                             }
                             .accessibilityIdentifier("settings-notifications-link")
 
-                            NavigationLink(value: SettingsSplitDestination.headphones) {
+                            NavigationLink(value: SettingsDestination.headphones) {
                                 LabeledContent {
-                                    Text(manageHeadphonesSummary).monospacedDigit().lineLimit(1)
+                                    Text(manageHeadphonesSummary).monospacedDigit().lineLimit(typeSize.isAccessibilitySize ? nil : 1)
                                 } label: {
                                     Label {
                                         Text(L10n.tr("settings.manage_headphones.title"))
@@ -413,7 +432,7 @@ struct SettingsSheet: View {
                             }
                             .accessibilityIdentifier("settings-appearance-picker")
 
-                            NavigationLink(value: SettingsSplitDestination.themeColor) {
+                            NavigationLink(value: SettingsDestination.themeColor) {
                                 LabeledContent {
                                     HStack(spacing: 6) {
                                         Circle()
@@ -425,7 +444,7 @@ struct SettingsSheet: View {
                                                 )
                                             )
                                             .frame(width: 14, height: 14)
-                                        Text(activeTheme.localizedTitle).lineLimit(1)
+                                        Text(activeTheme.localizedTitle).lineLimit(typeSize.isAccessibilitySize ? nil : 1)
                                     }
                                 } label: {
                                     Label {
@@ -447,9 +466,9 @@ struct SettingsSheet: View {
                             }
                             .accessibilityIdentifier("settings-theme-color-link")
 
-                            NavigationLink(value: SettingsSplitDestination.appIcon) {
+                            NavigationLink(value: SettingsDestination.appIcon) {
                                 LabeledContent {
-                                    Text(activeAppIcon.localizedTitle).lineLimit(1)
+                                    Text(activeAppIcon.localizedTitle).lineLimit(typeSize.isAccessibilitySize ? nil : 1)
                                 } label: {
                                     Label {
                                         Text(L10n.tr("settings.app_icon"))
@@ -462,7 +481,7 @@ struct SettingsSheet: View {
                         }
 
                         Section(L10n.tr("settings.section.about")) {
-                            NavigationLink(value: SettingsSplitDestination.methodology) {
+                            NavigationLink(value: SettingsDestination.methodology) {
                                 Label {
                                     Text(L10n.tr("menu.methodology"))
                                 } icon: {
@@ -503,34 +522,25 @@ struct SettingsSheet: View {
                     .toolbar(removing: .sidebarToggle)
                 } detail: {
                     NavigationStack {
-                        splitDestinationView(splitSelection ?? .health)
+                        destinationView(selectedDestination ?? .health)
                     }
-                    .id(splitSelection ?? .health)
+                    .id(selectedDestination ?? .health)
                 }
                 .navigationSplitViewStyle(.balanced)
-                .onAppear {
-                    if splitSelection == nil { splitSelection = .health }
-                }
             } else {
-                NavigationStack {
+                NavigationStack(path: compactPath) {
                     Form {
                 // Section 1: Apple Health Data & Detail Drill-down
                 Section(L10n.tr("settings.section.health")) {
-                    NavigationLink {
-                        AppleHealthDetailView(
-                            store: store,
-                            activeIcon: activeAppIcon,
-                            onDone: { dismiss() }
-                        )
-                    } label: {
+                    NavigationLink(value: SettingsDestination.health) {
                         LabeledContent {
                             if store.isLoading && store.totalSampleCount == 0 {
                                 ProgressView()
                             } else {
                                 Text(healthRowSummary)
                                     .monospacedDigit()
-                                    .lineLimit(1)
-                                    .padding(.trailing, -6)
+                                    .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
+                                    .padding(.trailing, typeSize.isAccessibilitySize ? 0 : -6)
                             }
                         } label: {
                             Label {
@@ -565,38 +575,14 @@ struct SettingsSheet: View {
 
                 // Section 2: Working Display, Haptics & Top-10 Language Preferences
                 Section(L10n.tr("settings.section.preferences")) {
-                    Picker(selection: $defaultRangeRaw) {
-                        ForEach(selectableDefaultRanges) { item in
-                            Text(item.label).tag(item.rawValue)
-                        }
-                    } label: {
-                        Label {
-                            Text(L10n.tr("settings.default_range"))
-                        } icon: {
-                            SettingsRowIconBadge(
-                                symbol: "calendar",
-                                colors: [
-                                    Color(red: 1.00, green: 0.39, blue: 0.36),
-                                    Color(red: 0.90, green: 0.18, blue: 0.25)
-                                ]
-                            )
-                        }
-                    }
-                    .onChange(of: defaultRangeRaw) { _, newVal in
-                        TactileEngine.shared.faderDetent()
-                        if let parsed = ListeningRange(rawValue: newVal), parsed != .custom {
-                            onApplyDefaultRange(parsed)
-                        }
-                    }
+                    defaultRangePicker
 
-                    NavigationLink {
-                        NotificationSettingsView(store: store, onDone: { dismiss() })
-                    } label: {
+                    NavigationLink(value: SettingsDestination.notifications) {
                         LabeledContent {
                             Text(briefingCenter.settingsRowSummary)
                                 .monospacedDigit()
-                                .lineLimit(1)
-                                .padding(.trailing, -6)
+                                .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
+                                .padding(.trailing, typeSize.isAccessibilitySize ? 0 : -6)
                         } label: {
                             Label {
                                 Text(L10n.tr("settings.notifications.title"))
@@ -613,14 +599,12 @@ struct SettingsSheet: View {
                     }
                     .accessibilityIdentifier("settings-notifications-link")
 
-                    NavigationLink {
-                        ManageHeadphonesView(store: store, onDone: { dismiss() })
-                    } label: {
+                    NavigationLink(value: SettingsDestination.headphones) {
                         LabeledContent {
                             Text(manageHeadphonesSummary)
                                 .monospacedDigit()
-                                .lineLimit(1)
-                                .padding(.trailing, -6)
+                                .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
+                                .padding(.trailing, typeSize.isAccessibilitySize ? 0 : -6)
                         } label: {
                             Label {
                                 Text(L10n.tr("settings.manage_headphones.title"))
@@ -661,9 +645,7 @@ struct SettingsSheet: View {
                     }
                     .accessibilityIdentifier("settings-appearance-picker")
 
-                    NavigationLink {
-                        ThemeColorGalleryView(selectedRaw: $themeColorRaw, onDone: { dismiss() })
-                    } label: {
+                    NavigationLink(value: SettingsDestination.themeColor) {
                         LabeledContent {
                             HStack(spacing: 6) {
                                 Circle()
@@ -680,9 +662,9 @@ struct SettingsSheet: View {
                                             .strokeBorder(Color.primary.opacity(0.14), lineWidth: 0.6)
                                     }
                                 Text(activeTheme.localizedTitle)
-                                    .lineLimit(1)
+                                    .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
                             }
-                            .padding(.trailing, -6)
+                            .padding(.trailing, typeSize.isAccessibilitySize ? 0 : -6)
                         } label: {
                             Label {
                                 Text(L10n.tr("settings.theme_color"))
@@ -703,13 +685,11 @@ struct SettingsSheet: View {
                     }
                     .accessibilityIdentifier("settings-theme-color-link")
 
-                    NavigationLink {
-                        AppIconGalleryView(activeIcon: $activeAppIcon, onDone: { dismiss() })
-                    } label: {
+                    NavigationLink(value: SettingsDestination.appIcon) {
                         LabeledContent {
                             Text(activeAppIcon.localizedTitle)
-                                .lineLimit(1)
-                                .padding(.trailing, -6)
+                                .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
+                                .padding(.trailing, typeSize.isAccessibilitySize ? 0 : -6)
                         } label: {
                             Label {
                                 Text(L10n.tr("settings.app_icon"))
@@ -723,24 +703,7 @@ struct SettingsSheet: View {
 
                 // Section 3: Methodology & About
                 Section {
-                    NavigationLink {
-                        ScrollView {
-                            MethodologyContent()
-                                .padding(.horizontal, 18)
-                                .padding(.vertical, 16)
-                                .frame(maxWidth: 600)
-                                .frame(maxWidth: .infinity)
-                        }
-                        .background(Palette.canvas)
-                        .navigationTitle(L10n.tr("menu.methodology"))
-                        .navigationBarTitleDisplayMode(.inline)
-                        .toolbar {
-                            ToolbarItem(placement: .confirmationAction) {
-                                Button(L10n.tr("common.done")) { dismiss() }
-                                    .accessibilityIdentifier("settings-done-button")
-                            }
-                        }
-                    } label: {
+                    NavigationLink(value: SettingsDestination.methodology) {
                         Label {
                             Text(L10n.tr("menu.methodology"))
                         } icon: {
@@ -777,15 +740,29 @@ struct SettingsSheet: View {
                     Text(L10n.tr("settings.section.about"))
                 }
             }
+            .navigationDestination(for: SettingsDestination.self) { destinationView($0) }
             .navigationTitle(L10n.tr("settings.title"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(L10n.tr("common.done")) { dismiss() }
-                        .accessibilityIdentifier("settings-done-button")
+                    Button {
+                        dismiss()
+                    } label: {
+                        Text(L10n.tr("common.done"))
+                            .fontWeight(.semibold)
+                            .foregroundStyle(.primary)
+                    }
+                    .tint(.primary)
+                    .accessibilityIdentifier("settings-done-button")
                 }
             }
         }
+            }
+        }
+        .onChange(of: defaultRangeRaw) { _, newValue in
+            TactileEngine.shared.faderDetent()
+            if let range = ListeningRange(rawValue: newValue), range != .custom {
+                onApplyDefaultRange(range)
             }
         }
         .presentationSizing(.page)

@@ -729,28 +729,31 @@ struct InspectedDevicePresentation: Identifiable, Hashable, Sendable {
     let device: DeviceListeningTotal
     let origin: DeviceZoomOrigin
     let space: ResonanceSpace
+    let dayScope: Date?
     var id: String { "\(space)-\(device.id)-\(origin.hashValue)" }
 
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.device.id == rhs.device.id && lhs.origin == rhs.origin && lhs.space == rhs.space
+            && lhs.dayScope == rhs.dayScope
     }
 
     func hash(into hasher: inout Hasher) {
         hasher.combine(device.id)
         hasher.combine(origin)
         hasher.combine(space)
+        hasher.combine(dayScope)
     }
 }
 
-struct DeviceDetailZoomModifier: ViewModifier {
-    let origin: DeviceZoomOrigin
+struct DetailZoomModifier<SourceID: Hashable>: ViewModifier {
+    let sourceID: SourceID
     let namespace: Namespace.ID
     let reduceMotion: Bool
 
     func body(content: Content) -> some View {
         if !reduceMotion {
             content
-                .navigationTransition(.zoom(sourceID: origin, in: namespace))
+                .navigationTransition(.zoom(sourceID: sourceID, in: namespace))
         } else {
             content
         }

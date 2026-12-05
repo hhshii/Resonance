@@ -118,42 +118,47 @@ struct CircadianChronometerSection: View {
         let activeEmphasis: Double = isScrubbing ? 1.0 : (focusedHour != nil ? 0.65 : 0.0)
 
         SculptedBentoCard(padding: 20, cornerRadius: 30, spacing: 14, fillsHeight: fillsHeight) {
-            HStack(alignment: .center, spacing: 8) {
+            let header = typeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                : AnyLayout(HStackLayout(alignment: .center, spacing: 8))
+            header {
                 Text(L10n.tr("dial.title"))
                     .font(.headline.weight(.semibold))
                     .tracking(-0.2)
-                    .lineLimit(1)
+                    .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
                     .minimumScaleFactor(0.84)
 
-                Spacer(minLength: 4)
+                if !typeSize.isAccessibilitySize { Spacer(minLength: 4) }
 
-                Button {
-                    TactileEngine.shared.faderDetent()
-                    let peak = signature.peakHour
-                    if reduceMotion {
-                        focusedHour = nil
-                        dialPosition += shortestHourDelta(from: dialPosition, to: Double(peak))
-                    } else {
-                        withAnimation(.spring(duration: 0.30, bounce: 0.06)) {
+                if canResetPeak || !typeSize.isAccessibilitySize {
+                    Button {
+                        TactileEngine.shared.faderDetent()
+                        let peak = signature.peakHour
+                        if reduceMotion {
                             focusedHour = nil
                             dialPosition += shortestHourDelta(from: dialPosition, to: Double(peak))
+                        } else {
+                            withAnimation(.spring(duration: 0.30, bounce: 0.06)) {
+                                focusedHour = nil
+                                dialPosition += shortestHourDelta(from: dialPosition, to: Double(peak))
+                            }
                         }
+                    } label: {
+                        Text(L10n.tr("dial.reset_peak"))
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(.primary)
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 5)
+                            .background(Palette.accent.opacity(0.12), in: Capsule())
+                            .frame(minHeight: 44)
+                            .contentShape(Capsule())
                     }
-                } label: {
-                    Text(L10n.tr("dial.reset_peak"))
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(Palette.accent)
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 5)
-                        .background(Palette.accent.opacity(0.12), in: Capsule())
-                        .frame(minHeight: 36)
-                        .contentShape(Capsule())
+                    .buttonStyle(TactileCardPressStyle(reduceMotion: reduceMotion, scale: 0.95))
+                    .opacity(canResetPeak ? 1 : 0)
+                    .scaleEffect(canResetPeak ? 1 : 0.92)
+                    .allowsHitTesting(canResetPeak)
+                    .accessibilityHidden(!canResetPeak)
                 }
-                .buttonStyle(TactileCardPressStyle(reduceMotion: reduceMotion, scale: 0.95))
-                .opacity(canResetPeak ? 1 : 0)
-                .scaleEffect(canResetPeak ? 1 : 0.92)
-                .allowsHitTesting(canResetPeak)
-                .accessibilityHidden(!canResetPeak)
             }
             .animation(reduceMotion ? nil : .spring(duration: 0.22, bounce: 0.0), value: canResetPeak)
 
@@ -333,7 +338,13 @@ struct CircadianChronometerSection: View {
         let maxBlock = max(signature.blockSeconds.max() ?? 1, 1)
         let activeBlock = activeHour / 6
 
-        if fillsHeight && layoutMode == .daypartsOnly && !typeSize.isAccessibilitySize {
+        if typeSize.isAccessibilitySize {
+            VStack(spacing: 12) {
+                ForEach(0..<4, id: \.self) { idx in
+                    daypartTileView(idx: idx, maxBlock: maxBlock, activeBlock: activeBlock)
+                }
+            }
+        } else if fillsHeight && layoutMode == .daypartsOnly {
             VStack(spacing: 12) {
                 HStack(spacing: 12) {
                     daypartTileView(idx: 0, maxBlock: maxBlock, activeBlock: activeBlock)
@@ -377,20 +388,27 @@ struct CircadianChronometerSection: View {
             }
         } label: {
             SculptedBentoCard(padding: 15, cornerRadius: 22, spacing: 8, fillsHeight: fillsHeight && layoutMode == .daypartsOnly) {
-                HStack(spacing: 6) {
-                    Image(systemName: blockIcons[idx])
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(selected ? tileColor : Palette.muted)
-                        .symbolEffect(.bounce.up.byLayer, value: selected)
-                        .symbolEffectsRemoved(reduceMotion)
-                    Text(L10n.daypart(idx))
-                        .font(.subheadline.weight(.bold))
-                        .foregroundStyle(.primary)
-                    Spacer()
+                let heading = typeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                    : AnyLayout(HStackLayout(spacing: 6))
+                heading {
+                    Label {
+                        Text(L10n.daypart(idx))
+                            .font(.subheadline.weight(.bold))
+                            .foregroundStyle(.primary)
+                    } icon: {
+                        Image(systemName: blockIcons[idx])
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(selected ? tileColor : Palette.muted)
+                            .symbolEffect(.bounce.up.byLayer, value: selected)
+                            .symbolEffectsRemoved(reduceMotion)
+                    }
+                    if !typeSize.isAccessibilitySize { Spacer(minLength: 4) }
                     Text(L10n.sharePercent(share, maxFractionDigits: 0))
                         .font(.caption.weight(.bold))
                         .monospacedDigit()
-                        .foregroundStyle(selected ? Palette.accent : Palette.muted)
+                        .foregroundStyle(selected ? Color.primary : Palette.muted)
+                        .fixedSize(horizontal: true, vertical: false)
                 }
 
                 if fillsHeight && layoutMode == .daypartsOnly {
@@ -398,11 +416,11 @@ struct CircadianChronometerSection: View {
                 }
 
                 Text(sec > 0 ? duration(sec) : L10n.tr("common.no_record"))
-                    .font(.system(size: (fillsHeight && layoutMode == .daypartsOnly) ? 20 : 17, weight: .bold, design: .rounded))
+                    .font(typeSize.isAccessibilitySize ? .headline.weight(.bold) : .system(size: fillsHeight && layoutMode == .daypartsOnly ? 20 : 17, weight: .bold, design: .rounded))
                     .monospacedDigit()
                     .foregroundStyle(sec > 0 ? .primary : Palette.muted)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.76)
+                    .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
+                    .minimumScaleFactor(typeSize.isAccessibilitySize ? 1 : 0.76)
                     .frame(minHeight: (fillsHeight && layoutMode == .daypartsOnly) ? 26 : 22, alignment: .leading)
 
                 if fillsHeight && layoutMode == .daypartsOnly {

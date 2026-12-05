@@ -1,5 +1,6 @@
 import SwiftUI
 import Charts
+import UIKit
 
 struct ListeningSignature: Sendable {
     let hours: [Double]
@@ -91,7 +92,7 @@ struct OverviewStage: View {
     let devices: [DeviceListeningTotal]
     var selectedHeadphone: Headphones? = nil
     var deviceZoomNamespace: Namespace.ID? = nil
-    let onOpenChart: (ChartStudioSection) -> Void
+    let chartZoomNamespace: Namespace.ID
     let duration: (Double) -> String
     var onInspectDevice: ((DeviceListeningTotal, DeviceZoomOrigin) -> Void)? = nil
     let onRefresh: () async -> Void
@@ -131,7 +132,7 @@ struct OverviewStage: View {
                     report: report,
                     signature: signature,
                     stacked: ctx.isWideUnfolded,
-                    onOpenChart: onOpenChart
+                    chartZoomNamespace: chartZoomNamespace
                 )
                     .dashboardColumn(ctx.isWideUnfolded ? .rowTrailing : .fullWidth)
 
@@ -254,22 +255,11 @@ struct OverviewStage: View {
 }
 
 
-struct ListeningChartCardBounds: PreferenceKey {
-    static var defaultValue: [ChartStudioSection: Anchor<CGRect>] { [:] }
-
-    static func reduce(
-        value: inout [ChartStudioSection: Anchor<CGRect>],
-        nextValue: () -> [ChartStudioSection: Anchor<CGRect>]
-    ) {
-        value.merge(nextValue(), uniquingKeysWith: { _, newer in newer })
-    }
-}
-
 struct ListeningChartLinks: View {
     let report: ListeningReport?
     let signature: ListeningSignature?
     var stacked = false
-    let onOpenChart: (ChartStudioSection) -> Void
+    let chartZoomNamespace: Namespace.ID
 
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -284,7 +274,7 @@ struct ListeningChartLinks: View {
         layout {
             chartLink(.trend, symbol: "chart.xyaxis.line", detail: trendDetail)
             chartLink(.clock, symbol: "clock", detail: clockDetail)
-            chartLink(.calendar, symbol: "calendar", detail: L10n.tr("calendar.day_sheet_title"))
+            chartLink(.calendar, symbol: "calendar", detail: L10n.tr("calendar.daily_listening"))
         }
         .frame(maxWidth: .infinity)
     }
@@ -304,10 +294,9 @@ struct ListeningChartLinks: View {
     }
 
     private func chartLink(_ section: ChartStudioSection, symbol: String, detail: String) -> some View {
-        Button {
-            onOpenChart(section)
-        } label: {
-            SculptedBentoCard(padding: 12, cornerRadius: 20, spacing: 6) {
+        let cornerRadius: CGFloat = 20
+        return NavigationLink(value: section) {
+            SculptedBentoCard(padding: 12, cornerRadius: cornerRadius, spacing: 6) {
                 HStack(spacing: 6) {
                     Image(systemName: symbol)
                         .font(.subheadline.weight(.semibold))
@@ -337,10 +326,15 @@ struct ListeningChartLinks: View {
                     .lineLimit(usesRows ? nil : 1)
                     .minimumScaleFactor(0.72)
             }
-            .contentShape(RoundedRectangle(cornerRadius: 20))
+            .contentShape(RoundedRectangle(cornerRadius: cornerRadius))
         }
         .buttonStyle(TactileCardPressStyle(reduceMotion: reduceMotion, scale: 0.97))
-        .anchorPreference(key: ListeningChartCardBounds.self, value: .bounds) { [section: $0] }
+        .matchedZoomSource(
+            id: section,
+            cornerRadius: cornerRadius,
+            namespace: chartZoomNamespace,
+            surfaceColor: Palette.surface
+        )
         .accessibilityLabel(section.localizedTitle)
         .accessibilityValue(detail)
         .accessibilityIdentifier("listening-chart-\(section)")
@@ -562,117 +556,53 @@ struct AcousticPersonaCard: View {
     }
 }
 
-// MARK: - Centered Apple-Style Dynamic Carousel Page Indicator (Scales Outer Dots Gracefully for Many Devices)
+// MARK: - Headphone Carousel Page Control
 
-struct AcousticPageIndicator: View {
+struct AcousticPageIndicator: UIViewRepresentable {
     let ids: [String]
     let activeID: String
-    var identifierPrefix: String = "hero-stage-dot"
     let labelForID: (String) -> String
     let onSelect: (String) -> Void
 
-    @Environment(\.colorScheme) private var scheme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var pillWidth: CGFloat = 0
-    @State private var isScrubbing = false
-    @State private var lastScrubIndex: Int?
-
-    private let maxVisible = 7
-
-    private var activeIndex: Int {
-        ids.firstIndex(of: activeID) ?? 0
+    func makeCoordinator() -> Coordinator {
+        Coordinator()
     }
 
-    private var visibleRange: Range<Int> {
-        guard ids.count > maxVisible else { return 0..<ids.count }
-        let half = maxVisible / 2
-        let clampedStart = min(max(0, activeIndex - half), ids.count - maxVisible)
-        return clampedStart..<(clampedStart + maxVisible)
+    func makeUIView(context: Context) -> UIPageControl {
+        let control = UIPageControl()
+        control.hidesForSinglePage = true
+        control.backgroundStyle = .prominent
+        control.addTarget(context.coordinator, action: #selector(Coordinator.selectPage(_:)), for: .valueChanged)
+        return control
     }
 
-    private func dotScale(for index: Int, in range: Range<Int>) -> CGFloat {
-        guard ids.count > maxVisible else { return index == activeIndex ? 1.0 : 0.86 }
-        let hasMoreLeft = range.lowerBound > 0
-        let hasMoreRight = range.upperBound < ids.count
-        if hasMoreLeft && index == range.lowerBound { return 0.52 }
-        if hasMoreLeft && index == range.lowerBound + 1 { return 0.76 }
-        if hasMoreRight && index == range.upperBound - 1 { return 0.52 }
-        if hasMoreRight && index == range.upperBound - 2 { return 0.76 }
-        return index == activeIndex ? 1.0 : 0.86
-    }
-
-    private func indexForLocation(_ x: CGFloat) -> Int {
-        guard ids.count > 1, pillWidth > 0 else { return 0 }
-        let inset: CGFloat = 10
-        let usable = max(1, pillWidth - inset * 2)
-        let frac = min(max((x - inset) / usable, 0), 1)
-        return min(ids.count - 1, max(0, Int((frac * CGFloat(ids.count - 1)).rounded())))
-    }
-
-    var body: some View {
-        let range = visibleRange
-        HStack {
-            Spacer(minLength: 0)
-            HStack(spacing: 8) {
-                ForEach(Array(range), id: \.self) { idx in
-                    let id = ids[idx]
-                    let active = idx == activeIndex
-                    let scale = dotScale(for: idx, in: range)
-                    Button {
-                        onSelect(id)
-                    } label: {
-                        Circle()
-                            .fill(active ? Palette.accent : (scheme == .dark ? Color.white.opacity(0.28) : Color.black.opacity(0.20)))
-                            .frame(width: 7.5, height: 7.5)
-                            .scaleEffect(scale)
-                            .frame(width: 14, height: 22)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(labelForID(id))
-                    .accessibilityAddTraits(active ? .isSelected : [])
-                    .accessibilityIdentifier("\(identifierPrefix)-\(id)")
-                }
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 3)
-            .background(
-                (scheme == .dark
-                 ? Color.white.opacity(isScrubbing ? 0.14 : 0.08)
-                 : Color.black.opacity(isScrubbing ? 0.08 : 0.045)),
-                in: Capsule()
-            )
-            .scaleEffect(isScrubbing ? 1.07 : 1.0)
-            .onGeometryChange(for: CGFloat.self) { proxy in
-                proxy.size.width
-            } action: { newWidth in
-                pillWidth = newWidth
-            }
-            .contentShape(Capsule())
-            .highPriorityGesture(
-                DragGesture(minimumDistance: 6, coordinateSpace: .local)
-                    .onChanged { value in
-                        if !isScrubbing {
-                            isScrubbing = true
-                            lastScrubIndex = activeIndex
-                        }
-                        let target = indexForLocation(value.location.x)
-                        if target != lastScrubIndex, ids.indices.contains(target) {
-                            lastScrubIndex = target
-                            TactileEngine.shared.dialTick(intensityNormalized: 0.55)
-                            onSelect(ids[target])
-                        }
-                    }
-                    .onEnded { _ in
-                        isScrubbing = false
-                        lastScrubIndex = nil
-                    }
-            )
-            .animation(reduceMotion ? nil : Motion.snappy, value: activeIndex)
-            .animation(reduceMotion ? nil : Motion.tactile, value: isScrubbing)
-            Spacer(minLength: 0)
+    func updateUIView(_ control: UIPageControl, context: Context) {
+        context.coordinator.ids = ids
+        context.coordinator.onSelect = onSelect
+        control.numberOfPages = ids.count
+        control.currentPage = ids.firstIndex(of: activeID) ?? 0
+        control.currentPageIndicatorTintColor = UIColor(Palette.accent)
+        control.accessibilityLabel = L10n.tr("tab.headphones")
+        control.accessibilityIdentifier = "gear-page-control"
+        if ids.indices.contains(control.currentPage) {
+            let name = labelForID(ids[control.currentPage])
+            control.accessibilityValue = "\(name), \(control.currentPage + 1) / \(ids.count)"
         }
-        .frame(maxWidth: .infinity)
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: UIPageControl, context: Context) -> CGSize? {
+        let width = max(44, uiView.size(forNumberOfPages: ids.count).width)
+        return CGSize(width: min(width, proposal.width ?? width), height: 44)
+    }
+
+    @MainActor final class Coordinator: NSObject {
+        var ids: [String] = []
+        var onSelect: (String) -> Void = { _ in }
+
+        @objc func selectPage(_ sender: UIPageControl) {
+            guard ids.indices.contains(sender.currentPage) else { return }
+            onSelect(ids[sender.currentPage])
+        }
     }
 }
 

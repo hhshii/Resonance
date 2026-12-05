@@ -1,11 +1,6 @@
 import SwiftUI
 import UIKit
 
-private struct TimingDaySelection: Identifiable {
-    let day: Int
-    var id: Int { day }
-}
-
 private struct TimingDistribution {
     let hours: [Double] // 7 * 24 = 168 hourly buckets
     let dayTotals: [Double]
@@ -98,6 +93,7 @@ struct TimingExplorer: View {
     private let duration: (Double) -> String
     private let layoutMode: TimingExplorerLayoutMode
     private let fillsHeight: Bool
+    private let onOpenDay: (Int) -> Void
 
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -106,24 +102,28 @@ struct TimingExplorer: View {
     @Environment(\.locale) private var locale
     @Environment(\.appThemeColor) private var themeColor
 
-    @State private var selectedDay: Int?
-    @State private var selectedHour: Int?
+    @Binding private var selectedDay: Int?
+    @Binding private var selectedHour: Int?
     @State private var isScrubbing = false
-    @State private var openDay: TimingDaySelection?
-    @State private var expandedDay = 0
     @State private var entranceProgress: Double = 0
 
     init(
         report: ListeningReport,
         duration: @escaping (Double) -> String,
+        selectedDay: Binding<Int?>,
+        selectedHour: Binding<Int?>,
         layoutMode: TimingExplorerLayoutMode = .combined,
-        fillsHeight: Bool = false
+        fillsHeight: Bool = false,
+        onOpenDay: @escaping (Int) -> Void
     ) {
         self.report = report
         self.distribution = TimingDistribution(report: report)
         self.duration = duration
         self.layoutMode = layoutMode
         self.fillsHeight = fillsHeight
+        self.onOpenDay = onOpenDay
+        _selectedDay = selectedDay
+        _selectedHour = selectedHour
     }
 
     private var activeDay: Int {
@@ -164,27 +164,16 @@ struct TimingExplorer: View {
         let _ = themeColor
         let palette = tierPalette
 
-        Group {
-            switch layoutMode {
-            case .combined:
-                VStack(alignment: .leading, spacing: 16) {
-                    matrixCardView(palette: palette)
-                    comparison
-                }
-            case .matrixOnly:
+        switch layoutMode {
+        case .combined:
+            VStack(alignment: .leading, spacing: 16) {
                 matrixCardView(palette: palette)
-            case .comparisonOnly:
                 comparison
             }
-        }
-        .sheet(item: $openDay) { item in
-            TimingDayDetailSheet(
-                day: item.day,
-                report: report,
-                peakColor: palette.peak,
-                calendar: calendar,
-                duration: duration
-            )
+        case .matrixOnly:
+            matrixCardView(palette: palette)
+        case .comparisonOnly:
+            comparison
         }
     }
 
@@ -197,58 +186,13 @@ struct TimingExplorer: View {
         let hourShareOfDay = shownDayTotal > 0 ? shownSec / shownDayTotal : 0
         let dayName = L10n.weekdayShort(shownDay, calendar: calendar)
         let clockRange = String(format: "%02d:00–%02d:00", shownHour, shownHour + 1)
-        let detailLabel = L10n.tr("gear.open_profile")
-        let showDayDetail = selectedDay != nil
 
         SculptedBentoCard(padding: 20, cornerRadius: 28, spacing: 14, fillsHeight: fillsHeight) {
-            HStack(spacing: 8) {
-                Label {
-                    Text(L10n.tr("matrix.title"))
-                        .tracking(-0.2)
-                        .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
-                        .minimumScaleFactor(0.84)
-                } icon: {
-                    Image(systemName: "calendar")
-                        .foregroundStyle(palette.peak)
-                }
+            Label(L10n.tr("matrix.title"), systemImage: "calendar")
                 .font(.title3.weight(.semibold))
-                .layoutPriority(1)
                 .accessibilityAddTraits(.isHeader)
 
-                Spacer(minLength: 4)
-
-                if !typeSize.isAccessibilitySize {
-                    Button {
-                        guard let targetDay = selectedDay else { return }
-                        TactileEngine.shared.faderDetent()
-                        openDay = TimingDaySelection(day: targetDay)
-                    } label: {
-                        HStack(spacing: 3) {
-                            Text(detailLabel)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.85)
-                            Image(systemName: "chevron.right")
-                                .font(.caption2.weight(.bold))
-                        }
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(Palette.accent)
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 5)
-                        .background(Palette.accent.opacity(0.11), in: Capsule())
-                    }
-                    .buttonStyle(TactileCardPressStyle(reduceMotion: reduceMotion, scale: 0.95))
-                    .opacity(showDayDetail ? 1 : 0)
-                    .allowsHitTesting(showDayDetail)
-                    .accessibilityHidden(!showDayDetail)
-                    .accessibilityLabel("\(L10n.weekdayFull(shownDay, calendar: calendar)) \(detailLabel)")
-                    .accessibilityIdentifier("timing-open-day-detail")
-                }
-            }
-            .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: showDayDetail)
-            .contentShape(Rectangle())
-            .onTapGesture {
-                if isInspecting { resetSelection() }
-            }
+            weekdayControls
 
             // Live Apple-Health-Style Hero Readout (tap readout area while inspecting to reset calmly)
             VStack(alignment: .leading, spacing: 3) {
@@ -476,44 +420,70 @@ struct TimingExplorer: View {
         }
     }
 
-    // MARK: - Accessible Dynamic Type Fallback
-
-    private var accessibleGrid: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Picker("", selection: $expandedDay) {
+    private var weekdayControls: some View {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+            : AnyLayout(HStackLayout(spacing: 8))
+        return layout {
+            Picker(L10n.tr("matrix.weekday_picker"), selection: Binding(
+                get: { activeDay },
+                set: { day in
+                    TactileEngine.shared.faderDetent()
+                    selectedDay = day
+                    selectedHour = nil
+                }
+            )) {
                 ForEach(0..<7, id: \.self) { day in
-                    Text(L10n.weekdayShort(day, calendar: calendar)).tag(day)
+                    Text(L10n.weekdayFull(day, calendar: calendar)).tag(day)
                 }
             }
             .pickerStyle(.menu)
+            .labelsHidden()
+            .tint(.primary)
             .frame(minHeight: 44)
+            .accessibilityLabel(L10n.tr("matrix.weekday_picker"))
+            .accessibilityIdentifier("timing-weekday-picker")
 
+            if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
+
+            Button {
+                TactileEngine.shared.faderDetent()
+                onOpenDay(activeDay)
+            } label: {
+                HStack(spacing: 5) {
+                    Text(L10n.tr("matrix.hourly_detail_title"))
+                        .font(.subheadline.weight(.semibold))
+                    Image(systemName: "chevron.forward")
+                        .font(.caption.weight(.semibold))
+                        .accessibilityHidden(true)
+                }
+                .foregroundStyle(.primary)
+                .padding(.horizontal, 10)
+                .frame(minWidth: 44, minHeight: 44)
+                .background(Palette.innerWell, in: RoundedRectangle(cornerRadius: 12))
+            }
+            .buttonStyle(TactileCardPressStyle(reduceMotion: reduceMotion, scale: 0.96))
+            .accessibilityLabel("\(L10n.weekdayFull(activeDay, calendar: calendar)), \(L10n.tr("matrix.hourly_detail_title"))")
+            .accessibilityIdentifier("timing-open-day-detail")
+        }
+    }
+
+    private var accessibleGrid: some View {
+        VStack(alignment: .leading, spacing: 8) {
             ForEach(0..<4, id: \.self) { part in
                 let start = part * 6
-                let partSec = (start..<(start + 6)).reduce(0.0) { $0 + distribution.seconds(day: expandedDay, hour: $1) }
-                Button {
-                    TactileEngine.shared.faderDetent()
-                    openDay = TimingDaySelection(day: expandedDay)
-                } label: {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("\(L10n.daypart(part)) · \(String(format: "%02d–%02d", start, start + 6))")
-                                .font(.subheadline.weight(.medium))
-                                .foregroundStyle(.primary)
-                            Text(partSec > 0 ? duration(partSec) : L10n.tr("common.no_record"))
-                                .font(.body.weight(.semibold))
-                                .monospacedDigit()
-                                .foregroundStyle(partSec > 0 ? Palette.accent : Palette.muted)
-                        }
-                        Spacer()
-                        Image(systemName: "chevron.right")
-                            .font(.caption.weight(.bold))
-                            .foregroundStyle(Palette.subtleInk)
-                    }
-                    .padding(12)
-                    .background(Palette.innerWell, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                let partSec = (start..<(start + 6)).reduce(0.0) { $0 + distribution.seconds(day: activeDay, hour: $1) }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("\(L10n.daypart(part)) · \(String(format: "%02d–%02d", start, start + 6))")
+                        .font(.subheadline.weight(.medium))
+                    Text(partSec > 0 ? duration(partSec) : L10n.tr("common.no_record"))
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(Palette.muted)
                 }
-                .buttonStyle(.plain)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(12)
+                .background(Palette.innerWell, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .accessibilityElement(children: .combine)
             }
         }
     }
@@ -970,7 +940,7 @@ private struct WeekdayScheduleGestureOverlay: UIViewRepresentable {
 
 // MARK: - 24-Hour Weekday Detail Sheet
 
-private struct TimingDayDetailSheet: View {
+struct TimingDayDetailSheet: View {
     let day: Int
     let report: ListeningReport
     let peakColor: Color
