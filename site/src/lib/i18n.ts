@@ -26,74 +26,42 @@ export const LOCALE_OPTIONS: LocaleOption[] = [
 ];
 
 const STORAGE_KEY = "resonance.site.locale";
+const SIMPLE_LOCALES = ["en", "ja", "ko", "de", "fr", "es", "pt", "ru"] as const;
 
 export function normalizeLocaleTag(tag: string | null | undefined): LocaleCode | null {
   if (!tag) return null;
   const lower = tag.trim().toLowerCase().replace(/_/g, "-");
   if (!lower) return null;
-  if (
-    lower.startsWith("zh-hant") ||
-    lower.startsWith("zh-tw") ||
-    lower.startsWith("zh-hk") ||
-    lower.startsWith("zh-mo")
-  ) {
-    return "zh-Hant";
-  }
+  if (/^zh-(hant|tw|hk|mo)/.test(lower)) return "zh-Hant";
   if (lower.startsWith("zh")) return "zh-Hans";
-  if (lower.startsWith("en")) return "en";
-  if (lower.startsWith("ja")) return "ja";
-  if (lower.startsWith("ko")) return "ko";
-  if (lower.startsWith("de")) return "de";
-  if (lower.startsWith("fr")) return "fr";
-  if (lower.startsWith("es")) return "es";
-  if (lower.startsWith("pt")) return "pt";
-  if (lower.startsWith("ru")) return "ru";
-  return null;
+  return SIMPLE_LOCALES.find((code) => lower.startsWith(code)) ?? null;
 }
 
 export function detectInitialLocale(): LocaleCode {
   if (typeof window === "undefined") return "en";
-
   const param = normalizeLocaleTag(new URLSearchParams(window.location.search).get("lang"));
   if (param) return param;
-
   try {
     const saved = normalizeLocaleTag(window.localStorage.getItem(STORAGE_KEY));
     if (saved) return saved;
-  } catch {
-    // ignore private mode storage errors
-  }
+  } catch { /* ignore private mode storage errors */ }
 
-  const candidates =
-    Array.isArray(navigator.languages) && navigator.languages.length > 0
-      ? navigator.languages
-      : [navigator.language];
-
+  const candidates = Array.isArray(navigator.languages) && navigator.languages.length > 0
+    ? navigator.languages
+    : [navigator.language];
   for (const cand of candidates) {
     const matched = normalizeLocaleTag(cand);
     if (matched) return matched;
   }
-
   return "en";
 }
 
 export function saveLocalePreference(code: LocaleCode): void {
   try {
     window.localStorage.setItem(STORAGE_KEY, code);
-  } catch {
-    // ignore
-  }
+  } catch { /* ignore */ }
 }
 
 export const STRINGS: Record<LocaleCode, SiteStrings> = {
-  "zh-Hans": zhHans,
-  "zh-Hant": zhHant,
-  en,
-  ja,
-  ko,
-  de,
-  fr,
-  es,
-  pt,
-  ru,
+  "zh-Hans": zhHans, "zh-Hant": zhHant, en, ja, ko, de, fr, es, pt, ru,
 };

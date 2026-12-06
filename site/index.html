@@ -2,14 +2,15 @@
 <html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>耳机回声 · Resonance — 听见习惯，看见回声</title>
     <meta
       name="description"
       content="原生 iPhone 与 iPad 耳机音频统计应用（最低 iOS 18）。直读 Apple 健康已有耳机音频播放记录，100% 本地呈现播放时长、24 小时节律、等效声级与耳机档案。"
     />
     <meta name="apple-itunes-app" content="app-id=6839256369" />
-    <meta name="theme-color" content="#ffffff" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#fbfbfd" />
     <meta property="og:type" content="website" />
     <meta property="og:title" content="耳机回声 · Resonance" />
     <meta
@@ -20,6 +21,9 @@
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" type="image/png" href="/icon.png" />
     <link rel="apple-touch-icon" href="/icon.png" />
+    <script>
+      (function(){try{var t=localStorage.getItem("resonance-site-theme");if(t!=="light"&&t!=="dark")t=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";var c=t==="dark"?"#08090a":"#fbfbfd";var s=t==="dark"?"dark":"light only";document.documentElement.setAttribute("data-theme",t);document.documentElement.style.colorScheme=s;document.documentElement.style.backgroundColor=c;var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute("content",c);var cs=document.querySelector('meta[name="color-scheme"]');if(cs)cs.setAttribute("content",s)}catch(e){}})();
+    </script>
   </head>
   <body>
     <div id="root"></div>
