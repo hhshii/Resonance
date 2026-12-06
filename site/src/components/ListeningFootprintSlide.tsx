@@ -1,10 +1,11 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { AcousticAtmosphere, OpticalGrid } from "@/components/OpticalBackdrops";
+import { GlassCard } from "@/components/liquid-glass/glass-card";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import type { LocaleCode, SiteStrings } from "@/lib/i18n";
 import { ALL_HISTORY_DEMO } from "@/lib/showcase-data";
 
-// The annual preview groups 365 demo days into 98 consecutive 3–4 day periods.
-// Values are minutes per day. The detail chart uses the original twelve daily bars.
+// 365 demo days grouped into 98 consecutive 3–4 day periods (min/day); detail chart uses the last 12 days.
 const periodMeans = [
   18, 42, 67, 42, 18, 0, 42, 67, 89, 42, 18, 42, 67, 89,
   42, 67, 89, 67, 42, 18, 67, 89, 67, 89, 42, 18, 67, 89,
@@ -29,7 +30,6 @@ const periods = periodMeans.map((typicalMinutes, i) => {
   return { start: dateAt(start), end: dateAt(end - 1), mean, color: colors[Math.ceil(mean / 25)] };
 });
 const periodRows = Array.from({ length: 7 }, (_, row) => periods.slice(row * 14, (row + 1) * 14));
-// Six preceding calendar days seed the first seven-day mean, including zero-playback days.
 const detailDays = dailyMinutes.slice(6).map((minutes, i) => ({
   minutes,
   date: dateAt(detailStart + 6 + i),
@@ -50,10 +50,7 @@ function FootprintStats({ t, locale }: Props) {
   const percent = useMemo(() => new Intl.NumberFormat(locale, { style: "percent" }), [locale]);
 
   useEffect(() => {
-    if (reducedMotion) {
-      setProgress(1);
-      return;
-    }
+    if (reducedMotion) return setProgress(1);
     if (played.current || !ref.current || !("IntersectionObserver" in window)) return;
     let frame = 0;
     const observer = new IntersectionObserver(([entry]) => {
@@ -102,31 +99,33 @@ function FootprintChart({ t, locale }: Props) {
     minutes: new Intl.NumberFormat(locale, { style: "unit", unit: "minute", maximumFractionDigits: 1 }),
     quantity: new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }),
   }), [locale]);
-  const periodLabels = useMemo(() => periods.map(period =>
-    `${periodDate.formatRange(period.start, period.end)} · ${quantity.format(period.mean)}${labels.minPerDaySuffix}`
-  ), [periodDate, quantity, labels.minPerDaySuffix]);
+  const periodLabels = useMemo(
+    () => periods.map((p) => `${periodDate.formatRange(p.start, p.end)} · ${quantity.format(p.mean)}${labels.minPerDaySuffix}`),
+    [periodDate, quantity, labels.minPerDaySuffix],
+  );
   const active = detailDays[selectedDay];
 
   return (
-    <figure className="w-full max-w-[312px] rounded-[22px] bg-white/[0.06] p-4 ring-1 ring-white/[0.1]">
+    <GlassCard tint={0.54} blur={4} className="w-full max-w-[324px] rounded-[24px] p-4">
+      <figure className="m-0">
       <figcaption className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[11px]">
         <span id={`${id}-year`} className="font-medium text-white/90">{labels.heatmapTitle}</span>
         <span aria-hidden="true" className="flex items-center gap-1 text-[10px] text-[#9BB7EB]">
           {labels.heatmapLegendLow}
-          {colors.map(color => <span key={color} className="size-2 rounded-[2px]" style={{ backgroundColor: color }} />)}
+          {colors.map((color) => <span key={color} className="size-2 rounded-[2px]" style={{ backgroundColor: color }} />)}
           {labels.heatmapLegendHigh}
         </span>
       </figcaption>
-      <div className="relative mt-2" onPointerLeave={event => { if (event.pointerType === "mouse") setInspected(null); }}
-        onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setInspected(null); }}
-        onKeyDown={event => { if (event.key === "Escape") setInspected(null); }}>
+      <div className="relative mt-2" onPointerLeave={(e) => { if (e.pointerType === "mouse") setInspected(null); }}
+        onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setInspected(null); }}
+        onKeyDown={(e) => { if (e.key === "Escape") setInspected(null); }}>
         <table aria-labelledby={`${id}-year`} className="w-full table-fixed border-separate border-spacing-1">
           <tbody>{periodRows.map((row, r) => (
             <tr key={r}>{row.map((period, c) => {
               const index = r * 14 + c;
               return (
                 <td key={index} className="p-0">
-                  <label className="relative block cursor-pointer" onPointerEnter={event => { if (event.pointerType === "mouse") setInspected(index); }}>
+                  <label className="relative block cursor-pointer" onPointerEnter={(e) => { if (e.pointerType === "mouse") setInspected(index); }}>
                     <input type="radio" name={`${id}-period`} defaultChecked={index === 0} aria-label={periodLabels[index]}
                       onChange={() => setInspected(index)} onFocus={() => setInspected(index)} onClick={() => setInspected(index)}
                       className="peer absolute -inset-0.5 cursor-pointer opacity-0" />
@@ -151,7 +150,7 @@ function FootprintChart({ t, locale }: Props) {
           </svg>
           <div className="absolute inset-0 grid grid-cols-12">
             {detailDays.map((day, i) => (
-              <label key={i} className="relative cursor-pointer" onPointerEnter={event => { if (event.pointerType === "mouse") setSelectedDay(i); }}>
+              <label key={i} className="relative cursor-pointer" onPointerEnter={(e) => { if (e.pointerType === "mouse") setSelectedDay(i); }}>
                 <input type="radio" name={`${id}-day`} checked={selectedDay === i} onChange={() => setSelectedDay(i)}
                   aria-label={`${date.format(day.date)}, ${minutes.format(day.minutes)}, ${labels.averageLabel} ${minutes.format(day.mean)}`}
                   className="peer absolute inset-0 size-full cursor-pointer opacity-0" />
@@ -161,21 +160,28 @@ function FootprintChart({ t, locale }: Props) {
           </div>
         </fieldset>
       </div>
-    </figure>
+      </figure>
+    </GlassCard>
   );
 }
 
 export function ListeningFootprintSlide({ t, locale }: Props) {
   return (
-    <article id="highlight-card-1" data-slide aria-labelledby="footprint-heading" className="highlight-card bg-[#071530] text-white">
-      <div className="max-w-sm">
-        <h3 id="footprint-heading" className="text-[24px] leading-[1.16] font-semibold tracking-[-0.025em] sm:text-[32px]">
+    <article
+      id="highlight-card-1"
+      aria-labelledby="footprint-heading"
+      className="instrument-panel relative isolate overflow-hidden rounded-[28px] bg-[#061024] text-white ring-1 ring-white/[0.09]"
+    >
+      <AcousticAtmosphere variant="dark-footprint" />
+      <OpticalGrid cols={19} rows={11} cellSize={44} tone="dark" className="opacity-70" />
+      <div className="instrument-copy relative z-10 w-full min-w-0 max-w-md">
+        <h3 id="footprint-heading" className="text-[28px] leading-[1.12] font-semibold tracking-[-0.028em] sm:text-[38px]">
           {t.highlights.slide1Title1}<br />{t.highlights.slide1Title2}
         </h3>
-        <p className="mt-3 text-[14px] leading-relaxed text-[#BFD3F8] sm:text-[15px]">{t.highlights.slide1Body}</p>
+        <p className="mt-3.5 text-[15px] leading-relaxed text-[#BFD3F8] sm:text-[16px]">{t.highlights.slide1Body}</p>
         <FootprintStats t={t} locale={locale} />
       </div>
-      <div className="flex flex-1 items-center justify-center md:flex-none"><FootprintChart t={t} locale={locale} /></div>
+      <div className="relative z-10 flex w-full min-w-0 items-center justify-center"><FootprintChart t={t} locale={locale} /></div>
     </article>
   );
 }

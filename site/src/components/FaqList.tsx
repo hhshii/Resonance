@@ -1,47 +1,38 @@
-import { useId, useState } from "react";
-import { Reveal } from "@/components/AppleEffects";
+import { OpticalGrid } from "@/components/OpticalBackdrops";
+import {
+  GlassAccordion,
+  GlassAccordionContent,
+  GlassAccordionItem,
+  GlassAccordionTrigger,
+} from "@/components/liquid-glass/glass-accordion";
 import type { SiteStrings } from "@/lib/i18n";
-import "./faq.css";
 
-export function FaqList({ items, revealOnScroll = false }: {
+export function FaqList({ items }: {
   items: SiteStrings["support"]["faqs"];
   revealOnScroll?: boolean;
 }) {
-  const prefix = useId();
-  const [openId, setOpenId] = useState("no-data");
-  const Row = revealOnScroll ? Reveal : "div";
+  const defaultOpen = items[0] ? [items[0].id] : [];
+
   return (
-    <div className="divide-y divide-black/[0.09] border-y border-black/[0.09]">
-      {items.map((item) => {
-        const open = openId === item.id;
-        const answerId = `${prefix}-${item.id}`;
-        return (
-          <Row key={item.id}>
-            <button
-              type="button"
-              id={`${answerId}-button`}
-              aria-expanded={open}
-              aria-controls={answerId}
-              onClick={() => setOpenId(open ? "" : item.id)}
-              className="faq-question flex w-full items-center justify-between gap-6 py-5 text-left text-[16px] font-semibold tracking-[-0.01em] text-[#1D1D1F] sm:text-[18px]"
-            >
-              <span>{item.q}</span>
-              <span aria-hidden="true" className="faq-mark" />
-            </button>
-            <div
-              id={answerId}
-              role="region"
-              aria-labelledby={`${answerId}-button`}
-              inert={!open}
-              className="faq-answer"
-            >
-              <div className="min-h-0 overflow-hidden">
-                <p className="pb-5 text-[14px] leading-[1.7] text-[#515154]">{item.a}</p>
-              </div>
-            </div>
-          </Row>
-        );
-      })}
+    <div className="relative isolate overflow-hidden rounded-[28px] py-3 sm:py-4">
+      <OpticalGrid cols={17} rows={11} cellSize={44} tone="auto" />
+      <GlassAccordion
+        variant="tiles"
+        defaultValue={defaultOpen}
+        keepMounted
+        className="w-full"
+      >
+        {items.map((item) => (
+          <GlassAccordionItem key={item.id} value={item.id} className="px-5 sm:px-6">
+            <GlassAccordionTrigger className="py-5 text-left text-[15px] font-semibold tracking-[-0.01em] sm:text-[17px]">
+              {item.q}
+            </GlassAccordionTrigger>
+            <GlassAccordionContent className="pb-5 text-[14px] leading-[1.7] text-(--fg-muted)">
+              {item.a}
+            </GlassAccordionContent>
+          </GlassAccordionItem>
+        ))}
+      </GlassAccordion>
     </div>
   );
 }

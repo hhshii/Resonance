@@ -1,34 +1,75 @@
 @import "tailwindcss";
 @import "@fontsource-variable/inter";
 
+@custom-variant dark (&:where(.dark, .dark *, [data-theme="dark"], [data-theme="dark"] *));
+
+@font-face {
+  font-family: "Geist";
+  src: url("../node_modules/geist/dist/fonts/geist-sans/Geist-Variable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Geist Mono";
+  src: url("../node_modules/geist/dist/fonts/geist-mono/GeistMono-Variable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root {
+  color-scheme: light dark;
   --apple-blue: #0071e3;
   --apple-blue-hover: #0077ed;
   --apple-ink: #1d1d1f;
   --apple-muted: #6e6e73;
   --apple-surface: #f5f5f7;
+  --bg: #fbfbfd;
+  --site-nav-row-height: 3.5rem;
+  --surface: #ffffff;
+  --surface-subtle: #f3f4f7;
+  --fg: #0b0c0e;
+  --fg-muted: #5a5e68;
+  --fg-subtle: #838894;
+  --rail: rgba(15, 23, 42, 0.085);
+  --hairline: rgba(15, 23, 42, 0.075);
+  --accent: #0071e3;
   --apple-ease: cubic-bezier(0.22, 1, 0.36, 1);
   --apple-spring-out: cubic-bezier(0.23, 1, 0.32, 1);
   --section-arrival-time: 680ms;
   --artwork-arrival-time: 840ms;
   --feature-arrival-time: 1000ms;
-  /* Keep the middle of the movement visible through the second half. */
   --showcase-ease: cubic-bezier(0.38, 0.16, 0.55, 0.88);
+}
+
+@media (min-width: 40rem) {
+  :root { --site-nav-row-height: 3.75rem; }
+}
+
+[data-theme="light"] {
+  color-scheme: light only;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #08090a;
+  --surface: #111317;
+  --surface-subtle: #15181e;
+  --fg: #f5f5f7;
+  --fg-muted: #9b9fa9;
+  --fg-subtle: #6e7380;
+  --rail: rgba(255, 255, 255, 0.1);
+  --hairline: rgba(255, 255, 255, 0.085);
+  --accent: #3291ff;
 }
 
 @layer base {
   html {
-    font-family:
-      -apple-system,
-      BlinkMacSystemFont,
-      "SF Pro Display",
-      "SF Pro Text",
-      "Inter Variable",
-      "PingFang SC",
-      "Hiragino Sans GB",
-      sans-serif;
-    color: var(--apple-ink);
-    background-color: #ffffff;
+    font-family: "Geist", -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Inter Variable", "PingFang SC", "Hiragino Sans GB", sans-serif;
+    color: var(--fg);
+    background-color: var(--bg);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
@@ -37,84 +78,128 @@
   body {
     margin: 0;
     overflow-x: clip;
-    background-color: #ffffff;
-    color: var(--apple-ink);
+    background-color: var(--bg);
+    color: var(--fg);
   }
 
-  code,
-  kbd,
-  samp,
-  pre {
-    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  code, kbd, samp, pre, .font-mono {
+    font-family: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   }
-
-  ::selection {
-    background: rgba(0, 113, 227, 0.18);
-    color: inherit;
-  }
+  ::selection { background: rgba(0, 113, 227, 0.22); color: inherit; }
+  [data-theme="dark"] ::selection { background: rgba(50, 145, 255, 0.34); color: #ffffff; }
 }
 
-.font-num {
-  font-variant-numeric: tabular-nums;
-}
+.font-num { font-variant-numeric: tabular-nums; }
 
-/* Apple Optical Display Typography */
-.apple-display {
-  font-size: clamp(2.45rem, 6.2vw, 4.75rem);
-  line-height: 1.06;
-  letter-spacing: -0.03em;
+/* Architectural vertical rail frame matching Liquid Glass UI gallery */
+.glass-rail-shell {
+  position: relative;
+  margin-inline: auto;
+  width: min(calc(100% - 1.5rem), 1320px);
+  border-inline: 1px solid var(--rail);
+}
+@media (min-width: 40rem) {
+  .glass-rail-shell { width: min(calc(100% - 3rem), 1320px); }
+}
+.border-rail { border-color: var(--rail); }
+.divide-rail > :not(:last-child) { border-color: var(--rail); }
+
+/* Monumental Liquid Glass Optical Typography */
+.glass-display {
+  font-size: clamp(min(2.5rem, 10vw), min(6.8vw, 12svh), 5.75rem);
+  line-height: 1.02;
+  letter-spacing: -0.032em;
   font-weight: 600;
   font-optical-sizing: auto;
+  overflow-wrap: anywhere;
   text-wrap: balance;
 }
 
-.apple-section-title {
-  font-size: clamp(1.85rem, 4.2vw, 3.25rem);
-  line-height: 1.1;
+.instrument-panel {
+  display: grid;
+  align-items: center;
+  justify-items: center;
+  gap: clamp(2rem, 4vw, 3.5rem);
+  padding: clamp(1.75rem, 4vw, 3rem);
+}
+
+.instrument-copy {
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 48rem) {
+  .instrument-panel {
+    min-block-size: 34rem;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@keyframes showcase-enter {
+  from { opacity: 0.45; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes segment-highlight {
+  from { opacity: 0.55; transform: scale(0.95); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .instrument-copy {
+    animation: showcase-enter 280ms var(--apple-ease) both;
+  }
+  .glass-segment-highlight {
+    animation: segment-highlight 150ms var(--apple-ease) both;
+  }
+}
+.glass-h2 {
+  font-size: clamp(1.9rem, 4.2vw, 3.25rem);
+  line-height: 1.08;
   letter-spacing: -0.028em;
   font-weight: 600;
   font-optical-sizing: auto;
   text-wrap: balance;
 }
-
-.apple-scrub-copy {
-  font-size: clamp(1.5rem, 3.5vw, 2.7rem);
-  line-height: 1.24;
-  letter-spacing: -0.024em;
-  font-weight: 600;
+.glass-lead {
+  font-size: clamp(1.0625rem, 1.8vw, 1.25rem);
+  line-height: 1.55;
+  text-wrap: pretty;
 }
 
-.reading-wave {
-  position: relative;
-  width: clamp(136px, 20vw, 190px);
-  margin-bottom: 24px;
-  color: #bccadb;
+/* Apple Optical Display Typography */
+.apple-display, .apple-section-title, .apple-scrub-copy { font-weight: 600; }
+.apple-display, .apple-section-title { font-optical-sizing: auto; text-wrap: balance; }
+.apple-display { font-size: clamp(2.45rem, 6.2vw, 4.75rem); line-height: 1.06; letter-spacing: -0.03em; }
+.apple-section-title { font-size: clamp(1.85rem, 4.2vw, 3.25rem); line-height: 1.1; letter-spacing: -0.028em; }
+.apple-scrub-copy { font-size: clamp(1.5rem, 3.5vw, 2.7rem); line-height: 1.24; letter-spacing: -0.024em; }
+
+.reading-wave { position: relative; width: clamp(136px, 20vw, 190px); margin-bottom: 24px; color: rgba(15, 23, 42, 0.16); }
+[data-theme="dark"] .reading-wave { color: rgba(255, 255, 255, 0.22); }
+.reading-wave svg { display: block; width: 100%; fill: none; stroke: currentColor; stroke-width: 2.8; stroke-linecap: round; }
+.reading-wave-window { position: absolute; inset: 0; overflow: hidden; color: var(--accent); }
+
+@keyframes landing-rise {
+  from {
+    opacity: 0;
+    filter: blur(10px);
+    transform: translateY(var(--landing-rise, 12px));
+  }
 }
-.reading-wave svg {
-  display: block;
-  width: 100%;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2.8;
-  stroke-linecap: round;
-}
-.reading-wave-window {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  color: var(--apple-blue);
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-landing-enter] :is(.landing-headline, .landing-lead, .landing-slider, .landing-details) {
+    animation: landing-rise 1s ease both;
+  }
+  [data-landing-enter] .landing-headline { --landing-rise: 20%; animation-delay: 400ms; }
+  [data-landing-enter] .landing-lead { animation-delay: 600ms; }
+  [data-landing-enter] .landing-slider { animation-delay: 750ms; }
+  [data-landing-enter] .landing-details { animation-delay: 900ms; }
 }
 
 /* Entry runs on a clock after visibility is confirmed. Only the children move. */
 @keyframes artwork-arrival {
-  from {
-    opacity: var(--entry-opacity, 0.55);
-    transform: translateY(16px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
+  from { opacity: var(--entry-opacity, 0.55); transform: translateY(16px); }
+  to { opacity: 1; transform: none; }
 }
 
 @keyframes waveform-arrival {
@@ -138,17 +223,12 @@
   .hero-intro[data-entry="visible"] > *,
   .reading-passage[data-entry="visible"] .reading-line[data-entry="visible"] .apple-scrub-copy,
   .apple-reveal[data-entry="visible"] > .reveal-content {
-    animation: artwork-arrival var(--entry-time, var(--section-arrival-time)) var(--showcase-ease)
-      var(--entry-delay, 0ms) backwards;
+    animation: artwork-arrival var(--entry-time, var(--section-arrival-time)) var(--showcase-ease) var(--entry-delay, 0ms) backwards;
   }
 
-  /* Move the window and its artwork equally in opposite directions. The blue
-     bars line up with the grey bars throughout the reveal without repainting the SVG. */
   .reading-wave-window { --wave-offset: -100%; }
   .reading-wave-fill { --wave-offset: 100%; }
-  .reading-passage[data-entry="waiting"] :is(.reading-wave-window, .reading-wave-fill) {
-    transform: translateX(var(--wave-offset));
-  }
+  .reading-passage[data-entry="waiting"] :is(.reading-wave-window, .reading-wave-fill) { transform: translateX(var(--wave-offset)); }
   .reading-passage[data-entry="visible"] :is(.reading-wave-window, .reading-wave-fill) {
     animation: waveform-arrival var(--feature-arrival-time) var(--showcase-ease);
   }
@@ -160,90 +240,71 @@
   }
 }
 
-/* Apple Translucent Local Nav */
-.apple-local-nav {
-  background: rgba(255, 255, 255, 0.78);
-  -webkit-backdrop-filter: saturate(180%) blur(20px);
-  backdrop-filter: saturate(180%) blur(20px);
-  transition:
-    border-color 220ms ease-out,
-    background-color 220ms ease-out;
+/* Safari samples the opaque header at the top of the viewport for its status bar. */
+.apple-site-header {
+  background-color: var(--bg);
+}
+@media (min-width: 48rem) {
+  .apple-site-header {
+    background-color: rgba(251, 251, 253, 0.82);
+    -webkit-backdrop-filter: saturate(180%) blur(20px);
+    backdrop-filter: saturate(180%) blur(20px);
+  }
+  [data-theme="dark"] .apple-site-header {
+    background-color: rgba(8, 9, 10, 0.82);
+  }
 }
 
-.apple-local-nav-dark {
-  background: rgba(12, 12, 14, 0.78);
-  -webkit-backdrop-filter: saturate(180%) blur(20px);
-  backdrop-filter: saturate(180%) blur(20px);
-  transition:
-    border-color 220ms ease-out,
-    background-color 220ms ease-out;
-}
+/* Keep the document still on phones so Safari has no scrolling content to sample above the header. */
+@media (width < 48rem), (hover: none) and (pointer: coarse) and (height < 32rem) {
+  html,
+  body,
+  #root {
+    height: 100%;
+    overflow: hidden;
+    overscroll-behavior-y: none;
+  }
 
-@media (width < 48rem) {
-  .apple-local-nav,
-  .apple-local-nav-dark {
+  .site-layout {
+    height: 100dvh;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .site-layout > .apple-site-header {
+    position: relative;
+    background-color: var(--bg);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
-  .apple-local-nav { background: rgb(255 255 255 / 97%); }
-  .apple-local-nav-dark { background: rgb(12 12 14 / 97%); }
-}
 
-.nav-reading-progress {
-  transform: scaleX(0);
-}
-@keyframes nav-reading-progress {
-  from { transform: scaleX(0); }
-  to { transform: scaleX(1); }
-}
-@supports (animation-timeline: scroll(root block)) and (animation-range: 24px 100%) {
-  .nav-reading-progress {
-    animation: nav-reading-progress auto linear both;
-    animation-timeline: scroll(root block);
-    animation-range: 24px 100%;
+  .site-content {
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior-y: none;
+  }
+
+  .site-content > .site-main {
+    flex: 1 0 auto;
+    overflow: visible;
   }
 }
 
-/* Instant pointer-down physical response (Apple Fluid Interfaces §1) */
 .apple-press {
-  transition:
-    transform 130ms var(--apple-spring-out),
-    background-color 180ms ease-out,
-    border-color 180ms ease-out,
-    color 180ms ease-out,
-    opacity 180ms ease-out;
+  transition: transform 130ms var(--apple-spring-out), background-color 180ms ease-out, border-color 180ms ease-out, color 180ms ease-out, opacity 180ms ease-out;
 }
-.apple-press:active {
-  transform: scale(0.975);
-  transition-duration: 70ms;
-}
+.apple-press:active { transform: scale(0.975); transition-duration: 70ms; }
 
-/* Clean hidden scrollbar for Apple Highlights Horizontal Carousel */
-.apple-carousel {
-  position: relative;
-  scrollbar-width: none;
-  -ms-overflow-style: none;
-  -webkit-overflow-scrolling: touch;
-}
-.apple-carousel::-webkit-scrollbar {
-  display: none;
-}
+.apple-carousel { position: relative; scrollbar-width: none; -ms-overflow-style: none; -webkit-overflow-scrolling: touch; }
+.apple-carousel::-webkit-scrollbar { display: none; }
 
-/* Reduced Motion & Reduced Transparency (Apple HIG §14) */
 @media (prefers-reduced-motion: reduce) {
-  .apple-press:active {
-    transform: none !important;
-  }
+  .apple-press:active { transform: none !important; }
 }
 
 @media (prefers-reduced-transparency: reduce) {
-  .apple-local-nav {
-    background: #ffffff;
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-  }
-  .apple-local-nav-dark {
-    background: #0c0c0e;
+  .apple-site-header {
+    background: var(--bg);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
