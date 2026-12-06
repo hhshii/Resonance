@@ -9,69 +9,44 @@ enum AppQuickAction: String, CaseIterable, Sendable {
     case trend = "app.fawen.resonance.quickaction.trend"
     case headphones = "app.fawen.resonance.quickaction.headphones"
 
-    var localizedTitle: String {
+    private var metadata: (title: String, icon: String) {
         switch self {
-        case .poster: L10n.tr("quick_action.poster.title")
-        case .clock: L10n.tr("quick_action.clock.title")
-        case .trend: L10n.tr("quick_action.trend.title")
-        case .headphones: L10n.tr("quick_action.headphones.title")
+        case .poster: (L10n.tr("quick_action.poster.title"), "square.and.arrow.up")
+        case .clock: (L10n.tr("quick_action.clock.title"), "clock")
+        case .trend: (L10n.tr("quick_action.trend.title"), "chart.xyaxis.line")
+        case .headphones: (L10n.tr("quick_action.headphones.title"), "airpodspro")
         }
     }
 
-    var systemImageName: String {
-        switch self {
-        case .poster: "square.and.arrow.up"
-        case .clock: "clock"
-        case .trend: "chart.xyaxis.line"
-        case .headphones: "airpodspro"
-        }
-    }
-
+    var localizedTitle: String { metadata.title }
+    var systemImageName: String { metadata.icon }
     func makeShortcutItem() -> UIApplicationShortcutItem {
-        UIApplicationShortcutItem(
-            type: rawValue,
-            localizedTitle: localizedTitle,
-            localizedSubtitle: nil,
-            icon: UIApplicationShortcutIcon(systemImageName: systemImageName)
-        )
+        let info = metadata
+        return UIApplicationShortcutItem(type: rawValue, localizedTitle: info.title, localizedSubtitle: nil, icon: UIApplicationShortcutIcon(systemImageName: info.icon))
     }
 }
 
-enum BriefingNotificationRoute: String, Sendable {
-    case daily = "daily"
-    case weekly = "weekly"
-    case monthly = "monthly"
-}
+enum BriefingNotificationRoute: String, Sendable { case daily, weekly, monthly }
 
 @Observable
 @MainActor final class AppLaunchRouter {
     static let shared = AppLaunchRouter()
-
     var pendingQuickAction: AppQuickAction?
     var pendingBriefingRoute: BriefingNotificationRoute?
-
     private init() {}
 
-    func registerHomeScreenShortcuts() {
-        UIApplication.shared.shortcutItems = AppQuickAction.allCases.map { $0.makeShortcutItem() }
-    }
-
+    func registerHomeScreenShortcuts() { UIApplication.shared.shortcutItems = AppQuickAction.allCases.map { $0.makeShortcutItem() } }
     @discardableResult
     func handleShortcutItem(_ shortcutItem: UIApplicationShortcutItem) -> Bool {
         guard let action = AppQuickAction(rawValue: shortcutItem.type) else { return false }
         pendingQuickAction = action
         return true
     }
-
-    func enqueueBriefingRoute(_ route: BriefingNotificationRoute) {
-        pendingBriefingRoute = route
-    }
-
+    func enqueueBriefingRoute(_ route: BriefingNotificationRoute) { pendingBriefingRoute = route }
     func consumeQuickAction() -> AppQuickAction? {
         defer { pendingQuickAction = nil }
         return pendingQuickAction
     }
-
     func consumeBriefingRoute() -> BriefingNotificationRoute? {
         defer { pendingBriefingRoute = nil }
         return pendingBriefingRoute
@@ -79,68 +54,30 @@ enum BriefingNotificationRoute: String, Sendable {
 }
 
 final class ResonanceAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
-    func application(
-        _ application: UIApplication,
-        didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
-    ) -> Bool {
+    func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         UNUserNotificationCenter.current().delegate = self
-        Task { @MainActor in
-            AppLaunchRouter.shared.registerHomeScreenShortcuts()
-        }
+        Task { @MainActor in AppLaunchRouter.shared.registerHomeScreenShortcuts() }
         return true
     }
-
-    func application(
-        _ application: UIApplication,
-        configurationForConnecting connectingSceneSession: UISceneSession,
-        options: UIScene.ConnectionOptions
-    ) -> UISceneConfiguration {
-        let configuration = UISceneConfiguration(name: nil, sessionRole: connectingSceneSession.role)
-        configuration.delegateClass = ResonanceSceneDelegate.self
-        return configuration
+    func application(_ application: UIApplication, configurationForConnecting connectingSceneSession: UISceneSession, options: UIScene.ConnectionOptions) -> UISceneConfiguration {
+        let config = UISceneConfiguration(name: nil, sessionRole: connectingSceneSession.role)
+        config.delegateClass = ResonanceSceneDelegate.self
+        return config
     }
-
-    nonisolated func userNotificationCenter(
-        _ center: UNUserNotificationCenter,
-        willPresent notification: UNNotification
-    ) async -> UNNotificationPresentationOptions {
-        [.banner, .list, .sound]
-    }
-
-    nonisolated func userNotificationCenter(
-        _ center: UNUserNotificationCenter,
-        didReceive response: UNNotificationResponse
-    ) async {
-        let userInfo = response.notification.request.content.userInfo
-        let rawRoute = userInfo["resonanceBriefingRoute"] as? String
-        let route = rawRoute.flatMap(BriefingNotificationRoute.init(rawValue:)) ?? .weekly
-        await MainActor.run {
-            AppLaunchRouter.shared.enqueueBriefingRoute(route)
-        }
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions { [.banner, .list, .sound] }
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+        let route = (response.notification.request.content.userInfo["resonanceBriefingRoute"] as? String).flatMap(BriefingNotificationRoute.init(rawValue:)) ?? .weekly
+        await MainActor.run { AppLaunchRouter.shared.enqueueBriefingRoute(route) }
     }
 }
 
 final class ResonanceSceneDelegate: NSObject, UIWindowSceneDelegate {
-    func scene(
-        _ scene: UIScene,
-        willConnectTo session: UISceneSession,
-        options connectionOptions: UIScene.ConnectionOptions
-    ) {
+    func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
         if let shortcutItem = connectionOptions.shortcutItem {
-            Task { @MainActor in
-                _ = AppLaunchRouter.shared.handleShortcutItem(shortcutItem)
-            }
+            Task { @MainActor in _ = AppLaunchRouter.shared.handleShortcutItem(shortcutItem) }
         }
     }
-
-    func windowScene(
-        _ windowScene: UIWindowScene,
-        performActionFor shortcutItem: UIApplicationShortcutItem,
-        completionHandler: @escaping (Bool) -> Void
-    ) {
-        Task { @MainActor in
-            let handled = AppLaunchRouter.shared.handleShortcutItem(shortcutItem)
-            completionHandler(handled)
-        }
+    func windowScene(_ windowScene: UIWindowScene, performActionFor shortcutItem: UIApplicationShortcutItem, completionHandler: @escaping (Bool) -> Void) {
+        Task { @MainActor in completionHandler(AppLaunchRouter.shared.handleShortcutItem(shortcutItem)) }
     }
 }

@@ -5,287 +5,117 @@ import WidgetKit
 
 struct WeeklyRhythmWidget: Widget {
     static let kind = "ResonanceWeeklyRhythmWidget"
-
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: Self.kind, provider: ResonanceTimelineProvider()) { entry in
-            WeeklyRhythmWidgetView(entry: entry)
-        }
-        .configurationDisplayName(L10n.tr("widget.weekly.display_name"))
-        .description(L10n.tr("widget.weekly.description"))
-        .supportedFamilies([.systemSmall, .systemMedium])
+        StaticConfiguration(kind: Self.kind, provider: ResonanceTimelineProvider()) { WeeklyRhythmWidgetView(entry: $0) }
+            .configurationDisplayName(L10n.tr("widget.weekly.display_name"))
+            .description(L10n.tr("widget.weekly.description"))
+            .supportedFamilies([.systemSmall, .systemMedium])
     }
 }
 
 private struct WeeklyRhythmWidgetView: View {
     let entry: ResonanceWidgetEntry
-    @Environment(\.widgetFamily) private var family
-    @Environment(\.colorScheme) private var scheme
-    @Environment(\.widgetRenderingMode) private var renderingMode
     @Environment(\.calendar) private var calendar
 
-    private var palette: WidgetSurfacePalette {
-        WidgetSurfacePalette(
-            theme: entry.themeColor,
-            isDark: scheme == .dark,
-            isAccented: renderingMode != .fullColor
-        )
-    }
-
     var body: some View {
-        Group {
-            if let snap = entry.snapshot {
-                let week = snap.week(at: entry.date, calendar: calendar)
-                if family == .systemMedium {
-                    mediumWeekly(week)
-                } else {
-                    smallWeekly(week)
-                }
-            } else {
-                WidgetEmptyStateView(palette: palette, compact: family == .systemSmall)
-            }
-        }
-        .widgetURL(URL(string: "resonance://trend"))
-        .containerBackground(for: .widget) {
-            ResonanceWidgetBackground(theme: entry.themeColor, glowCenter: UnitPoint(x: 0.78, y: 0.14))
+        ResonanceWidgetContainer(entry: entry, url: "resonance://trend", glowCenter: UnitPoint(x: 0.78, y: 0.14)) { snap, family, palette in
+            weeklyView(snap.week(at: entry.date, calendar: calendar), isMedium: family == .systemMedium, palette: palette)
         }
     }
 
-    // MARK: - Small 2x2
-
-    private func smallWeekly(_ week: WidgetWeekSummary) -> some View {
-        let bars = week.bars
-        let labels = bars.map { L10n.weekdayNarrow($0.weekdayIndex, calendar: calendar) }
-
-        return VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                WidgetKickerHeader(title: L10n.tr("widget.weekly.title"), palette: palette)
-                Spacer(minLength: 2)
-                if week.dailyAverage > 0 {
-                    Text(WidgetFormat.compactDecimalHours(week.dailyAverage))
-                        .font(.system(size: 10, weight: .semibold))
-                        .monospacedDigit()
-                        .foregroundStyle(palette.muted)
-                }
-            }
-
-            Text(WidgetFormat.compactHM(week.totalSeconds))
-                .font(.system(size: 21, weight: .bold, design: .rounded))
-                .tracking(-0.5)
-                .monospacedDigit()
-                .foregroundStyle(.primary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.76)
-
-            SmallWeeklyBarsCanvas(
-                bars: bars,
-                labels: labels,
-                accent: palette.accent,
-                innerWell: palette.innerWell,
-                subtle: palette.subtle
-            )
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .padding(.top, 2)
-            .widgetAccentable()
+    private func weeklyView(_ week: WidgetWeekSummary, isMedium: Bool, palette: WidgetSurfacePalette) -> some View {
+        let labels = week.bars.map {
+            isMedium ? L10n.weekdayShort($0.weekdayIndex, calendar: calendar) : L10n.weekdayNarrow($0.weekdayIndex, calendar: calendar)
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(L10n.tr("widget.weekly.title")) \(L10n.duration(week.totalSeconds))")
-    }
+        let title = isMedium ? L10n.tr("widget.weekly.display_name") : L10n.tr("widget.weekly.title")
 
-    // MARK: - Medium 4x2
-
-    private func mediumWeekly(_ week: WidgetWeekSummary) -> some View {
-        let bars = week.bars
-        let labels = bars.map { L10n.weekdayShort($0.weekdayIndex, calendar: calendar) }
-
-        return VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .top, spacing: 8) {
-                VStack(alignment: .leading, spacing: 1) {
-                    WidgetKickerHeader(title: L10n.tr("widget.weekly.display_name"), palette: palette)
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Text(WidgetFormat.compactHM(week.totalSeconds))
-                            .font(.system(size: 22, weight: .bold, design: .rounded))
-                            .tracking(-0.5)
-                            .monospacedDigit()
-                            .foregroundStyle(.primary)
-                            .lineLimit(1)
-                        if week.dailyAverage > 0 {
-                            Text("\(L10n.tr("bento.daily_avg")) \(WidgetFormat.compactHM(week.dailyAverage))")
-                                .font(.system(size: 10.5, weight: .medium))
-                                .monospacedDigit()
-                                .foregroundStyle(palette.muted)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.8)
+        return VStack(alignment: .leading, spacing: isMedium ? 6 : 4) {
+            if isMedium {
+                HStack(alignment: .top, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        WidgetKickerHeader(title: title, palette: palette)
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            Text(WidgetFormat.compactHM(week.totalSeconds)).widgetText(22, .bold, color: .primary, design: .rounded, mono: true).tracking(-0.5)
+                            if week.dailyAverage > 0 {
+                                Text("\(L10n.tr("bento.daily_avg")) \(WidgetFormat.compactHM(week.dailyAverage))")
+                                    .widgetText(10.5, .medium, color: palette.muted, mono: true, minScale: 0.8)
+                            }
                         }
                     }
+                    Spacer(minLength: 4)
+                    HStack(spacing: 4) {
+                        Circle().fill(palette.amber).frame(width: 5.5, height: 5.5)
+                        Text(L10n.tr("chart.ma7")).widgetText(9.5, .bold, color: palette.amber)
+                    }.widgetPill(bg: palette.amber.opacity(palette.isAccented ? 0.16 : 0.13))
                 }
-
-                Spacer(minLength: 4)
-
-                HStack(spacing: 4) {
-                    Circle().fill(palette.amber).frame(width: 5.5, height: 5.5)
-                    Text(L10n.tr("chart.ma7"))
-                        .font(.system(size: 9.5, weight: .bold))
-                        .foregroundStyle(palette.amber)
+            } else {
+                HStack {
+                    WidgetKickerHeader(title: title, palette: palette)
+                    Spacer(minLength: 2)
+                    if week.dailyAverage > 0 { Text(WidgetFormat.compactDecimalHours(week.dailyAverage)).widgetText(10, .semibold, color: palette.muted, mono: true) }
                 }
-                .padding(.horizontal, 7.5)
-                .padding(.vertical, 3)
-                .background(palette.amber.opacity(palette.isAccented ? 0.16 : 0.13), in: Capsule())
+                Text(WidgetFormat.compactHM(week.totalSeconds)).widgetText(21, .bold, color: .primary, design: .rounded, mono: true, minScale: 0.76).tracking(-0.5)
+            }
+
+            WeeklyBarsCanvas(bars: week.bars, labels: labels, palette: palette, showMA: isMedium)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .padding(.top, isMedium ? 0 : 2)
                 .widgetAccentable()
-            }
-
-            WeeklyBarAndMACanvas(
-                bars: bars,
-                labels: labels,
-                accent: palette.accent,
-                accentBright: palette.accentBright,
-                amber: palette.amber,
-                innerWell: palette.innerWell,
-                hairline: palette.hairline,
-                subtle: palette.subtle
-            )
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .widgetAccentable()
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(L10n.tr("widget.weekly.display_name")) \(L10n.duration(week.totalSeconds))")
+        .widgetAccessible("\(title) \(L10n.duration(week.totalSeconds))")
     }
 }
 
-private struct SmallWeeklyBarsCanvas: View {
+private struct WeeklyBarsCanvas: View {
     let bars: [WidgetWeekdayBar]
     let labels: [String]
-    let accent: Color
-    let innerWell: Color
-    let subtle: Color
+    let palette: WidgetSurfacePalette
+    let showMA: Bool
 
     var body: some View {
         Canvas { ctx, size in
-            guard !bars.isEmpty, size.width > 10, size.height > 18 else { return }
-            let count = bars.count
-            let labelH: CGFloat = 14
-            let topPad: CGFloat = 2
-            let plotH = max(8, size.height - labelH - topPad)
-            let baselineY = topPad + plotH
-            let maxSec = max(bars.map(\.seconds).max() ?? 1, 1)
+            guard !bars.isEmpty, size.width > 10, size.height > (showMA ? 20 : 18) else { return }
+            let count = bars.count, labelH: CGFloat = showMA ? 15 : 14, topPad: CGFloat = showMA ? 5 : 2
+            let plotH = max(8, size.height - labelH - topPad), baselineY = topPad + plotH
+            let maxBar = bars.map(\.seconds).max() ?? 0, maxMA = bars.map(\.rollingAverage).max() ?? 0
+            let ceiling = showMA ? max(maxBar, maxMA, 1) * 1.12 : max(maxBar, 1)
             let peakIdx = bars.indices.max(by: { bars[$0].seconds < bars[$1].seconds }).flatMap { bars[$0].seconds > 0 ? $0 : nil }
 
-            let gap: CGFloat = 5
-            let barW = max(4, (size.width - gap * CGFloat(count - 1)) / CGFloat(count))
-            let cornerR = min(4.5, barW / 2)
-
-            for i in 0..<count {
-                let sec = bars[i].seconds
-                let isPeak = i == peakIdx
-                let barH = sec > 0 ? max(4.5, CGFloat(sec / maxSec) * plotH) : 3.5
-                let x = CGFloat(i) * (barW + gap)
-                let rect = CGRect(x: x, y: baselineY - barH, width: barW, height: barH)
-                let col = isPeak ? accent : (sec > 0 ? accent.opacity(0.42) : innerWell)
-                ctx.fill(Path(roundedRect: rect, cornerRadius: cornerR), with: .color(col))
-
-                if labels.indices.contains(i) {
-                    let txt = ctx.resolve(
-                        Text(labels[i])
-                            .font(.system(size: 9, weight: isPeak ? .bold : .medium))
-                            .foregroundStyle(isPeak ? accent : subtle)
-                    )
-                    ctx.draw(txt, at: CGPoint(x: x + barW / 2, y: baselineY + labelH * 0.56), anchor: .center)
-                }
+            if showMA {
+                ctx.stroke(Path.horizontalLine(y: topPad + plotH * 0.5, from: 2, to: size.width - 2),
+                           with: .color(palette.hairline), style: StrokeStyle(lineWidth: 0.75, dash: [3, 3]))
             }
-        }
-        .accessibilityHidden(true)
-    }
-}
 
-private struct WeeklyBarAndMACanvas: View {
-    let bars: [WidgetWeekdayBar]
-    let labels: [String]
-    let accent: Color
-    let accentBright: Color
-    let amber: Color
-    let innerWell: Color
-    let hairline: Color
-    let subtle: Color
-
-    var body: some View {
-        Canvas { ctx, size in
-            guard !bars.isEmpty, size.width > 10, size.height > 20 else { return }
-            let count = bars.count
-            let labelH: CGFloat = 15
-            let topPad: CGFloat = 5
-            let plotH = max(8, size.height - labelH - topPad)
-            let baselineY = topPad + plotH
-
-            let maxBar = bars.map(\.seconds).max() ?? 0
-            let maxMA = bars.map(\.rollingAverage).max() ?? 0
-            let ceiling = max(maxBar, maxMA, 1) * 1.12
-            let peakIdx = bars.indices.max(by: { bars[$0].seconds < bars[$1].seconds }).flatMap { bars[$0].seconds > 0 ? $0 : nil }
-
-            // Mid dashed reference line
-            var midLine = Path()
-            let midY = topPad + plotH * 0.5
-            midLine.move(to: CGPoint(x: 2, y: midY))
-            midLine.addLine(to: CGPoint(x: size.width - 2, y: midY))
-            ctx.stroke(midLine, with: .color(hairline), style: StrokeStyle(lineWidth: 0.75, dash: [3, 3]))
-
-            let slotW = size.width / CGFloat(count)
-            let barW = min(24, slotW * 0.52)
-            let cornerR = min(5.5, barW / 2)
+            let slotW = size.width / CGFloat(count), gap: CGFloat = 5
+            let barW = showMA ? min(24, slotW * 0.52) : max(4, (size.width - gap * CGFloat(count - 1)) / CGFloat(count))
+            let cornerR = min(showMA ? 5.5 : 4.5, barW / 2)
             var maPts: [CGPoint] = []
-            maPts.reserveCapacity(count)
+            if showMA { maPts.reserveCapacity(count) }
 
             for i in 0..<count {
-                let cx = (CGFloat(i) + 0.5) * slotW
-                let sec = bars[i].seconds
-                let isPeak = i == peakIdx
+                let sec = bars[i].seconds, isPeak = i == peakIdx
                 let barH = sec > 0 ? max(4.5, CGFloat(sec / ceiling) * plotH) : 3.5
+                let cx = showMA ? (CGFloat(i) + 0.5) * slotW : CGFloat(i) * (barW + gap) + barW / 2
                 let rect = CGRect(x: cx - barW / 2, y: baselineY - barH, width: barW, height: barH)
                 let path = Path(roundedRect: rect, cornerRadius: cornerR)
 
-                if sec > 0 {
-                    let colors = isPeak ? [accentBright, accent] : [accent.opacity(0.58), accent.opacity(0.32)]
-                    ctx.fill(
-                        path,
-                        with: .linearGradient(
-                            Gradient(colors: colors),
-                            startPoint: CGPoint(x: cx, y: rect.minY),
-                            endPoint: CGPoint(x: cx, y: rect.maxY)
-                        )
-                    )
+                if sec <= 0 {
+                    ctx.fill(path, with: .color(palette.innerWell))
+                } else if showMA {
+                    let colors = isPeak ? [palette.accentBright, palette.accent] : [palette.accent.opacity(0.58), palette.accent.opacity(0.32)]
+                    ctx.fill(path, with: .linearGradient(Gradient(colors: colors), startPoint: CGPoint(x: cx, y: rect.minY), endPoint: CGPoint(x: cx, y: rect.maxY)))
                 } else {
-                    ctx.fill(path, with: .color(innerWell))
+                    ctx.fill(path, with: .color(isPeak ? palette.accent : palette.accent.opacity(0.42)))
                 }
 
-                let maY = baselineY - CGFloat(bars[i].rollingAverage / ceiling) * plotH
-                maPts.append(CGPoint(x: cx, y: maY))
-
+                if showMA { maPts.append(CGPoint(x: cx, y: baselineY - CGFloat(bars[i].rollingAverage / ceiling) * plotH)) }
                 if labels.indices.contains(i) {
-                    let txt = ctx.resolve(
-                        Text(labels[i])
-                            .font(.system(size: 9.5, weight: isPeak ? .bold : .medium))
-                            .foregroundStyle(isPeak ? accent : subtle)
-                    )
-                    ctx.draw(txt, at: CGPoint(x: cx, y: baselineY + labelH * 0.58), anchor: .center)
+                    let txt = ctx.resolve(Text(labels[i]).font(.system(size: showMA ? 9.5 : 9, weight: isPeak ? .bold : .medium)).foregroundStyle(isPeak ? palette.accent : palette.subtle))
+                    ctx.draw(txt, at: CGPoint(x: cx, y: baselineY + labelH * (showMA ? 0.58 : 0.56)), anchor: .center)
                 }
             }
-
-            if maPts.count >= 2 && maxMA > 0 {
-                var maLine = Path()
-                maLine.move(to: maPts[0])
-                for i in 1..<maPts.count {
-                    let prev = maPts[i - 1]
-                    let curr = maPts[i]
-                    let midX = (prev.x + curr.x) * 0.5
-                    maLine.addCurve(
-                        to: curr,
-                        control1: CGPoint(x: midX, y: prev.y),
-                        control2: CGPoint(x: midX, y: curr.y)
-                    )
-                }
-                ctx.stroke(
-                    maLine,
-                    with: .color(amber),
-                    style: StrokeStyle(lineWidth: 2.2, lineCap: .round, lineJoin: .round)
-                )
+            if showMA, maPts.count >= 2, maxMA > 0 {
+                ctx.stroke(Path.smoothCurve(through: maPts), with: .color(palette.amber), style: StrokeStyle(lineWidth: 2.2, lineCap: .round, lineJoin: .round))
             }
         }
         .accessibilityHidden(true)
