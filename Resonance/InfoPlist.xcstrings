@@ -63,6 +63,90 @@
             "state": "translated",
             "value": "耳機回聲"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resonance"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resonance"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resonance"
+          }
+        },
+        "da": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resonance"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resonance"
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resonance"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resonance"
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resonance"
+          }
+        },
+        "hu": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resonance"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resonance"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resonance"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resonance"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resonance"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resonance"
+          }
         }
       }
     },
@@ -127,6 +211,90 @@
           "stringUnit": {
             "state": "translated",
             "value": "僅在本機讀取 Apple 健康中的耳機音訊記錄，用於統計使用時長、時段分佈與各耳機佔比，不上傳任何資料。"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Legge i dati audio delle cuffie da Apple Salute solo sul dispositivo per calcolare durata, abitudini giornaliere e quote per cuffia. Nessun dato viene mai caricato."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leest koptelefoon-audiogegevens uit Apple Gezondheid uitsluitend lokaal op je apparaat voor luistertijd, gewoonten en verdeling per koptelefoon. Er wordt nooit iets geüpload."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Läser hörlursdata från Apple Hälsa helt lokalt på enheten för att beräkna lyssningstid, dagliga vanor och fördelning per hörlurar. Ingenting laddas någonsin upp."
+          }
+        },
+        "da": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Læser hovedtelefondata fra Apple Sundhed udelukkende lokalt på enheden for at beregne lyttetid, daglige vaner og fordeling pr. enhed. Intet bliver nogensinde uploadet."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leser hodetelefondata fra Apple Helse utelukkende lokalt på enheten for å beregne lyttetid, daglige vaner og fordeling per hodetelefon. Ingenting lastes opp."
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lukee Apple Terveys -kuulokeäänitietoja vain paikallisesti laitteessasi kuunteluajan, päivittäisten tapojen ja laiteosuuksien laskemiseen. Mitään ei ladata ulos."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odczytuje zapisy dźwięku ze słuchawek z Apple Zdrowie wyłącznie lokalnie na urządzeniu, aby obliczyć czas słuchania, codzienne nawyki i udział poszczególnych modeli. Nic nie jest wysyłane."
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Čte záznamy zvuku ve sluchátkách z Apple Zdraví výhradně lokálně na zařízení pro výpočet doby poslechu, denních návyků a podílu sluchátek. Nic se nikam neodesílá."
+          }
+        },
+        "hu": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kizárólag az eszközön olvassa az Apple Egészség fejhallgatós hangadatait a hallgatási idő, a napi szokások és az eszközönkénti bontás kiszámításához. Semmilyen adat nem kerül feltöltésre."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dinleme süreni, günlük alışkanlıklarını ve kulaklık dağılımını hesaplamak için Apple Sağlık kulaklık ses kayıtlarını yalnızca aygıtında okur. Hiçbir veri yüklenmez."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "आपका श्रवण समय, दैनिक आदतें और हेडफ़ोन विवरण गणना करने के लिए Apple सेहत के हेडफ़ोन ऑडियो रिकॉर्ड केवल इसी डिवाइस पर पढ़े जाते हैं। कुछ भी अपलोड नहीं होता।"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "อ่านบันทึกเสียงหูฟังจาก Apple สุขภาพบนอุปกรณ์เท่านั้น เพื่อคำนวณเวลาการฟัง นิสัยประจำวัน และสัดส่วนตามหูฟัง โดยไม่มีการอัปโหลดข้อมูลใดๆ"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chỉ đọc bản ghi âm thanh tai nghe từ Apple Sức khỏe ngay trên thiết bị để tính thời lượng nghe, thói quen hằng ngày và tỷ lệ từng tai nghe. Không bao giờ tải dữ liệu lên."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يقرأ سجلات صوت السماعات من Apple صحتي محليًا على الجهاز فقط لحساب مدة الاستماع والعادات اليومية وتوزيع السماعات، دون رفع أي بيانات."
           }
         }
       }
@@ -193,6 +361,90 @@
             "state": "translated",
             "value": "本 App 僅讀取耳機音訊記錄用於本機統計，不會向 Apple 健康寫入任何資料。"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resonance legge i Livelli audio cuffie solo in locale e non scrive mai dati in Apple Salute."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resonance leest Geluidsniveaus koptelefoon alleen lokaal en schrijft nooit gegevens naar Apple Gezondheid."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resonance läser endast Ljudnivåer i hörlurar lokalt och skriver aldrig data till Apple Hälsa."
+          }
+        },
+        "da": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resonance læser kun Lydniveauer i hovedtelefoner lokalt og skriver aldrig data til Apple Sundhed."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resonance leser kun Lydnivå i hodetelefoner lokalt og skriver aldri data til Apple Helse."
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resonance lukee Kuulokkeiden äänitasot vain paikallisesti eikä koskaan kirjoita tietoja Apple Terveyteen."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resonance odczytuje Poziomy dźwięku w słuchawkach wyłącznie lokalnie i nigdy nie zapisuje żadnych danych w Apple Zdrowie."
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resonance čte Hlasitost zvuku ve sluchátkách pouze lokálně a nikdy do Apple Zdraví nezapisuje žádná data."
+          }
+        },
+        "hu": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A Resonance csak helyben olvassa a Fejhallgató hangszintjei adatokat, és soha nem ír semmit az Apple Egészségbe."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resonance, Kulaklık Ses Düzeyleri verisini yalnızca yerel olarak okur ve Apple Sağlık'a asla veri yazmaz."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resonance केवल स्थानीय रूप से हेडफ़ोन ऑडियो स्तर पढ़ता है और कभी भी Apple सेहत में कोई डेटा नहीं लिखता।"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resonance อ่านข้อมูลระดับเสียงหูฟังบนอุปกรณ์เท่านั้น และไม่เคยเขียนข้อมูลใดๆ ลงใน Apple สุขภาพ"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resonance chỉ đọc Mức âm thanh tai nghe cục bộ và không bao giờ ghi dữ liệu vào Apple Sức khỏe."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يقرأ Resonance مستويات صوت سماعة الرأس محليًا فقط ولا يكتب أي بيانات في Apple صحتي أبدًا."
+          }
         }
       }
     },
@@ -257,6 +509,90 @@
           "stringUnit": {
             "state": "translated",
             "value": "將生成的聆聽統計海報儲存到你的相簿。"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salva nella Libreria foto i poster di riepilogo dell’ascolto che generi."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bewaart je gemaakte luisterposters in je Fotobibliotheek."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sparar dina skapade lyssningsposters i ditt bildbibliotek."
+          }
+        },
+        "da": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gemmer dine genererede lytteplakater i dit Fotobibliotek."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lagrer de genererte lytteplakatene dine i bildebiblioteket."
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tallentaa luomasi kuuntelujulisteet Kuvat-kirjastoosi."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zapisuje wygenerowane plakaty z podsumowaniem słuchania w bibliotece zdjęć."
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ukládá vygenerované plakáty se souhrnem poslechu do vaší knihovny fotek."
+          }
+        },
+        "hu": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elmenti az elkészült hallgatási összegző posztereket a Fotókönyvtáradba."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oluşturduğun dinleme özeti posterlerini Fotoğraflar arşivine kaydeder."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "आपके बनाए गए श्रवण सारांश पोस्टर को फ़ोटो लाइब्रेरी में सहेजता है।"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "บันทึกโปสเตอร์สรุปการฟังที่คุณสร้างลงในคลังรูปภาพของคุณ"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lưu các áp phích tổng kết nghe bạn tạo vào Thư viện ảnh."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يحفظ ملصقات ملخص الاستماع التي تنشئها في مكتبة الصور."
           }
         }
       }

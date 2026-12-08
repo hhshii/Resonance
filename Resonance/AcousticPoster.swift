@@ -84,6 +84,8 @@ struct PosterStudioSheet: View {
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.calendar) private var calendar
+    @Environment(\.locale) private var locale
+    @Environment(\.layoutDirection) private var layoutDirection
     @Environment(\.colorScheme) private var scheme
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -646,6 +648,7 @@ struct PosterStudioSheet: View {
         let renderer = ImageRenderer(
             content: canvas(for: activeStyle, forExport: true)
                 .environment(\.colorScheme, theme.isLight ? .light : .dark).environment(\.calendar, calendar)
+                .environment(\.locale, locale).environment(\.layoutDirection, layoutDirection)
                 .environment(\.dynamicTypeSize, .large).frame(width: 390).fixedSize(horizontal: false, vertical: true)
         )
         renderer.scale = 3.0

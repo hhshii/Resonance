@@ -7,6 +7,7 @@ cd "$ROOT"
 mkdir -p .build/ModuleCache.noindex
 swiftc -module-cache-path "$PWD/.build/ModuleCache.noindex" \
   Resonance/HeadphoneCatalog.swift \
+  Resonance/ListeningBriefingCenter.swift \
   Resonance/ListeningReport.swift \
   Resonance/Localization.swift \
   Resonance/WidgetSnapshot.swift \

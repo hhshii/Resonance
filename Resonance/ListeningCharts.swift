@@ -15,7 +15,6 @@ struct DeviceListeningTotal: Identifiable, Sendable {
     let longestSession: Double
     let hours, byVolume: [Double]
     let firstDate, lastDate: Date?
-    var soundDose: Double = 0
     var sessionBucketCounts: [Int] = SessionDurationBucket.zeroCounts
     var id: String { headphone.id }
     var activeDayAverage: Double { activeDays > 0 ? seconds / Double(activeDays) : 0 }
@@ -49,7 +48,7 @@ struct DeviceListeningTotal: Identifiable, Sendable {
                 headphone: hp, seconds: seconds, decibels: s?.decibels, loudShare: s?.loudShare ?? 0,
                 activeDays: s?.activeDays ?? 0, sessions: s?.sessions ?? 0, longestSession: s?.longestSession ?? 0,
                 hours: s?.hours ?? Array(repeating: 0.0, count: 24), byVolume: s?.byVolume ?? VolumeBand.zeroDurations,
-                firstDate: s?.firstDate, lastDate: s?.lastDate, soundDose: s?.soundDose ?? 0,
+                firstDate: s?.firstDate, lastDate: s?.lastDate,
                 sessionBucketCounts: s?.sessionBucketCounts ?? SessionDurationBucket.zeroCounts
             )
         }.sorted { $0.seconds == $1.seconds ? $0.headphone.name < $1.headphone.name : $0.seconds > $1.seconds }
@@ -954,12 +953,15 @@ struct HardwareProductView: View {
              "HardwareSennheiserMTW", "HardwareShokzOpenRun", "HardwareMarshallOverEar", "HardwareMarshallBuds", "HardwareJBLOverEar", "HardwareNothingEar", "HardwareSoundcoreOverEar",
              "HardwareSoundcoreBuds", "HardwareEdifierOverEar", "HardwareEdifierBuds", "HardwareBWOverEar", "HardwareBWBuds", "HardwareBOBuds", "HardwareQCYOverEar",
              "HardwareBaseusBuds", "HardwareBaseusOverEar", "Hardware1MoreBuds", "Hardware1MoreOverEar", "HardwareFIILBuds", "HardwareRoseTechnicsBuds", "HardwareNankBone",
-             "HardwareFiiOBuds", "HardwareFiiOOverEar", "HardwareUGREENOverEar", "HardwareSoundPEATSBuds", "HardwareSanagClip", "HardwareCleerOpen", "HardwareOladanceOpen", "HardwareHiFiMANOverEar":
+             "HardwareFiiOBuds", "HardwareFiiOOverEar", "HardwareUGREENOverEar", "HardwareSoundPEATSBuds", "HardwareSanagClip", "HardwareCleerOpen", "HardwareOladanceOpen", "HardwareHiFiMANOverEar",
+             "HardwareBeatsPowerbeats", "HardwareBeatsOverEar", "HardwareJabraBuds", "HardwareTechnicsBuds", "HardwareAudioTechnicaOverEar", "HardwareAudioTechnicaBuds",
+             "HardwareBeyerdynamicOverEar", "HardwareShureOverEar", "HardwareFocalOverEar", "HardwareDysonOverEar", "HardwareSkullcandyOverEar":
             return false
         case "HardwareGenericOpenEar", "HardwareHuaweiFreeBudsPro", "HardwareHuaweiFreeBuds4", "HardwareHuaweiFreeBudsI", "HardwareXiaomiBuds", "HardwareXiaomiBudsPro", "HardwareXiaomiOpenWear",
              "HardwareRedmiBudsOpen", "HardwareOppoEnco", "HardwareOppoEncoOpen", "HardwareOppoEncoClip", "HardwareVivoTWS", "HardwareVivoTWSAir", "HardwareHonorOpen",
              "HardwareHonorOpenFit", "HardwareMeizuBuds", "HardwareSonyWF", "HardwareBoseQC", "HardwareSamsungBuds", "HardwareShokzOpenFit", "HardwareJBLBuds",
-             "HardwareBOOverEar", "HardwareQCYBuds", "HardwareMoondropBuds", "HardwareMoondropOverEar", "HardwareNankOpen", "HardwareUGREENBuds":
+             "HardwareBOOverEar", "HardwareQCYBuds", "HardwareMoondropBuds", "HardwareMoondropOverEar", "HardwareNankOpen", "HardwareUGREENBuds",
+             "HardwareGooglePixelBuds", "HardwareSamsungBudsStem", "HardwareSonosAce", "HardwareNothingOpen", "HardwareSonyLinkBudsOpen":
             return true
         default: break
         }
@@ -1019,134 +1021,6 @@ struct HardwareProductView: View {
                 }
             }
         }
-    }
-}
-
-// MARK: - Serene Spatial Acoustic Wave Sculpture
-
-struct LivingAcousticCore: View {
-    let hours: [Double]
-    var deviceShares: [(color: Color, share: Double)] = []
-    var badgeText: String? = nil
-    var subBadgeText: String? = nil
-    var size: CGFloat = 214
-    var animated: Bool = false
-    private let precomputedCurve: [Double]
-    private static let sampleCount = 96
-    private static let sampleEnvelopes: [Double] = (0...sampleCount).map { pow(sin(Double($0) / Double(sampleCount) * .pi), 1.35) }
-    @Environment(\.colorScheme) private var scheme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.scenePhase) private var scenePhase
-    @Environment(\.appThemeColor) private var themeColor
-
-    init(
-        hours: [Double], deviceShares: [(color: Color, share: Double)] = [],
-        badgeText: String? = nil, subBadgeText: String? = nil, size: CGFloat = 214, animated: Bool = false
-    ) {
-        self.hours = hours
-        self.deviceShares = deviceShares
-        self.badgeText = badgeText
-        self.subBadgeText = subBadgeText
-        self.size = size
-        self.animated = animated
-        let count = 24
-        if hours.isEmpty {
-            self.precomputedCurve = (0..<count).map { 0.18 + 0.72 * pow(sin(Double($0) / Double(count - 1) * .pi), 1.6) }
-        } else {
-            let maxVal = max(hours.max() ?? 1, 1)
-            let raw = (0..<count).map { hours.indices.contains($0) ? hours[$0] / maxVal : 0 }
-            self.precomputedCurve = (0..<count).map { 0.22 * raw[($0 + count - 1) % count] + 0.56 * raw[$0] + 0.22 * raw[($0 + 1) % count] }
-        }
-    }
-
-    var body: some View {
-        let _ = themeColor
-        if animated && !reduceMotion {
-            TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: scenePhase != .active)) {
-                waveSculpture(phase: $0.date.timeIntervalSinceReferenceDate)
-            }
-        } else {
-            waveSculpture(phase: 0)
-        }
-    }
-
-    private func waveSculpture(phase: Double) -> some View {
-        let curve = precomputedCurve, accent = Palette.accent, accentBright = Palette.accentBright, teal = Palette.teal, isDark = scheme == .dark
-        return ZStack {
-            Ellipse()
-                .fill(RadialGradient(colors: [accent.opacity(isDark ? 0.30 : 0.16), accentBright.opacity(isDark ? 0.12 : 0.06), .clear], center: .center, startRadius: 12, endRadius: size * 0.78))
-                .frame(width: size * 1.55, height: size * 0.76)
-                .scaleEffect(animated ? (1.0 + 0.08 * sin(phase * 1.15)) : 1.0)
-            Canvas { ctx, canvasSize in
-                let w = canvasSize.width, h = canvasSize.height, midY = h * 0.54, maxAmp = h * 0.36, samples = Self.sampleCount
-                func sampleEnergy(_ s: Int, _ t: Double) -> Double {
-                    let pos = t * Double(curve.count - 1), i0 = min(curve.count - 1, max(0, Int(floor(pos)))), i1 = min(curve.count - 1, i0 + 1)
-                    let f = pos - Double(i0), smoothF = f * f * (3 - 2 * f)
-                    return Self.sampleEnvelopes[s] * (0.14 + 0.86 * (curve[i0] * (1 - smoothF) + curve[i1] * smoothF)) * (animated ? (0.88 + 0.14 * sin(phase * 1.35 + t * 5.2)) : 1.0)
-                }
-                ctx.stroke(Path { $0.addLines([CGPoint(x: w * 0.06, y: midY), CGPoint(x: w * 0.94, y: midY)]) },
-                           with: .linearGradient(Gradient(colors: [.clear, accent.opacity(isDark ? 0.28 : 0.18), .clear]), startPoint: CGPoint(x: w * 0.06, y: midY), endPoint: CGPoint(x: w * 0.94, y: midY)), lineWidth: 0.9)
-                let layers: [(scale: Double, phase: Double, speed: Double, fillTop: Color, fillBottom: Color, stroke: Color, width: CGFloat)] = [
-                    (0.72, 1.35, -1.15, accentBright.opacity(isDark ? 0.22 : 0.14), .clear, accentBright.opacity(isDark ? 0.36 : 0.26), 1.4),
-                    (0.88, -0.75, 1.55, teal.opacity(isDark ? 0.24 : 0.15), .clear, teal.opacity(isDark ? 0.45 : 0.34), 1.6),
-                    (1.00, 0.00, 1.95, accent.opacity(isDark ? 0.42 : 0.25), accent.opacity(0.02), accent, 2.6)
-                ]
-                for layer in layers {
-                    var upperPts: [CGPoint] = [], lowerPts: [CGPoint] = []
-                    upperPts.reserveCapacity(samples + 1)
-                    lowerPts.reserveCapacity(samples + 1)
-                    let travel = animated ? phase * layer.speed : 0.0
-                    for s in 0...samples {
-                        let t = Double(s) / Double(samples), x = w * (0.04 + 0.92 * t)
-                        let amp = maxAmp * layer.scale * sampleEnergy(s, t) * (0.72 + 0.28 * sin(t * .pi * 5.0 + layer.phase + travel))
-                        upperPts.append(CGPoint(x: x, y: midY - amp))
-                        lowerPts.append(CGPoint(x: x, y: midY + amp * 0.54))
-                    }
-                    let upper = Path { $0.addLines(upperPts) }, lower = Path { $0.addLines(lowerPts) }
-                    var ribbon = upper
-                    ribbon.addLines(lowerPts.reversed())
-                    ribbon.closeSubpath()
-                    ctx.fill(ribbon, with: .linearGradient(Gradient(colors: [layer.fillTop, layer.fillBottom, layer.fillTop.opacity(0.35)]), startPoint: CGPoint(x: w / 2, y: midY - maxAmp), endPoint: CGPoint(x: w / 2, y: midY + maxAmp * 0.56)))
-                    ctx.stroke(upper, with: .linearGradient(Gradient(colors: [layer.stroke.opacity(0.15), layer.stroke, accentBright.opacity(layer.scale == 1.0 ? 0.85 : 0.35), layer.stroke, layer.stroke.opacity(0.15)]), startPoint: CGPoint(x: w * 0.04, y: midY), endPoint: CGPoint(x: w * 0.96, y: midY)), style: StrokeStyle(lineWidth: layer.width, lineCap: .round, lineJoin: .round))
-                    ctx.stroke(lower, with: .color(layer.stroke.opacity(0.28)), style: StrokeStyle(lineWidth: max(1.0, layer.width * 0.55), lineCap: .round, lineJoin: .round))
-                }
-                let barCount = 21, barSpacing = (w * 0.78) / CGFloat(barCount - 1)
-                for i in 0..<barCount {
-                    let t = Double(i) / Double(barCount - 1), e = sampleEnergy(min(samples, Int((t * Double(samples)).rounded())), t)
-                    let barH = max(4.0, maxAmp * 0.92 * e * (animated ? (0.82 + 0.24 * sin(phase * 2.4 - Double(i) * 0.42)) : 1.0))
-                    let x = w * 0.11 + CGFloat(i) * barSpacing
-                    let color = e > 0.78 ? accentBright.opacity(isDark ? 0.94 : 0.88) : accent.opacity(isDark ? (0.35 + 0.55 * e) : (0.24 + 0.60 * e))
-                    ctx.fill(Path(roundedRect: CGRect(x: x - 1.6, y: midY - barH * 0.68, width: 3.2, height: barH), cornerRadius: 1.6), with: .color(color))
-                }
-            }
-            .frame(maxWidth: .infinity).frame(height: size * 0.86)
-            if let badgeText, !badgeText.isEmpty {
-                VStack {
-                    Spacer()
-                    HStack(spacing: 6) {
-                        if !deviceShares.isEmpty {
-                            HStack(spacing: -2.5) {
-                                ForEach(Array(deviceShares.prefix(4).enumerated()), id: \.offset) { _, seg in
-                                    Circle().fill(seg.color).frame(width: 7, height: 7).overlay(Circle().strokeBorder(Palette.surface, lineWidth: 1))
-                                }
-                            }
-                        } else {
-                            Image(systemName: "waveform").font(.system(size: 10, weight: .bold)).foregroundStyle(accent)
-                                .symbolEffect(.variableColor.iterative.reversing, options: .repeating, isActive: animated && !reduceMotion && scenePhase == .active)
-                        }
-                        Text(badgeText).font(.caption2.weight(.semibold)).monospacedDigit().foregroundStyle(.primary)
-                        if let subBadgeText, !subBadgeText.isEmpty {
-                            Text("· \(subBadgeText)").font(.caption2.weight(.medium)).monospacedDigit().foregroundStyle(Palette.muted)
-                        }
-                    }
-                    .padding(.horizontal, 12).padding(.vertical, 5.5)
-                    .background(Color.white.opacity(isDark ? 0.08 : 0.86), in: Capsule())
-                    .overlay(Capsule().strokeBorder(Palette.hairline, lineWidth: 0.6))
-                }
-                .frame(height: size).padding(.bottom, 6)
-            }
-        }
-        .frame(maxWidth: .infinity).frame(height: size).accessibilityHidden(true)
     }
 }
 
@@ -1417,7 +1291,7 @@ struct OperableTrendChart: View {
                     .pickerStyle(.menu).tint(.primary).frame(minHeight: 44).accessibilityIdentifier("\(accessibilityPrefix)-granularity")
                 } else {
                     Spacer(minLength: 4)
-                    HStack(spacing: 2) {
+                    HStack(spacing: 0) {
                         ForEach(TrendGranularity.allCases) { g in
                             let on = unit == g
                             Button { selectUnit(g) } label: {
@@ -1427,18 +1301,24 @@ struct OperableTrendChart: View {
                                         if on {
                                             Capsule().fill(scheme == .dark ? Color.white.opacity(0.16) : Palette.surface)
                                                 .overlay { Capsule().strokeBorder(scheme == .dark ? Color.white.opacity(0.14) : Color.black.opacity(0.05), lineWidth: 0.5) }
-                                                .shadow(color: .black.opacity(scheme == .dark ? 0.28 : 0.09), radius: 3.5, x: 0, y: 1.5)
+                                                .shadow(color: .black.opacity(scheme == .dark ? 0.28 : 0.09), radius: 2, x: 0, y: 1)
+                                                .padding(.horizontal, 2)
+                                                .padding(.vertical, 8)
                                                 .matchedGeometryEffect(id: "trend-unit-pill", in: unitPillNS)
                                         }
                                     }
-                                    .contentShape(Capsule())
+                                    .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain).hoverEffect(.highlight)
                             .accessibilityAddTraits(on ? .isSelected : []).accessibilityIdentifier("\(accessibilityPrefix)-unit-\(g.rawValue)")
                         }
                     }
-                    .padding(3)
-                    .background { Capsule().fill(Palette.innerWell).overlay { Capsule().strokeBorder(scheme == .dark ? Color.white.opacity(0.07) : Color.black.opacity(0.04), lineWidth: 0.5) } }
+                    .padding(.horizontal, 2)
+                    .background {
+                        Capsule().fill(Palette.innerWell)
+                            .overlay { Capsule().strokeBorder(scheme == .dark ? Color.white.opacity(0.07) : Color.black.opacity(0.04), lineWidth: 0.5) }
+                            .padding(.vertical, 6)
+                    }
                 }
             }
             if let focusedIdx, totalItems > 0 {
@@ -1468,10 +1348,10 @@ struct OperableTrendChart: View {
                     }
                     if !typeSize.isAccessibilitySize { Spacer(minLength: 4) }
                     HStack(spacing: 2) {
-                        CircleNavArrowButton(systemName: "chevron.left", label: L10n.tr("chart.earlier"), enabled: canGoEarlier, accessibilityId: "\(accessibilityPrefix)-page-earlier") {
+                        CircleNavArrowButton(systemName: "chevron.backward", label: L10n.tr("chart.earlier"), enabled: canGoEarlier, accessibilityId: "\(accessibilityPrefix)-page-earlier") {
                             stepScroll(by: -unit.buttonStep, current: currentScroll, maxScroll: maxScroll)
                         }
-                        CircleNavArrowButton(systemName: "chevron.right", label: L10n.tr("chart.later"), enabled: canGoLater, accessibilityId: "\(accessibilityPrefix)-page-later") {
+                        CircleNavArrowButton(systemName: "chevron.forward", label: L10n.tr("chart.later"), enabled: canGoLater, accessibilityId: "\(accessibilityPrefix)-page-later") {
                             stepScroll(by: unit.buttonStep, current: currentScroll, maxScroll: maxScroll)
                         }
                     }

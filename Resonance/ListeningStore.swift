@@ -12,7 +12,7 @@ struct CachedTodayDetail: Codable, Sendable {
 }
 
 struct CachedLaunchSnapshot: Codable, Sendable {
-    static let currentSchemaVersion = 12
+    static let currentSchemaVersion = 13
     let schemaVersion, rangeRawValue: Int
     let dayTimestamp: TimeInterval
     let timeZoneIdentifier, calendarIdentifier: String
@@ -64,7 +64,8 @@ private enum LocalLaunchCache {
 
 @Observable
 @MainActor final class ListeningStore {
-    private static let excludedIDsKey = "excludedHeadphoneIDs", excludedCatalogKey = "excludedHeadphoneCatalog", overridesKey = "headphoneIdentityOverrides"
+    static let excludedIDsKey = "excludedHeadphoneIDs"
+    private static let excludedCatalogKey = "excludedHeadphoneCatalog", overridesKey = "headphoneIdentityOverrides"
 
     @ObservationIgnored private let store = HKHealthStore()
     @ObservationIgnored private let type = HKQuantityType(.headphoneAudioExposure)
@@ -77,7 +78,7 @@ private enum LocalLaunchCache {
     @ObservationIgnored private var filterGeneration = 0
     @ObservationIgnored private var lastAttempt: Date?
     @ObservationIgnored private var deferredRefreshUntilUnlock = false
-    @ObservationIgnored private var observerQuery: HKObserverQuery?
+    @ObservationIgnored private var observerToken: NSObjectProtocol?
     @ObservationIgnored private var observerDebounceTask: Task<Void, Never>?
     @ObservationIgnored private var reportCalendar = Calendar.current
     @ObservationIgnored private var reportDate = Date.now
@@ -120,12 +121,12 @@ private enum LocalLaunchCache {
         !isLoading && !isRestoringLaunchCache && !isAwaitingInitialLiveRead && !isFilteringSamples
             && hasRawSamples && samples.isEmpty && headphones.isEmpty && !excludedDeviceIDs.isEmpty
     }
-    var hasDisplayableData: Bool { hasRawSamples || !samples.isEmpty || cachedLaunch != nil || isRestoringLaunchCache || isAwaitingInitialLiveRead }
+    var hasDisplayableData: Bool { hasRawSamples || !samples.isEmpty || cachedLaunch != nil }
     var needsHealthAuthPrompt: Bool { authRequestStatus == .shouldRequest || (!didRequest && !hasDisplayableData) }
 
     init() {
         let requested = defaults.bool(forKey: "healthRequestShown")
-        didRequest = requested
+        if requested { recordHealthAuthorizationRequest() }
         if let saved = defaults.object(forKey: "defaultListeningRange") as? Int, let parsed = ListeningRange(rawValue: saved), parsed != .custom { range = parsed }
         if !usesUITestSeed {
             if let savedIDs = defaults.stringArray(forKey: Self.excludedIDsKey) { excludedDeviceIDs = Set(savedIDs) }
@@ -261,6 +262,25 @@ private enum LocalLaunchCache {
         }
     }
 
+    nonisolated static func loadStoredOverrides(from defaults: UserDefaults = .standard) -> [String: HeadphoneCatalog.IdentityOverride] {
+        defaults.data(forKey: overridesKey).flatMap { try? JSONDecoder().decode([String: HeadphoneCatalog.IdentityOverride].self, from: $0) } ?? [:]
+    }
+
+    nonisolated static func applyStoredPreferences(
+        samples: [ListeningSample],
+        headphones: [Headphones],
+        excludedIDs: Set<String>,
+        overrides: [String: HeadphoneCatalog.IdentityOverride]
+    ) -> (samples: [ListeningSample], headphones: [Headphones]) {
+        let resolvedHeadphones = headphones.map { HeadphoneCatalog.applying(overrides[$0.id], to: $0) }
+        let overriddenNames: [String: String] = overrides.isEmpty ? [:] : Dictionary(
+            uniqueKeysWithValues: resolvedHeadphones.compactMap { overrides[$0.id] != nil ? ($0.id, $0.name) : nil }
+        )
+        let filteredHeadphones = excludedIDs.isEmpty ? resolvedHeadphones : resolvedHeadphones.filter { !excludedIDs.contains($0.id) }
+        let filteredSamples = filterSamples(samples, excluding: excludedIDs, overriddenNames: overriddenNames)
+        return (filteredSamples, filteredHeadphones)
+    }
+
     nonisolated private static func filterSamples(_ raw: [ListeningSample], excluding excluded: Set<String>, overriddenNames: [String: String]) -> [ListeningSample] {
         guard !excluded.isEmpty || !overriddenNames.isEmpty else { return raw }
         return raw.compactMap { s in
@@ -319,6 +339,16 @@ private enum LocalLaunchCache {
         sourceRestored = true
         defer { isAwaitingInitialLiveRead = false }
         defaults.removeObject(forKey: "prefersListeningDemo")
+        #if DEBUG && targetEnvironment(simulator)
+        if ProcessInfo.processInfo.arguments.contains("-ResonanceUITestPassiveHealthRead") {
+            isRestoringLaunchCache = false
+            isAwaitingInitialLiveRead = false
+            isLoading = true
+            defer { isLoading = false }
+            try? await Task.sleep(for: .seconds(8))
+            return
+        }
+        #endif
         #if targetEnvironment(simulator)
         if usesUITestSeed {
             (isRestoringLaunchCache, isAwaitingInitialLiveRead, didRequest, authRequestStatus, cachedLaunch) = (false, false, true, .unnecessary, nil)
@@ -356,14 +386,18 @@ private enum LocalLaunchCache {
         guard let status = try? await store.statusForAuthorizationRequest(toShare: [], read: [type]) else { return }
         authRequestStatus = status
         if status == .unnecessary {
-            didRequest = true
-            defaults.set(true, forKey: "healthRequestShown")
+            recordHealthAuthorizationRequest()
         } else if status == .shouldRequest {
             didRequest = false
             stopObservingHealthChanges()
             defaults.removeObject(forKey: "healthRequestShown")
             clearLaunchCache()
         }
+    }
+
+    private func recordHealthAuthorizationRequest() {
+        didRequest = true
+        defaults.set(true, forKey: "healthRequestShown")
     }
 
     func request() async {
@@ -380,9 +414,8 @@ private enum LocalLaunchCache {
         do {
             try await store.requestAuthorization(toShare: [], read: [type])
             guard isCurrent(generation) else { return }
-            didRequest = true
+            recordHealthAuthorizationRequest()
             authRequestStatus = .unnecessary
-            defaults.set(true, forKey: "healthRequestShown")
             startObservingHealthChangesIfAuthorized()
             await load(generation: generation)
         } catch {
@@ -433,10 +466,14 @@ private enum LocalLaunchCache {
         if !Task.isCancelled { TactileEngine.shared.faderDetent() }
     }
     func startObservingHealthChangesIfAuthorized() {
-        guard observerQuery == nil, didRequest, !usesUITestSeed, HKHealthStore.isHealthDataAvailable() else { return }
-        let query = HKObserverQuery(sampleType: type, predicate: nil) { [weak self] _, completionHandler, error in
-            completionHandler()
-            guard error == nil else { return }
+        guard didRequest, !usesUITestSeed, HKHealthStore.isHealthDataAvailable() else { return }
+        BackgroundRefreshCoordinator.shared.activateHealthDeliveryIfAuthorized()
+        guard observerToken == nil else { return }
+        observerToken = NotificationCenter.default.addObserver(
+            forName: .resonanceHealthStoreDidDeliverUpdate,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 self.observerDebounceTask?.cancel()
@@ -447,16 +484,15 @@ private enum LocalLaunchCache {
                 }
             }
         }
-        observerQuery = query
-        store.execute(query)
     }
     func stopObservingHealthChanges() {
         observerDebounceTask?.cancel()
         observerDebounceTask = nil
-        if let query = observerQuery {
-            store.stop(query)
-            observerQuery = nil
+        if let token = observerToken {
+            NotificationCenter.default.removeObserver(token)
+            observerToken = nil
         }
+        BackgroundRefreshCoordinator.shared.deactivateHealthDelivery()
     }
 
     private func load(generation: Int, allowTransientRetry: Bool = true) async {
@@ -516,7 +552,7 @@ private enum LocalLaunchCache {
     }
 }
 
-private struct ListeningLibrary: Sendable {
+struct ListeningLibrary: Sendable {
     let samples: [ListeningSample]
     let headphones: [Headphones]
     let deviceSeconds: [String: Double]

@@ -37,5 +37,7 @@ struct ResonanceWidgetsBundle: WidgetBundle {
         CircadianChronometerWidget()
         HardwareSpotlightWidget()
         WeeklyRhythmWidget()
+        OpenTodayControlWidget()
+        OpenPosterControlWidget()
     }
 }

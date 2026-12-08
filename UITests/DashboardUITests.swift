@@ -98,11 +98,14 @@ import XCTest
     }
 
     func testWeeklyScheduleStaysInPlaceWhileInspecting() throws {
-        launchApp(tab: "clock", light: true)
-        let (chart, context, comparison, details) = (el("timing-weekly-schedule"), el("timing-chart-context"), el("timing-comparison-title"), btn("timing-open-day-detail"))
+        launchApp(["-ResonanceForceDark"], tab: "clock")
+        let (chart, context, comparison) = (el("timing-weekly-schedule"), el("timing-chart-context"), el("timing-comparison-title"))
         require("chronometer-active-reading", 10)
         for _ in 0..<4 where !(chart.isHittable && comparison.isHittable && context.isHittable) { app.swipeUp(velocity: .slow) }
-        XCTAssertTrue(chart.isHittable && context.isHittable && comparison.isHittable && details.exists && el("timing-weekday-picker").exists)
+        XCTAssertTrue(chart.isHittable && context.isHittable && comparison.isHittable)
+        XCTAssertFalse(el("timing-weekday-picker").exists)
+        XCTAssertFalse(btn("timing-open-day-detail").exists)
+        let idleContext = context.label
         let (idleChart, idleComparisonY, formatter) = (chart.frame, comparison.frame.minY, zhFormatter())
         let weekdays = Array(formatter.shortWeekdaySymbols.dropFirst()) + formatter.shortWeekdaySymbols.prefix(1)
         let peak = context.label.split(separator: " ")
@@ -121,27 +124,52 @@ import XCTest
             assertLayout()
         }
         point(peakDay, peakHour).tap()
-        require(details, 3)
         assertLayout()
         screenshot("Weekly-Schedule-Selected")
         drag((peakDay, peakHour), to: (nextDay, 2))
         drag((nextDay, 2), to: (peakDay, 2))
-        details.tap()
-        XCTAssertEqual(require("timing-detail-period").label, formatter.weekdaySymbols[(peakDay + 1) % 7])
-        btn("完成").tap()
-        require(context).tap()
-        XCTAssertTrue(details.exists)
+        context.tap()
+        XCTAssertEqual(context.label, idleContext)
         assertLayout()
     }
 
     func testOnboardingAndMethodology() {
         launchApp(seeded: false, light: true)
-        require(btn("connect-health-button"), 15)
+        let welcome = app.staticTexts["health-onboarding-welcome-title"]
+        let authorization = el("health-onboarding-authorization-title")
+        let continueButton = btn("health-onboarding-continue")
+        let connectButton = btn("connect-health-button")
+        let guideButton = btn("onboarding-health-guide-button")
+        require(welcome, 15)
+        XCTAssertFalse(connectButton.exists)
+        XCTAssertFalse(guideButton.exists)
+        XCTAssertFalse(btn("onboarding-settings-button").exists)
+        XCTAssertFalse(btn("onboarding-methodology").exists)
         XCTAssertFalse(btn("先看看演示数据").exists, "演示模式应已完全移除")
         XCTAssertFalse(app.staticTexts["演示数据"].exists, "不应再出现演示数据标记")
-        screenshot("00-8.2启动页")
-        btn("onboarding-settings-button").tap()
-        snap("01-9.2未授权设置页", after: "settings-health-status").tap()
+        screenshot("00-欢迎页")
+        let continueFrame = require(continueButton).frame
+        continueButton.tap()
+        require(authorization)
+        XCTAssertTrue(require(connectButton).isHittable)
+        XCTAssertEqual(connectButton.frame.midY, continueFrame.midY, accuracy: 1)
+        require(app.staticTexts["只读取「耳机音量」，按耳机和日期统计聆听时长。"])
+        require(app.staticTexts["在本机完成统计，不需要账号，也不会上传数据。"])
+        XCTAssertLessThan(require(guideButton).frame.midY, connectButton.frame.midY)
+        require(btn("health-onboarding-back")).tap()
+        require(welcome)
+        XCTAssertFalse(connectButton.exists)
+        require(continueButton).tap()
+        require(authorization)
+        screenshot("00a-Apple健康授权页")
+        require(guideButton).tap()
+        require(btn("health-guide-done-button")).tap()
+        XCTAssertTrue(require(connectButton).isHittable)
+
+        app.terminate()
+        launchApp(light: true)
+        require(btn("open-settings-button"), 15).tap()
+        snap("01-设置页", after: "settings-health-status").tap()
         snap("01b-Apple健康详情页", after: "settings-health-guide", 5, "进入 Apple 健康详情页后应提供查看指南入口").tap()
         let navBack = app.navigationBars.buttons.element(boundBy: 0)
         if el("settings-open-health-app").waitForExistence(timeout: 4) {
@@ -158,6 +186,35 @@ import XCTest
         scrollAndTap(el("settings-methodology-link"), maxSwipes: 4)
         require(app.navigationBars["统计说明"])
         btn("settings-done-button").tap()
+    }
+
+    func testReturningUserWithoutHealthRecordsShowsWelcome() {
+        let previousVersionSettings = ["-healthRequestShown", "YES"] + Array(launchSettings.dropFirst(2))
+        launchApp(["-hasCompletedHealthOnboarding", "YES"], seeded: false, light: true, settings: previousVersionSettings)
+        require(app.staticTexts["health-onboarding-welcome-title"], 15)
+        XCTAssertTrue(btn("health-onboarding-continue").isHittable)
+        XCTAssertFalse(btn("connect-health-button").exists)
+        XCTAssertFalse(btn("open-settings-button").exists)
+
+        app.terminate()
+        launchApp(["-ResonanceUITestPassiveHealthRead"], seeded: false, light: true, settings: previousVersionSettings)
+        let welcome = app.staticTexts["health-onboarding-welcome-title"]
+        require(welcome, 15)
+        require(btn("health-onboarding-continue")).tap()
+        require("health-onboarding-authorization-title")
+        let retryButton = require(btn("connect-health-button"))
+        XCTAssertEqual(retryButton.label, "连接 Apple 健康")
+        XCTAssertTrue(retryButton.isEnabled)
+        retryButton.tap()
+        XCTAssertEqual(require(app.staticTexts["onboarding-connection-feedback"], 12).label, "仍未读到记录，请检查「健康」权限或稍后再试")
+        XCTAssertTrue(retryButton.isEnabled)
+        XCTAssertEqual(retryButton.label, "重新读取")
+        XCTAssertFalse(btn("模拟连接成功").exists)
+        require(btn("onboarding-health-guide-button")).tap()
+        require(btn("health-guide-done-button")).tap()
+        require(btn("health-onboarding-back")).tap()
+        require(welcome)
+        screenshot("00b-回访用户读不到耳机记录")
     }
 
     func testResonance82EndToEndLight() {
@@ -411,6 +468,13 @@ import XCTest
         }
         stepTrend { btn("charts-trend-page-earlier").tap() }
         stepTrend { plot.swipeLeft() }
+        for unit in ["日", "周", "年", "月"] {
+            let option = btn("charts-trend-unit-\(unit)")
+            XCTAssertGreaterThanOrEqual(option.frame.height, 44)
+            stepTrend { option.tap() }
+            XCTAssertTrue(option.isSelected)
+        }
+        screenshot("Trend-Compact-Month")
         XCTAssertTrue(back.exists)
         swipeBack(on: plot)
         assertGone(back, 5, "A swipe from the leading edge beside the trend plot should return")
@@ -429,6 +493,12 @@ import XCTest
         swipeBack(on: pager)
         assertGone(back, 5, "A swipe from the leading edge beside the month grid should return")
         require(calendar)
+        tapNativeTab("耳机")
+        tapBtn("device-inspect-0", 8)
+        let deviceMonth = btn("detail-trend-unit-月")
+        scrollTo(deviceMonth, maxSwipes: 4, slow: true)
+        XCTAssertGreaterThanOrEqual(deviceMonth.frame.height, 44)
+        screenshot("Trend-Compact-Headphone")
     }
 
     func testDayDetailBreakdown() {
@@ -578,15 +648,19 @@ import XCTest
 
     func testClockKeepsSelectedWeekdayAcrossRotation() throws {
         launchApp(tab: "clock")
-        let (context, picker, formatter) = (require("timing-chart-context", 12), el("timing-weekday-picker"), zhFormatter())
-        scrollAndTap(picker, maxSwipes: 5, slow: true)
-        let selected = try XCTUnwrap(formatter.shortWeekdaySymbols.indices.first { !context.label.hasPrefix(formatter.shortWeekdaySymbols[$0]) })
-        let day = formatter.shortWeekdaySymbols[selected]
-        tapBtn(formatter.weekdaySymbols[selected])
-        XCTAssertTrue(context.label.hasPrefix(day), context.label)
+        let (context, chart) = (require("timing-chart-context", 12), el("timing-weekly-schedule"))
+        scrollTo(chart, maxSwipes: 5, slow: true)
+        let symbols = try XCTUnwrap(zhFormatter().shortWeekdaySymbols)
+        let weekdays = Array(symbols.dropFirst()) + symbols.prefix(1)
+        let selected = try XCTUnwrap(weekdays.indices.first { !context.label.hasPrefix(weekdays[$0]) })
+        let dayX = 4 + (CGFloat(selected) + 0.5) * (chart.frame.width - 48) / 7
+        let hourY = 8 + 12.5 * (268.0 - 34) / 24
+        chart.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: dayX, dy: hourY)).press(forDuration: 0.25)
+        let selection = context.label
+        XCTAssertTrue(selection.hasPrefix("\(weekdays[selected]) 12:00"), selection)
         XCUIDevice.shared.orientation = .landscapeLeft
         defer { XCUIDevice.shared.orientation = .portrait }
-        XCTAssertTrue(require(context, 8).label.hasPrefix(day), context.label)
+        XCTAssertEqual(require(context, 8).label, selection)
     }
 
     func testLongHeadphoneNameFitsAndRemainsReadableInDetails() throws {

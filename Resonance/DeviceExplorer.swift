@@ -268,7 +268,7 @@ struct HeadphonesStudioStage: View {
                 Image(systemName: award.icon).font(.caption2.weight(.bold)).foregroundStyle(award.accent.color)
                 Text(award.badgeTitle).font(.caption.weight(.semibold)).foregroundStyle(award.accent.color).lineLimit(1)
                 Spacer(minLength: 2)
-                Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).foregroundStyle(Palette.subtleInk)
+                Image(systemName: "chevron.forward").font(.system(size: 9, weight: .bold)).foregroundStyle(Palette.subtleInk)
             }
             HStack(alignment: .center, spacing: 10) {
                 HardwareProductView(kind: award.device.headphone.visualKind, assetName: award.device.headphone.productAssetName, size: 46)
@@ -420,7 +420,7 @@ struct HeadphonesStudioStage: View {
                 TactileEngine.shared.shockwavePulse()
                 onInspectDevice(item, .shareRow(item.id))
             } label: {
-                Image(systemName: "chevron.right").font(.caption.weight(.bold))
+                Image(systemName: "chevron.forward").font(.caption.weight(.bold))
                     .foregroundStyle(isFocused ? segColor : Palette.subtleInk)
                     .frame(width: 28, height: 28)
                     .background(isFocused ? segColor.opacity(scheme == .dark ? 0.18 : 0.12) : Palette.innerWell.opacity(0.7), in: Circle())

@@ -9,7 +9,10 @@ import subprocess
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-REQUIRED_LANGUAGES = ("zh-Hans", "en", "zh-Hant", "ja", "ko", "es", "fr", "de", "pt-BR", "ru")
+REQUIRED_LANGUAGES = (
+    "zh-Hans", "en", "zh-Hant", "ja", "ko", "es", "fr", "de", "pt-BR", "ru",
+    "it", "nl", "sv", "da", "nb", "fi", "pl", "cs", "hu", "tr", "hi", "th", "vi", "ar",
+)
 
 # Asset form-factor sets enforced against HeadphoneCatalog.swift Spec entries
 HALF_IN_EAR_ASSETS = set(
@@ -25,12 +28,14 @@ IN_EAR_TIP_ASSETS = set(
     "HardwareBoseEarbuds HardwareSamsungBuds HardwareSennheiserMTW HardwareMarshallBuds HardwareJBLBuds "
     "HardwareNothingEar HardwareSoundcoreBuds HardwareEdifierBuds HardwareBWBuds HardwareBOBuds "
     "HardwareQCYBuds HardwareBaseusBuds HardwareMoondropBuds Hardware1MoreBuds HardwareFIILBuds "
-    "HardwareRoseTechnicsBuds HardwareFiiOBuds HardwareUGREENBuds HardwareSoundPEATSBuds".split()
+    "HardwareRoseTechnicsBuds HardwareFiiOBuds HardwareUGREENBuds HardwareSoundPEATSBuds "
+    "HardwareGooglePixelBuds HardwareBeatsPowerbeats HardwareSamsungBudsStem HardwareJabraBuds "
+    "HardwareTechnicsBuds HardwareAudioTechnicaBuds".split()
 )
 OPEN_EAR_ASSETS = set(
     "HardwareGenericOpenEar HardwareHuaweiFreeArc HardwareXiaomiOpenWear HardwareHonorOpen "
     "HardwareShokzOpenRun HardwareShokzOpenFit HardwareNankBone HardwareNankOpen "
-    "HardwareCleerOpen HardwareOladanceOpen".split()
+    "HardwareCleerOpen HardwareOladanceOpen HardwareNothingOpen HardwareSonyLinkBudsOpen".split()
 )
 EAR_CLIP_ASSETS = set(
     "HardwareGenericEarClip HardwareHuaweiFreeClip HardwareOppoEncoClip HardwareBoseOpen HardwareSanagClip".split()
@@ -40,7 +45,9 @@ OVER_EAR_ASSETS = set(
     "HardwareRedmiOverEar HardwareSonyWH HardwareBoseQC HardwareSennheiserOverEar HardwareMarshallOverEar "
     "HardwareJBLOverEar HardwareSoundcoreOverEar HardwareEdifierOverEar HardwareBWOverEar HardwareBOOverEar "
     "HardwareQCYOverEar HardwareBaseusOverEar HardwareMoondropOverEar Hardware1MoreOverEar "
-    "HardwareFiiOOverEar HardwareUGREENOverEar HardwareHiFiMANOverEar".split()
+    "HardwareFiiOOverEar HardwareUGREENOverEar HardwareHiFiMANOverEar "
+    "HardwareBeatsOverEar HardwareSonosAce HardwareAudioTechnicaOverEar HardwareBeyerdynamicOverEar "
+    "HardwareShureOverEar HardwareFocalOverEar HardwareDysonOverEar HardwareSkullcandyOverEar".split()
 )
 
 FORM_FACTOR_BY_KIND = {
@@ -64,7 +71,7 @@ def _swift_files() -> list[tuple[str, pathlib.Path]]:
 
 def check_xcstrings() -> list[str]:
     errors: list[str] = []
-    for rel in ("Resonance/Localizable.xcstrings", "Resonance/InfoPlist.xcstrings"):
+    for rel in ("Resonance/Localizable.xcstrings", "Resonance/InfoPlist.xcstrings", "Resonance/AppShortcuts.xcstrings"):
         p = ROOT / rel
         if not p.exists():
             errors.append(f"Missing string catalog: {rel}")
@@ -82,14 +89,21 @@ def check_xcstrings() -> list[str]:
     if missing_keys:
         errors.append(f"Referenced localization keys missing in Localizable.xcstrings: {missing_keys}")
 
+    def has_translation(entry: dict, lang: str) -> bool:
+        loc = entry.get("localizations", {}).get(lang, {})
+        if loc.get("stringUnit", {}).get("value"):
+            return True
+        plural = loc.get("variations", {}).get("plural", {})
+        return any(v.get("stringUnit", {}).get("value") for v in plural.values())
+
     incomplete = [
         f"{key} missing {missing}"
         for key in sorted(referenced)
         if isinstance(entry := strings.get(key), dict)
-        and (missing := [lang for lang in REQUIRED_LANGUAGES if not entry.get("localizations", {}).get(lang, {}).get("stringUnit", {}).get("value")])
+        and (missing := [lang for lang in REQUIRED_LANGUAGES if not has_translation(entry, lang)])
     ]
     if incomplete:
-        errors.append(f"Incomplete 10-language translations ({len(incomplete)} keys): {incomplete[:10]}")
+        errors.append(f"Incomplete {len(REQUIRED_LANGUAGES)}-language translations ({len(incomplete)} keys): {incomplete[:10]}")
 
     sdk_leaks = [
         f"{key}[{lang}]"

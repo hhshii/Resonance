@@ -131,7 +131,6 @@ struct ListeningDay: Identifiable, Sendable, Codable, Equatable {
     let decibels: Double?
     let loudShare: Double
     let byVolume: [Double]
-    var soundDose: Double = 0
 }
 
 enum SessionDurationBucket: Int, CaseIterable, Identifiable, Sendable, Codable {
@@ -220,7 +219,7 @@ enum VolumeBand: Int, CaseIterable, Identifiable {
 }
 
 struct DeviceAcousticSummary: Sendable, Equatable, Codable {
-    var seconds = 0.0, energy = 0.0, loudSeconds = 0.0, soundDose = 0.0
+    var seconds = 0.0, energy = 0.0, loudSeconds = 0.0
     var activeDays = 0, sessions = 0
     var countedSessionSeconds = 0.0, longestSession = 0.0
     var hours = Array(repeating: 0.0, count: 24)
@@ -242,7 +241,7 @@ struct DeviceAcousticSummary: Sendable, Equatable, Codable {
 
 extension DeviceAcousticSummary {
     private enum CodingKeys: String, CodingKey {
-        case seconds, energy, loudSeconds, soundDose, activeDays, sessions, countedSessionSeconds
+        case seconds, energy, loudSeconds, activeDays, sessions, countedSessionSeconds
         case longestSession, hours, energyByHour, byVolume, sessionBucketCounts, firstDate, lastDate
     }
 
@@ -250,7 +249,7 @@ extension DeviceAcousticSummary {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.init(
             seconds: try c.decodeOr(.seconds, 0), energy: try c.decodeOr(.energy, 0),
-            loudSeconds: try c.decodeOr(.loudSeconds, 0), soundDose: try c.decodeOr(.soundDose, 0),
+            loudSeconds: try c.decodeOr(.loudSeconds, 0),
             activeDays: try c.decodeOr(.activeDays, 0), sessions: try c.decodeOr(.sessions, 0),
             countedSessionSeconds: try c.decodeOr(.countedSessionSeconds, 0), longestSession: try c.decodeOr(.longestSession, 0),
             hours: try c.decodeOr(.hours, Array(repeating: 0.0, count: 24)),
@@ -441,8 +440,8 @@ struct ListeningReport: Sendable, Codable {
         var energy: Double = 0
     }
 
-    var seconds = 0.0, countedSessionSeconds = 0.0, longest = 0.0, loudShare = 0.0, weeklySoundDose = 0.0
-    var sessions = 0, longSessionCount60m = 0, lateNightDays = 0, quietSafeStreak = 0, currentSafeStreak = 0, longestRestStreak = 0, loudDaysCount = 0
+    var seconds = 0.0, countedSessionSeconds = 0.0, longest = 0.0, loudShare = 0.0
+    var sessions = 0, quietSafeStreak = 0
     var longestSessionDate: Date?
     var decibels: Double?
     /// Always contains at least one calendar day bucket covering the resolved range even when `samples` is empty;
@@ -468,9 +467,9 @@ struct ListeningReport: Sendable, Codable {
 
     private enum CodingKeys: String, CodingKey {
         case seconds, sessions, countedSessionSeconds, longest, longestSessionDate, decibels, loudShare
-        case days, hoursByWeekday, energyByWeekday, byVolume, weeklySoundDose, sessionBucketCounts, longSessionCount60m
-        case medianStartMinute, medianEndMinute, lateNightDays, quietSafeStreak, currentSafeStreak
-        case longestRestStreak, loudDaysCount, loudestDay, quietestDay, periodDelta
+        case days, hoursByWeekday, energyByWeekday, byVolume, sessionBucketCounts
+        case medianStartMinute, medianEndMinute, quietSafeStreak
+        case loudestDay, quietestDay, periodDelta
         case insights, deviceSummaries, weeks, months, years
     }
 
@@ -479,9 +478,8 @@ struct ListeningReport: Sendable, Codable {
         (seconds, sessions, countedSessionSeconds, longest) = (try c.decodeOr(.seconds, 0), try c.decodeOr(.sessions, 0), try c.decodeOr(.countedSessionSeconds, 0), try c.decodeOr(.longest, 0))
         (longestSessionDate, decibels, loudShare) = (try c.decodeIfPresent(Date.self, forKey: .longestSessionDate), try c.decodeIfPresent(Double.self, forKey: .decibels), try c.decodeOr(.loudShare, 0))
         (days, hoursByWeekday, energyByWeekday) = (try c.decodeOr(.days, []), try c.decodeOr(.hoursByWeekday, Array(repeating: 0.0, count: 7 * 24)), try c.decodeOr(.energyByWeekday, Array(repeating: 0.0, count: 7 * 24)))
-        (byVolume, weeklySoundDose, sessionBucketCounts, longSessionCount60m) = (try c.decodeOr(.byVolume, VolumeBand.zeroDurations), try c.decodeOr(.weeklySoundDose, 0), try c.decodeOr(.sessionBucketCounts, SessionDurationBucket.zeroCounts), try c.decodeOr(.longSessionCount60m, 0))
-        (medianStartMinute, medianEndMinute, lateNightDays) = (try c.decodeIfPresent(Int.self, forKey: .medianStartMinute), try c.decodeIfPresent(Int.self, forKey: .medianEndMinute), try c.decodeOr(.lateNightDays, 0))
-        (quietSafeStreak, currentSafeStreak, longestRestStreak, loudDaysCount) = (try c.decodeOr(.quietSafeStreak, 0), try c.decodeOr(.currentSafeStreak, 0), try c.decodeOr(.longestRestStreak, 0), try c.decodeOr(.loudDaysCount, 0))
+        (byVolume, sessionBucketCounts) = (try c.decodeOr(.byVolume, VolumeBand.zeroDurations), try c.decodeOr(.sessionBucketCounts, SessionDurationBucket.zeroCounts))
+        (medianStartMinute, medianEndMinute, quietSafeStreak) = (try c.decodeIfPresent(Int.self, forKey: .medianStartMinute), try c.decodeIfPresent(Int.self, forKey: .medianEndMinute), try c.decodeOr(.quietSafeStreak, 0))
         (loudestDay, quietestDay, periodDelta) = (try c.decodeIfPresent(ListeningDay.self, forKey: .loudestDay), try c.decodeIfPresent(ListeningDay.self, forKey: .quietestDay), try c.decodeIfPresent(PeriodDelta.self, forKey: .periodDelta))
         (insights, deviceSummaries) = (try c.decodeOr(.insights, ListeningInsights(days: days)), try c.decodeOr(.deviceSummaries, [:]))
         (weeks, months, years) = (try c.decodeOr(.weeks, []), try c.decodeOr(.months, []), try c.decodeOr(.years, []))
@@ -599,22 +597,6 @@ struct ListeningReport: Sendable, Codable {
         var finalCountedSeconds: Double { significantCount > 0 ? significantSeconds : allSeconds }
         var finalBucketCounts: [Int] { significantCount > 0 ? sigBucketCounts : allBucketCounts }
         var finalSessions: [Session] { significantCount > 0 ? allSessions.filter { $0.seconds >= 60 } : allSessions }
-        var longSessionCount60m: Int {
-            let counts = finalBucketCounts
-            return counts[SessionDurationBucket.deep.rawValue] + counts[SessionDurationBucket.marathon.rawValue]
-        }
-    }
-
-    /// WHO / ITU weekly safe listening dose contribution (80 dB(A) for 40h/week = 1.0, +3 dB halves budget).
-    static func soundDoseFraction(seconds: Double, decibels: Double) -> Double {
-        let reference = weeklyReferenceSeconds(atDecibels: decibels)
-        return (seconds > 0 && reference > 0) ? seconds / reference : 0
-    }
-
-    fileprivate static func weeklyReferenceSeconds(atDecibels decibels: Double) -> Double {
-        guard decibels.isFinite else { return 0 }
-        let reference = 40 * 3600 * pow(2.0, (80.0 - decibels) / 3.0)
-        return reference.isFinite ? reference : 0
     }
 
     fileprivate typealias AcousticSegment = (start: Date, end: Date, decibels: Double)
@@ -668,7 +650,6 @@ struct ListeningReport: Sendable, Codable {
             summary.seconds += added
             summary.energy += added * segPower
             if seg.decibels >= 80 { summary.loudSeconds += added }
-            summary.soundDose += soundDoseFraction(seconds: added, decibels: seg.decibels)
             summary.byVolume[VolumeBand(seg.decibels).rawValue] += added
             if summary.firstDate == nil { summary.firstDate = seg.start }
             summary.lastDate = seg.end
@@ -740,10 +721,9 @@ struct ListeningReport: Sendable, Codable {
     }
 
     private struct DayBucket {
-        var seconds = 0.0, energy = 0.0, soundDose = 0.0
+        var seconds = 0.0, energy = 0.0
         var byVolume = VolumeBand.zeroDurations
         var firstMinute, lastMinute: Int?
-        var hasLateNight = false
     }
 
     static func make(
@@ -798,8 +778,6 @@ struct ListeningReport: Sendable, Codable {
                     buckets[dayIndex].seconds += seconds
                     buckets[dayIndex].energy += seconds * power
                     buckets[dayIndex].byVolume[band.rawValue] += seconds
-                    buckets[dayIndex].soundDose += soundDoseFraction(seconds: seconds, decibels: seg.decibels)
-                    if hour < 5 && seconds >= 1 { buckets[dayIndex].hasLateNight = true }
                     let lastInstant = max(sliceStart, Date(timeIntervalSinceReferenceDate: sliceEnd.timeIntervalSinceReferenceDate.nextDown))
                     let startMin = isStandard24h ? Int(sliceStart.timeIntervalSince(dayStart) / 60.0) : hour * 60 + calendar.component(.minute, from: sliceStart)
                     let endMin = isStandard24h ? Int(lastInstant.timeIntervalSince(dayStart) / 60.0) : hour * 60 + calendar.component(.minute, from: lastInstant)
@@ -829,29 +807,24 @@ struct ListeningReport: Sendable, Codable {
         }
 
         (report.sessions, report.countedSessionSeconds, report.longest, report.longestSessionDate) = (sessionAcc.finalCount, sessionAcc.finalCountedSeconds, sessionAcc.longest, sessionAcc.longestDate)
-        (report.sessionBucketCounts, report.longSessionCount60m) = (sessionAcc.finalBucketCounts, sessionAcc.longSessionCount60m)
+        report.sessionBucketCounts = sessionAcc.finalBucketCounts
         (report.decibels, report.loudShare) = (equivalentDecibels(energy: energy, seconds: report.seconds), report.seconds > 0 ? loud / report.seconds : 0)
         report.days = zip(offsets, buckets).map { date, bucket in
             let dayLoud = loudSeconds(in: bucket.byVolume)
             return .init(
                 date: date, seconds: bucket.seconds, decibels: equivalentDecibels(energy: bucket.energy, seconds: bucket.seconds),
-                loudShare: bucket.seconds > 0 ? dayLoud / bucket.seconds : 0, byVolume: bucket.byVolume, soundDose: bucket.soundDose
+                loudShare: bucket.seconds > 0 ? dayLoud / bucket.seconds : 0, byVolume: bucket.byVolume
             )
         }
-        report.weeklySoundDose = report.days.suffix(7).reduce(0.0) { $0 + $1.soundDose }
 
         let allowTodayGrace = report.days.last.map { $0.date == calendar.startOfDay(for: today) } ?? false
         var startMinutes: [Int] = [], endMinutes: [Int] = []
-        var lateNights = 0, loudDays = 0, safeRun = 0, maxSafeRun = 0, restRun = 0, maxRestRun = 0, seenFirstActive = false
-        for (idx, bucket) in buckets.enumerated() {
+        var safeRun = 0, maxSafeRun = 0
+        for bucket in buckets {
             if bucket.seconds > 0 {
-                seenFirstActive = true
-                restRun = 0
                 if let sm = bucket.firstMinute { startMinutes.append(sm) }
                 if let em = bucket.lastMinute { endMinutes.append(em) }
-                if bucket.hasLateNight { lateNights += 1 }
                 if loudSeconds(in: bucket.byVolume) > 0 {
-                    loudDays += 1
                     safeRun = 0
                 } else {
                     safeRun += 1
@@ -859,22 +832,12 @@ struct ListeningReport: Sendable, Codable {
                 }
             } else {
                 safeRun = 0
-                if seenFirstActive && !(allowTodayGrace && idx == buckets.count - 1) {
-                    restRun += 1
-                    maxRestRun = max(maxRestRun, restRun)
-                }
             }
-        }
-        var currentSafe = 0, safeCursor = buckets.count - 1
-        if allowTodayGrace && safeCursor >= 0 && buckets[safeCursor].seconds == 0 { safeCursor -= 1 }
-        while safeCursor >= 0, buckets[safeCursor].seconds > 0, loudSeconds(in: buckets[safeCursor].byVolume) <= 0 {
-            currentSafe += 1
-            safeCursor -= 1
         }
         startMinutes.sort()
         endMinutes.sort()
         (report.medianStartMinute, report.medianEndMinute) = (startMinutes.isEmpty ? nil : startMinutes[startMinutes.count / 2], endMinutes.isEmpty ? nil : endMinutes[endMinutes.count / 2])
-        (report.lateNightDays, report.loudDaysCount, report.quietSafeStreak, report.currentSafeStreak, report.longestRestStreak) = (lateNights, loudDays, maxSafeRun, currentSafe, maxRestRun)
+        report.quietSafeStreak = maxSafeRun
 
         let daysWithDb = report.days.filter { $0.seconds >= 60 && $0.decibels != nil }
         report.loudestDay = daysWithDb.max { ($0.decibels ?? -1) < ($1.decibels ?? -1) }
@@ -1285,54 +1248,5 @@ private struct PaceDayTimeline {
             guard spanIndex < spans.count else { return completed }
             return completed + max(0, cutoff.timeIntervalSince(spans[spanIndex].start))
         }
-    }
-}
-
-struct VolumeDeviceHygiene: Identifiable, Sendable, Equatable {
-    let deviceID: String
-    let seconds: Double
-    let decibels: Double?
-    let loudShare, soundDose: Double
-    var id: String { deviceID }
-    var safeShare: Double { max(0.0, 1.0 - loudShare) }
-}
-
-struct VolumeExposureSummary: Sendable, Equatable {
-    let totalSeconds: Double
-    let equivalentDB: Double?
-    let weeklySoundDose, loudSeconds, safeSeconds, safeShare, loudShare: Double
-    let bandSeconds, bandShares: [Double]
-    let sessionBucketCounts: [Int]
-    let longSessionCount60m, currentSafeStreak, quietSafeStreak, longestRestStreak, lateNightDays, loudDaysCount: Int
-    let medianStartMinute, medianEndMinute: Int?
-    let loudestDay, quietestDay: ListeningDay?
-    let devicesByGentleness: [VolumeDeviceHygiene]
-
-    static func weeklyAllowanceHours(atDecibels db: Double) -> Double { ListeningReport.weeklyReferenceSeconds(atDecibels: db) / 3600 }
-    static func remainingWeeklyHours(atDecibels db: Double, consumedDose: Double) -> Double {
-        weeklyAllowanceHours(atDecibels: db) * max(0.0, 1.0 - max(0.0, consumedDose))
-    }
-
-    init(report: ListeningReport) {
-        let paddedBands = Array(report.byVolume.prefix(VolumeBand.allCases.count)) + Array(repeating: 0.0, count: max(0, VolumeBand.allCases.count - report.byVolume.count))
-        (totalSeconds, equivalentDB, weeklySoundDose) = (report.seconds, report.decibels, report.weeklySoundDose)
-        loudSeconds = min(report.seconds, max(0.0, report.seconds * report.loudShare))
-        safeSeconds = max(0.0, report.seconds - loudSeconds)
-        loudShare = report.seconds > 0 ? loudSeconds / report.seconds : 0
-        safeShare = report.seconds > 0 ? max(0.0, 1.0 - loudShare) : 1.0
-        (bandSeconds, bandShares) = (paddedBands, report.seconds > 0 ? paddedBands.map { $0 / report.seconds } : VolumeBand.zeroDurations)
-        (sessionBucketCounts, longSessionCount60m) = (report.sessionBucketCounts, report.longSessionCount60m)
-        (currentSafeStreak, quietSafeStreak, longestRestStreak) = (report.currentSafeStreak, report.quietSafeStreak, report.longestRestStreak)
-        (medianStartMinute, medianEndMinute, lateNightDays) = (report.medianStartMinute, report.medianEndMinute, report.lateNightDays)
-        (loudestDay, quietestDay, loudDaysCount) = (report.loudestDay, report.quietestDay, report.loudDaysCount)
-        devicesByGentleness = report.deviceSummaries
-            .filter { $0.value.seconds > 0 }
-            .map { VolumeDeviceHygiene(deviceID: $0.key, seconds: $0.value.seconds, decibels: $0.value.decibels, loudShare: $0.value.loudShare, soundDose: $0.value.soundDose) }
-            .sorted { a, b in
-                let dbA = a.decibels ?? 999.0, dbB = b.decibels ?? 999.0
-                if dbA != dbB { return dbA < dbB }
-                if a.loudShare != b.loudShare { return a.loudShare < b.loudShare }
-                return a.seconds != b.seconds ? a.seconds > b.seconds : a.deviceID < b.deviceID
-            }
     }
 }

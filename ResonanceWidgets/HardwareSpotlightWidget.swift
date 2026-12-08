@@ -1,22 +1,57 @@
+import AppIntents
 import ImageIO
 import SwiftUI
 import UIKit
 import WidgetKit
 
-// MARK: - Proposal D · Hardware Spotlight Stage (Small + Medium) & Lock Screen G (Top Gear Rectangular)
+// MARK: - Proposal D · Hardware Spotlight Stage (Small + Medium, Configurable) & Lock Screen G (Top Gear Rectangular)
+
+private struct HardwareSpotlightEntry: TimelineEntry {
+    let date: Date
+    let snapshot: ResonanceWidgetSnapshot?
+    let isPreview: Bool
+    let selectedDeviceID: String?
+    var themeColor: WidgetThemeColor { .resolved(snapshot?.themeColorRaw ?? "sapphire") }
+    var baseEntry: ResonanceWidgetEntry {
+        ResonanceWidgetEntry(date: date, snapshot: snapshot, isPreview: isPreview)
+    }
+}
+
+private struct HardwareSpotlightTimelineProvider: AppIntentTimelineProvider {
+    func placeholder(in context: Context) -> HardwareSpotlightEntry {
+        HardwareSpotlightEntry(date: .now, snapshot: .placeholder(calendar: .current, now: .now), isPreview: true, selectedDeviceID: nil)
+    }
+
+    func snapshot(for configuration: HardwareSpotlightConfigurationIntent, in context: Context) async -> HardwareSpotlightEntry {
+        let live = ResonanceWidgetBridge.load()
+        let snap = context.isPreview ? (live ?? .placeholder(calendar: .current, now: .now)) : live
+        return HardwareSpotlightEntry(date: .now, snapshot: snap, isPreview: context.isPreview && live == nil, selectedDeviceID: configuration.headphone?.id)
+    }
+
+    func timeline(for configuration: HardwareSpotlightConfigurationIntent, in context: Context) async -> Timeline<HardwareSpotlightEntry> {
+        let now = Date.now, snapshot = ResonanceWidgetBridge.load(), selectedID = configuration.headphone?.id
+        var entries = [HardwareSpotlightEntry(date: now, snapshot: snapshot, isPreview: false, selectedDeviceID: selectedID)]
+        if let tomorrow = Calendar.current.dateInterval(of: .day, for: now)?.end {
+            entries.append(HardwareSpotlightEntry(date: tomorrow, snapshot: snapshot, isPreview: false, selectedDeviceID: selectedID))
+        }
+        return Timeline(entries: entries, policy: .atEnd)
+    }
+}
 
 struct HardwareSpotlightWidget: Widget {
     static let kind = "ResonanceHardwareSpotlightWidget"
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: Self.kind, provider: ResonanceTimelineProvider()) { HardwareSpotlightWidgetView(entry: $0) }
-            .configurationDisplayName(L10n.tr("widget.gear.display_name"))
-            .description(L10n.tr("widget.gear.description"))
-            .supportedFamilies([.systemSmall, .systemMedium, .accessoryRectangular])
+        AppIntentConfiguration(kind: Self.kind, intent: HardwareSpotlightConfigurationIntent.self, provider: HardwareSpotlightTimelineProvider()) {
+            HardwareSpotlightWidgetView(entry: $0)
+        }
+        .configurationDisplayName(L10n.tr("widget.gear.display_name"))
+        .description(L10n.tr("widget.gear.description"))
+        .supportedFamilies([.systemSmall, .systemMedium, .accessoryRectangular])
     }
 }
 
 private struct HardwareSpotlightWidgetView: View {
-    let entry: ResonanceWidgetEntry
+    let entry: HardwareSpotlightEntry
     @Environment(\.calendar) private var calendar
 
     private struct BreakdownItem: Identifiable {
@@ -28,24 +63,27 @@ private struct HardwareSpotlightWidgetView: View {
 
     var body: some View {
         ResonanceWidgetContainer(
-            entry: entry, url: "resonance://headphones", glowCenter: UnitPoint(x: 0.28, y: 0.20),
+            entry: entry.baseEntry, url: "resonance://headphones", glowCenter: UnitPoint(x: 0.28, y: 0.20),
             lockEmptySymbol: "airpodspro", isAvailable: { $0.topDevices.first != nil }
         ) { snap, family, palette in
-            let top = snap.topDevices[0]
+            let featured = entry.selectedDeviceID.flatMap { id in snap.topDevices.first(where: { $0.id == id }) } ?? snap.topDevices[0]
+            let isPinned = entry.selectedDeviceID != nil && featured.id == entry.selectedDeviceID && featured.id != snap.topDevices[0].id
+            let orderedForBreakdown = isPinned ? ([featured] + snap.topDevices.filter { $0.id != featured.id }) : snap.topDevices
             switch family {
-            case .systemMedium: mediumHardware(top, allTop: snap.topDevices, totalDevicesCount: snap.totalDevicesCount, palette: palette)
-            case .accessoryRectangular: rectangularLockHardware(top, streak: snap.effectiveCurrentStreak(at: entry.date, calendar: calendar))
-            default: smallHardware(top, palette: palette)
+            case .systemMedium: mediumHardware(featured, allTop: orderedForBreakdown, totalDevicesCount: snap.totalDevicesCount, isPinned: isPinned, palette: palette)
+            case .accessoryRectangular: rectangularLockHardware(featured, streak: snap.effectiveCurrentStreak(at: entry.date, calendar: calendar))
+            default: smallHardware(featured, isPinned: isPinned, palette: palette)
             }
         }
     }
 
-    private func smallHardware(_ top: WidgetDeviceSummary, palette: WidgetSurfacePalette) -> some View {
+    private func smallHardware(_ top: WidgetDeviceSummary, isPinned: Bool, palette: WidgetSurfacePalette) -> some View {
         let hrs = WidgetFormat.compactDecimalHours(top.seconds)
         let detail = top.companionshipDays.map { "\(hrs) · \(L10n.fmt("gear.companion_days_fmt", $0))" } ?? hrs
+        let kicker = isPinned ? L10n.tr("widget.gear.pinned") : L10n.tr("widget.gear.primary")
         return VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text(L10n.tr("widget.gear.primary")).widgetText(10, .bold, color: palette.muted)
+                Text(kicker).widgetText(10, .bold, color: palette.muted)
                 Spacer(minLength: 2)
                 Text(L10n.sharePercent(top.share, maxFractionDigits: 0))
                     .widgetText(10, .bold, color: palette.accent, mono: true)
@@ -60,16 +98,17 @@ private struct HardwareSpotlightWidgetView: View {
         .widgetAccessible("\(top.name) \(L10n.duration(top.seconds)) \(L10n.sharePercent(top.share, maxFractionDigits: 0))")
     }
 
-    private func mediumHardware(_ top: WidgetDeviceSummary, allTop: [WidgetDeviceSummary], totalDevicesCount: Int, palette: WidgetSurfacePalette) -> some View {
+    private func mediumHardware(_ top: WidgetDeviceSummary, allTop: [WidgetDeviceSummary], totalDevicesCount: Int, isPinned: Bool, palette: WidgetSurfacePalette) -> some View {
         let items = breakdownItems(allTop: allTop, totalDevicesCount: totalDevicesCount, palette: palette)
         let isMulti = items.count >= 2
+        let kicker = isPinned ? L10n.tr("widget.gear.pinned") : L10n.tr("widget.gear.primary")
 
         return HStack(alignment: .center, spacing: 12) {
             hardwareStage(top, palette: palette).aspectRatio(1, contentMode: .fit).frame(maxWidth: 110, maxHeight: .infinity)
 
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 4) {
-                    WidgetKickerHeader(title: L10n.tr("widget.gear.primary"), palette: palette)
+                    WidgetKickerHeader(title: kicker, palette: palette)
                     Spacer(minLength: 4)
                     if let span = top.companionshipDays {
                         Text(L10n.fmt("gear.companion_days_fmt", span)).widgetText(10, .medium, color: palette.muted, mono: true).fixedSize()

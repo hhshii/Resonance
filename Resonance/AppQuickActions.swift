@@ -26,13 +26,12 @@ enum AppQuickAction: String, CaseIterable, Sendable {
     }
 }
 
-enum BriefingNotificationRoute: String, Sendable { case daily, weekly, monthly }
-
 @Observable
 @MainActor final class AppLaunchRouter {
     static let shared = AppLaunchRouter()
     var pendingQuickAction: AppQuickAction?
     var pendingBriefingRoute: BriefingNotificationRoute?
+    var pendingIntentDestination: ResonanceDestination?
     private init() {}
 
     func registerHomeScreenShortcuts() { UIApplication.shared.shortcutItems = AppQuickAction.allCases.map { $0.makeShortcutItem() } }
@@ -43,6 +42,12 @@ enum BriefingNotificationRoute: String, Sendable { case daily, weekly, monthly }
         return true
     }
     func enqueueBriefingRoute(_ route: BriefingNotificationRoute) { pendingBriefingRoute = route }
+    func pullPendingIntentDestinationFromBridge() {
+        if let raw = ResonanceWidgetBridge.consumePendingIntentDestination(),
+           let dest = ResonanceDestination(rawValue: raw) {
+            pendingIntentDestination = dest
+        }
+    }
     func consumeQuickAction() -> AppQuickAction? {
         defer { pendingQuickAction = nil }
         return pendingQuickAction
@@ -51,12 +56,19 @@ enum BriefingNotificationRoute: String, Sendable { case daily, weekly, monthly }
         defer { pendingBriefingRoute = nil }
         return pendingBriefingRoute
     }
+    func consumeIntentDestination() -> ResonanceDestination? {
+        defer { pendingIntentDestination = nil }
+        return pendingIntentDestination
+    }
 }
 
 final class ResonanceAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         UNUserNotificationCenter.current().delegate = self
-        Task { @MainActor in AppLaunchRouter.shared.registerHomeScreenShortcuts() }
+        MainActor.assumeIsolated {
+            BackgroundRefreshCoordinator.shared.installOnLaunch()
+            AppLaunchRouter.shared.registerHomeScreenShortcuts()
+        }
         return true
     }
     func application(_ application: UIApplication, configurationForConnecting connectingSceneSession: UISceneSession, options: UIScene.ConnectionOptions) -> UISceneConfiguration {

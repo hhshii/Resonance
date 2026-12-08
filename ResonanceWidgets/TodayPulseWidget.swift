@@ -74,7 +74,7 @@ private struct TodayPulseWidgetView: View {
                 if m.streak >= 2 { streakBadge(L10n.fmt("widget.streak_short_fmt", m.streak), palette: palette, pill: false) }
                 Spacer()
                 Text("24").widgetText(9, .medium, color: palette.subtle)
-            }.padding(.top, 4)
+            }.environment(\.layoutDirection, .leftToRight).padding(.top, 4)
         }
         .widgetAccessible("\(L10n.tr("widget.today.title")) \(L10n.duration(m.seconds))")
     }
@@ -114,7 +114,7 @@ private struct TodayPulseWidgetView: View {
                             if tick != "00" { Spacer() }
                             Text(tick)
                         }
-                    }.widgetText(8.5, .medium, color: palette.subtle, mono: true)
+                    }.environment(\.layoutDirection, .leftToRight).widgetText(8.5, .medium, color: palette.subtle, mono: true)
                 }
             }
         }
@@ -187,14 +187,14 @@ private struct TodayPulseWidgetView: View {
         if let split = WidgetFormat.splitHoursMinutes(seconds) {
             HStack(alignment: .firstTextBaseline, spacing: 2) {
                 Text(split.hours.formatted()).widgetText(size, .bold, color: .primary, design: .rounded, mono: true).tracking(-0.8)
-                Text("h").widgetText(size * 0.48, .bold, color: palette.muted, design: .rounded)
+                Text(L10n.tr("unit.short_h")).widgetText(size * 0.48, .bold, color: palette.muted, design: .rounded)
                 if split.minutes > 0 {
                     Text(String(format: "%02d", split.minutes)).widgetText(size * 0.78, .bold, color: .primary, design: .rounded, mono: true).tracking(-0.4).padding(.leading, 1)
-                    Text("m").widgetText(size * 0.45, .bold, color: palette.muted, design: .rounded)
+                    Text(L10n.tr("unit.short_m")).widgetText(size * 0.45, .bold, color: palette.muted, design: .rounded)
                 }
-            }.lineLimit(1).minimumScaleFactor(0.72)
+            }.lineLimit(1).minimumScaleFactor(0.68)
         } else {
-            Text(WidgetFormat.compactHM(seconds)).widgetText(size, .bold, color: seconds > 0 ? .primary : palette.muted, design: .rounded, mono: true, minScale: 0.75).tracking(-0.6)
+            Text(WidgetFormat.compactHM(seconds)).widgetText(size, .bold, color: seconds > 0 ? .primary : palette.muted, design: .rounded, mono: true, minScale: 0.72).tracking(-0.6)
         }
     }
 

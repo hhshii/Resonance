@@ -6,7 +6,7 @@ enum L10n {
         let monthShort, dateYMD, dateYMAbbrD, dateYMDWeekday, dateYM, dateYMAbbr: Date.FormatStyle
         let dateMAbbrD, dateYear, timeHM, dateMDWeekday, dateMD: Date.FormatStyle
         let intervalYMAbbrD, intervalYMAbbr, intervalMAbbrD, intervalMD: Date.IntervalFormatStyle
-        let weekdaySymbols, shortWeekdaySymbols, shortMonthLabels: [String]
+        let weekdaySymbols, shortWeekdaySymbols, veryShortWeekdaySymbols, shortMonthLabels: [String]
 
         init(locale: Locale) {
             let base = Date.FormatStyle().locale(locale)
@@ -31,6 +31,7 @@ enum L10n {
             cal.locale = locale
             weekdaySymbols = cal.weekdaySymbols
             shortWeekdaySymbols = cal.shortWeekdaySymbols
+            veryShortWeekdaySymbols = cal.veryShortWeekdaySymbols
             let monthFmt = monthShort
             shortMonthLabels = (1...12).map { (m: Int) in
                 cal.date(from: DateComponents(year: 2024, month: m, day: 1))?.formatted(monthFmt) ?? "\(m)"
@@ -122,8 +123,22 @@ enum L10n {
         return fmt("duration.compact_m_fmt", max(1, Int((seconds / 60.0).rounded())))
     }
 
-    static func days(_ count: Int) -> String { count == 1 ? tr("unit.one_day") : fmt("unit.days_fmt", count.formatted()) }
-    static func sessions(_ count: Int) -> String { count == 1 ? tr("unit.one_session") : fmt("unit.sessions_fmt", count.formatted()) }
+    static func days(_ count: Int) -> String {
+        let key = "unit.days_plural_fmt"
+        let template = tr(key)
+        if template != key {
+            return String.localizedStringWithFormat(template, count)
+        }
+        return count == 1 ? tr("unit.one_day") : fmt("unit.days_fmt", count.formatted())
+    }
+    static func sessions(_ count: Int) -> String {
+        let key = "unit.sessions_plural_fmt"
+        let template = tr(key)
+        if template != key {
+            return String.localizedStringWithFormat(template, count)
+        }
+        return count == 1 ? tr("unit.one_session") : fmt("unit.sessions_fmt", count.formatted())
+    }
 
     static func sharePercent(_ value: Double, maxFractionDigits: Int = 1) -> String {
         guard value > 0 else { return "0%" }
@@ -152,7 +167,7 @@ enum L10n {
         if state.prefix.hasPrefix("zh") { return ["一", "二", "三", "四", "五", "六", "日"][normalized] }
         if state.prefix.hasPrefix("ja") { return ["月", "火", "水", "木", "金", "土", "日"][normalized] }
         if state.prefix.hasPrefix("ko") { return ["월", "화", "수", "목", "금", "토", "일"][normalized] }
-        return weekdayName(mondayIndex, symbols: state.formatters.shortWeekdaySymbols)
+        return weekdayName(mondayIndex, symbols: state.formatters.veryShortWeekdaySymbols)
     }
 
     static func daypart(_ index: Int) -> String {

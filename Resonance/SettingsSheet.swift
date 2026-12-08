@@ -349,7 +349,7 @@ struct SettingsRowIconBadge: View {
     }
 }
 
-private struct AppIconSquircle: View {
+struct AppIconSquircle: View {
     let assetName: String
     let size: CGFloat
     var cornerRadius: CGFloat? = nil
@@ -445,7 +445,7 @@ private struct AppleHealthDetailView: View {
                 VStack(spacing: 18) {
                     HStack(spacing: 18) {
                         AppleHealthIconBadge(size: 64)
-                        Image(systemName: "arrow.right").font(.title3.weight(.semibold)).foregroundStyle(Palette.subtleInk).accessibilityHidden(true)
+                        Image(systemName: "arrow.forward").font(.title3.weight(.semibold)).foregroundStyle(Palette.subtleInk).accessibilityHidden(true)
                         AppIconSquircle(assetName: activeIcon.previewAssetName, size: 64, cornerRadius: 15.5, shadowRadius: 10, shadowY: 4)
                     }
                     .padding(.top, 10)
@@ -694,7 +694,7 @@ struct HealthAuthGuideView: View {
     private func mockBackHeader(backTitle: String? = nil, centerTitle: String? = nil) -> some View {
         ZStack {
             HStack(spacing: 3) {
-                Image(systemName: "chevron.left").font(.system(size: 8, weight: .bold))
+                Image(systemName: "chevron.backward").font(.system(size: 8, weight: .bold))
                 if let backTitle { Text(backTitle).font(.system(size: 9, weight: .medium)) }
                 Spacer()
             }
@@ -720,7 +720,7 @@ struct HealthAuthGuideView: View {
             Text(label).font(.system(size: compact ? 10.5 : 11, weight: .semibold)).foregroundStyle(.primary).lineLimit(1)
             Spacer(minLength: 4)
             if let trailingValue { Text(trailingValue).font(.system(size: 9.5, weight: .semibold)).foregroundStyle(Palette.accent).lineLimit(1) }
-            Image(systemName: "chevron.right").font(.system(size: compact ? 8 : 8.5, weight: .bold)).foregroundStyle(Palette.subtleInk)
+            Image(systemName: "chevron.forward").font(.system(size: compact ? 8 : 8.5, weight: .bold)).foregroundStyle(Palette.subtleInk)
         }
         .padding(.horizontal, 10).padding(.vertical, compact ? 9 : 8)
         .background(Palette.surface, in: RoundedRectangle(cornerRadius: 11, style: .continuous))

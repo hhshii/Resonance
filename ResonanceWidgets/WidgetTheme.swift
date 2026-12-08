@@ -122,18 +122,14 @@ struct ResonanceWidgetContainer<Content: View>: View {
 
 enum WidgetFormat {
     static func compactHM(_ seconds: Double) -> String {
-        if seconds <= 0 { return "0m" }
-        if seconds < 60 { return "<1m" }
-        let m = L10n.ceilingMinutes(for: seconds)
-        return m < 60 ? "\(m)m" : (m % 60 > 0 ? "\(m / 60)h \(m % 60)m" : "\(m / 60)h")
+        L10n.compactCenterDuration(seconds)
     }
 
     static func compactDecimalHours(_ seconds: Double) -> String {
-        if seconds <= 0 { return "0h" }
+        if seconds <= 0 { return L10n.compactDecimalHours(0) }
         let m = L10n.ceilingMinutes(for: seconds)
-        if m < 60 { return "\(m)m" }
-        let hrs = Double(m) / 60.0
-        return hrs >= 100 ? "\(Int(hrs.rounded()))h" : hrs.formatted(.number.precision(.fractionLength(0...1))) + "h"
+        if m < 60 { return L10n.fmt("duration.compact_m_fmt", m) }
+        return L10n.compactDecimalHours(Double(m) / 60.0)
     }
 
     static func splitHoursMinutes(_ seconds: Double) -> (hours: Int, minutes: Int)? {

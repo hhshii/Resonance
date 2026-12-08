@@ -29,10 +29,13 @@ BASE_URL = "https://api.appstoreconnect.apple.com"
 SLIDE_FILES = ("01_overview.png", "02_today.png", "03_clock.png", "04_calendar.png", "05_gear.png", "06_poster.png")
 
 # Map App Store Connect locale codes -> local folder names in AppStoreAssets/Screenshots/
+# Existing 10 locales use native localized screenshots; 14 newly added locales reuse English screenshots.
 ASC_TO_LOCAL = {
     "zh-Hans": "zh-Hans", "zh-Hant": "zh-Hant", "ja": "ja", "ko": "ko", "de-DE": "de-DE", "ru": "ru",
     "en-US": "en", "en-GB": "en", "en-AU": "en", "en-CA": "en",
     "fr-FR": "fr-FR", "fr-CA": "fr-FR", "es-ES": "es-ES", "es-MX": "es-ES", "pt-BR": "pt-BR", "pt-PT": "pt-BR",
+    "it": "en", "nl-NL": "en", "sv": "en", "da": "en", "no": "en", "fi": "en",
+    "pl": "en", "cs": "en", "hu": "en", "tr": "en", "hi": "en", "th": "en", "vi": "en", "ar-SA": "en",
 }
 EDITABLE_STATES = {"PREPARE_FOR_SUBMISSION", "DEVELOPER_REJECTED", "REJECTED", "METADATA_REJECTED", "INVALID_BINARY"}
 

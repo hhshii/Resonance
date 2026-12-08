@@ -21,11 +21,6 @@ private final class ClockSelectionModel {
     var matrixHour: Int?
 }
 
-private struct TimingDaySelection: Identifiable {
-    let day: Int
-    var id: Int { day }
-}
-
 struct ChartsStudioStage: View {
     let section: ChartStudioSection
     @Binding var chosenCalendarDate: Date?
@@ -41,7 +36,6 @@ struct ChartsStudioStage: View {
     var onInspectDevice: ((DeviceListeningTotal, DeviceZoomOrigin) -> Void)? = nil
 
     @State private var clockModel = ClockSelectionModel()
-    @State private var openTimingDay: TimingDaySelection?
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var scheme
@@ -66,7 +60,7 @@ struct ChartsStudioStage: View {
         @Bindable var selection = clockModel
         return TimingExplorer(
             report: report, duration: duration, selectedDay: $selection.matrixDay, selectedHour: $selection.matrixHour,
-            layoutMode: mode, fillsHeight: fillsHeight, onOpenDay: { openTimingDay = TimingDaySelection(day: $0) }
+            layoutMode: mode, fillsHeight: fillsHeight
         )
     }
 
@@ -116,9 +110,6 @@ struct ChartsStudioStage: View {
             .padding(.top, 2).padding(.bottom, 34)
         }
         .trackStudioScrollHeader()
-        .sheet(item: $openTimingDay) {
-            TimingDayDetailSheet(day: $0.day, report: report, peakColor: themeColor.heatmapColor(level: 4, scheme: scheme), calendar: calendar, duration: duration)
-        }
     }
 
     @ViewBuilder
@@ -224,8 +215,8 @@ struct ChartsStudioStage: View {
                 if !typeSize.isAccessibilitySize { Spacer(minLength: 4) }
 
                 HStack(spacing: 2) {
-                    CircleNavArrowButton(systemName: "chevron.left", label: L10n.tr("calendar.prev_month"), enabled: monthIndex > 0, accessibilityId: "calendar-prev-month") { chooseMonth(months[monthIndex - 1].date) }
-                    CircleNavArrowButton(systemName: "chevron.right", label: L10n.tr("calendar.next_month"), enabled: monthIndex + 1 < months.count, accessibilityId: "calendar-next-month") { chooseMonth(months[monthIndex + 1].date) }
+                    CircleNavArrowButton(systemName: "chevron.backward", label: L10n.tr("calendar.prev_month"), enabled: monthIndex > 0, accessibilityId: "calendar-prev-month") { chooseMonth(months[monthIndex - 1].date) }
+                    CircleNavArrowButton(systemName: "chevron.forward", label: L10n.tr("calendar.next_month"), enabled: monthIndex + 1 < months.count, accessibilityId: "calendar-next-month") { chooseMonth(months[monthIndex + 1].date) }
                 }
             }
 
@@ -315,7 +306,7 @@ struct ChartsStudioStage: View {
                         } label: {
                             HStack(spacing: 4) {
                                 dateText
-                                Image(systemName: "chevron.right").font(.caption2.weight(.bold))
+                                Image(systemName: "chevron.forward").font(.caption2.weight(.bold))
                             }
                             .font(.caption.weight(.semibold)).monospacedDigit().foregroundStyle(Palette.accent)
                             .padding(.horizontal, 10).padding(.vertical, 5)
@@ -587,7 +578,7 @@ private struct GitHubListeningHeatmap: View {
                     HStack(spacing: 4) {
                         Text(picked.map { L10n.dateMAbbrD($0.date) } ?? " ").font(.caption2.weight(.semibold)).monospacedDigit().foregroundStyle(Palette.muted).lineLimit(1)
                         Text(picked.map { $0.seconds > 0 ? duration($0.seconds) : L10n.tr("common.no_record") } ?? " ").font(.caption2.weight(.bold)).monospacedDigit().foregroundStyle((picked?.seconds ?? 0) > 0 ? paletteColors[3] : Palette.muted).lineLimit(1)
-                        if (picked?.seconds ?? 0) > 0 { Image(systemName: "chevron.right").font(.system(size: 8.5, weight: .bold)).foregroundStyle(Palette.muted) }
+                        if (picked?.seconds ?? 0) > 0 { Image(systemName: "chevron.forward").font(.system(size: 8.5, weight: .bold)).foregroundStyle(Palette.muted) }
                     }
                     .fixedSize(horizontal: true, vertical: false).padding(.horizontal, 9).padding(.vertical, 4.5).background(Palette.innerWell, in: Capsule())
                 }
@@ -1086,13 +1077,13 @@ struct MonthJumpSheet: View {
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 16) {
                     HStack {
-                        CircleNavArrowButton(systemName: "chevron.left", label: L10n.tr("calendar.prev_year"), enabled: yearIdx > 0, accessibilityId: "month-jump-prev-year", diameter: 36, font: .subheadline.weight(.bold)) { if yearIdx > 0 { activeYear = years[yearIdx - 1] } }
+                        CircleNavArrowButton(systemName: "chevron.backward", label: L10n.tr("calendar.prev_year"), enabled: yearIdx > 0, accessibilityId: "month-jump-prev-year", diameter: 36, font: .subheadline.weight(.bold)) { if yearIdx > 0 { activeYear = years[yearIdx - 1] } }
                         Spacer()
                         Text(String(currentYear)).font(.title2.weight(.bold)).monospacedDigit()
                             .contentTransition(.numericText()).animation(reduceMotion ? nil : Motion.snappy, value: currentYear)
                             .accessibilityIdentifier("month-jump-year-title")
                         Spacer()
-                        CircleNavArrowButton(systemName: "chevron.right", label: L10n.tr("calendar.next_year"), enabled: yearIdx + 1 < years.count, accessibilityId: "month-jump-next-year", diameter: 36, font: .subheadline.weight(.bold)) { if yearIdx + 1 < years.count { activeYear = years[yearIdx + 1] } }
+                        CircleNavArrowButton(systemName: "chevron.forward", label: L10n.tr("calendar.next_year"), enabled: yearIdx + 1 < years.count, accessibilityId: "month-jump-next-year", diameter: 36, font: .subheadline.weight(.bold)) { if yearIdx + 1 < years.count { activeYear = years[yearIdx + 1] } }
                     }
                     .padding(.horizontal, 6)
 

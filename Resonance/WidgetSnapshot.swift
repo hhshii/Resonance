@@ -34,6 +34,7 @@ struct ResonanceWidgetSnapshot: Codable, Sendable, Equatable {
     let schemaVersion, todaySessions, currentStreak, longestStreak, activeDays140, activeDays63, peakHour, totalDevicesCount, allTimeActiveDays: Int
     let generatedAt, dayStart: Date
     let timeZoneIdentifier, personaTitle, personaCode, personaSymbol: String
+    var personaArchetypeRaw: String? = nil
     var themeColorRaw: String
     let todaySeconds, todayLoudShare, activeDayAverage, totalSeconds140, totalSeconds63, peakHourShare, allTimeSeconds: Double
     let todayDecibels: Double?
@@ -105,7 +106,7 @@ struct ResonanceWidgetSnapshot: Codable, Sendable, Equatable {
             return (hp, summary)
         }.sorted { $0.1.seconds == $1.1.seconds ? $0.0.name < $1.0.name : $0.1.seconds > $1.1.seconds }
         let devSum = rawPairs.reduce(0) { $0 + $1.1.seconds }
-        let topDevices = rawPairs.prefix(4).map { hp, s -> WidgetDeviceSummary in
+        let topDevices = rawPairs.prefix(16).map { hp, s -> WidgetDeviceSummary in
             let spanDays = s.firstDate.flatMap { first in
                 s.lastDate.map { last in
                     let f = calendar.startOfDay(for: first), l = calendar.startOfDay(for: last)
@@ -128,7 +129,8 @@ struct ResonanceWidgetSnapshot: Codable, Sendable, Equatable {
             activeDays140: nonZero140.count, activeDays63: slice63.filter { $0.seconds > 0 }.count,
             peakHour: peakHour, totalDevicesCount: rawPairs.count, allTimeActiveDays: report.insights.activeDays,
             generatedAt: .now, dayStart: dayStart, timeZoneIdentifier: calendar.timeZone.identifier,
-            personaTitle: persona.title, personaCode: persona.code, personaSymbol: persona.symbol, themeColorRaw: themeColorRaw,
+            personaTitle: persona.title, personaCode: persona.code, personaSymbol: persona.symbol,
+            personaArchetypeRaw: persona.archetype.rawValue, themeColorRaw: themeColorRaw,
             todaySeconds: todayDay?.seconds ?? todayBreakdown?.totalSeconds ?? 0,
             todayLoudShare: todayDay?.loudShare ?? 0, activeDayAverage: report.insights.activeDayAverage,
             totalSeconds140: slice140.reduce(0) { $0 + $1.seconds }, totalSeconds63: slice63.reduce(0) { $0 + $1.seconds },
@@ -171,7 +173,8 @@ struct ResonanceWidgetSnapshot: Codable, Sendable, Equatable {
             generatedAt: now, dayStart: base, timeZoneIdentifier: calendar.timeZone.identifier,
             personaTitle: loc("persona.arch.evening_resonator.title", "暮色共鸣者"),
             personaCode: "\(loc("persona.pole.night", "夜行")) · \(loc("persona.pole.immersive", "沉浸")) · \(loc("persona.pole.gentle", "轻柔"))",
-            personaSymbol: "waveform.badge.magnifyingglass", themeColorRaw: themeColorRaw,
+            personaSymbol: "waveform.badge.magnifyingglass",
+            personaArchetypeRaw: AcousticPersona.Archetype.eveningResonator.rawValue, themeColorRaw: themeColorRaw,
             todaySeconds: 8280, todayLoudShare: 0.04, activeDayAverage: 6680,
             totalSeconds140: days140.reduce(0) { $0 + $1.seconds }, totalSeconds63: last63.reduce(0) { $0 + $1.seconds },
             peakHourShare: 0.14, allTimeSeconds: 1030 * 3600, todayDecibels: 68.4, todayTopDeviceName: "AirPods Pro 2",
@@ -210,4 +213,17 @@ enum ResonanceWidgetBridge {
     }
 
     static func clear() { if let url = fileURL { try? FileManager.default.removeItem(at: url) } }
+
+    private static let pendingDestinationKey = "pendingIntentDestination"
+
+    static func savePendingIntentDestination(_ rawValue: String) {
+        UserDefaults(suiteName: appGroupID)?.set(rawValue, forKey: pendingDestinationKey)
+    }
+
+    static func consumePendingIntentDestination() -> String? {
+        guard let defaults = UserDefaults(suiteName: appGroupID),
+              let value = defaults.string(forKey: pendingDestinationKey) else { return nil }
+        defaults.removeObject(forKey: pendingDestinationKey)
+        return value
+    }
 }

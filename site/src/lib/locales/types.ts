@@ -1,4 +1,6 @@
-export type LocaleCode = "zh-Hans" | "zh-Hant" | "en" | "ja" | "ko" | "de" | "fr" | "es" | "pt" | "ru";
+export type LocaleCode =
+  | "zh-Hans" | "zh-Hant" | "en" | "ja" | "ko" | "de" | "fr" | "es" | "pt" | "ru"
+  | "it" | "nl" | "sv" | "da" | "nb" | "fi" | "pl" | "cs" | "hu" | "tr" | "hi" | "th" | "vi" | "ar";
 
 export interface LocaleOption {
   code: LocaleCode;

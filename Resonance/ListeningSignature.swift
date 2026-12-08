@@ -312,22 +312,23 @@ struct AcousticPersonaCard: View {
             .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
 
             VStack(alignment: .leading, spacing: 14) {
-                HStack(alignment: .top, spacing: 10) {
-                    VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(alignment: .center, spacing: 8) {
                         HStack(spacing: 5) {
                             Image(systemName: persona.symbol).font(.caption2.weight(.bold)).foregroundStyle(kickerIconColor)
                             Text(L10n.tr("persona.card.kicker")).font(.caption.weight(.semibold)).foregroundStyle(Palette.accent)
                         }
-                        Text(persona.title)
-                            .font(.system(size: 25, weight: .bold, design: .rounded)).tracking(-0.5)
-                            .foregroundStyle(.primary).lineLimit(1).minimumScaleFactor(0.82)
-                            .accessibilityIdentifier("overview-persona-title")
+                        Spacer(minLength: 6)
+                        Text(persona.code)
+                            .font(.caption2.weight(.semibold)).foregroundStyle(Palette.accent)
+                            .padding(.horizontal, 10).padding(.vertical, 5)
+                            .background(Palette.accent.opacity(scheme == .dark ? 0.18 : 0.10), in: Capsule()).lineLimit(1)
+                            .minimumScaleFactor(0.82)
                     }
-                    Spacer(minLength: 6)
-                    Text(persona.code)
-                        .font(.caption2.weight(.semibold)).foregroundStyle(Palette.accent)
-                        .padding(.horizontal, 10).padding(.vertical, 5)
-                        .background(Palette.accent.opacity(scheme == .dark ? 0.18 : 0.10), in: Capsule()).lineLimit(1)
+                    Text(persona.title)
+                        .font(.system(size: 25, weight: .bold, design: .rounded)).tracking(-0.5)
+                        .foregroundStyle(.primary).lineLimit(1).minimumScaleFactor(0.72)
+                        .accessibilityIdentifier("overview-persona-title")
                 }
 
                 VStack(alignment: .leading, spacing: 6) {

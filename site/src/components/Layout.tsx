@@ -239,7 +239,7 @@ export function SiteLayout({ locale, onSelectLocale, unlocked }: SiteLayoutProps
                 <div
                   role="menu"
                   aria-label={t.nav.menuLabel}
-                  className={`absolute right-0 mt-2 w-40 rounded-2xl border p-1.5 backdrop-blur-2xl ${popoverClass}`}
+                  className={`absolute end-0 mt-2 w-40 rounded-2xl border p-1.5 backdrop-blur-2xl ${popoverClass}`}
                 >
                   {navItems.map((item) => {
                     const isActive = item.end ? pathname === item.to : pathname.startsWith(item.to);
@@ -281,7 +281,7 @@ export function SiteLayout({ locale, onSelectLocale, unlocked }: SiteLayoutProps
                 <div
                   role="menu"
                   aria-label={t.nav.languageLabel}
-                  className={`absolute right-0 mt-2 max-h-[min(22rem,calc(100dvh-5rem))] w-44 overflow-y-auto overscroll-contain rounded-2xl border p-1.5 backdrop-blur-2xl ${popoverClass}`}
+                  className={`absolute end-0 mt-2 max-h-[min(22rem,calc(100dvh-5rem))] w-52 overflow-y-auto overscroll-contain rounded-2xl border p-1.5 backdrop-blur-2xl ${popoverClass}`}
                 >
                   {LOCALE_OPTIONS.map((opt) => {
                     const selected = opt.code === locale;

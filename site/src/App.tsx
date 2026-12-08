@@ -13,6 +13,7 @@ export default function App() {
   useEffect(() => {
     const opt = LOCALE_OPTIONS.find((o) => o.code === locale) ?? LOCALE_OPTIONS[0];
     document.documentElement.lang = opt.htmlLang;
+    document.documentElement.dir = locale === "ar" ? "rtl" : "ltr";
   }, [locale]);
 
   const handleSelectLocale = (code: LocaleCode) => {

@@ -57,6 +57,27 @@ private func hasLaunchFlag(_ flag: String) -> Bool { false }
     }
 }
 
+private let healthConnectionTransition = Animation.easeInOut(duration: 0.45)
+
+private enum HealthConnectionState {
+    case idle
+    case reading
+    case waitingForBackgroundRead(startedAt: ContinuousClock.Instant)
+    case needsAttention(message: String)
+
+    var isReading: Bool {
+        switch self {
+        case .reading, .waitingForBackgroundRead: true
+        case .idle, .needsAttention: false
+        }
+    }
+
+    var message: String? {
+        if case let .needsAttention(message) = self { return message }
+        return nil
+    }
+}
+
 @MainActor
 private final class WidgetPublication {
     static let shared = WidgetPublication()
@@ -71,6 +92,7 @@ private final class WidgetPublication {
             if var snapshot = result {
                 snapshot.themeColorRaw = UserDefaults.standard.string(forKey: "appThemeColor") ?? AppThemeColor.sapphire.rawValue
                 ResonanceWidgetBridge.save(snapshot)
+                ResonanceAppShortcuts.updateAppShortcutParameters()
             } else { ResonanceWidgetBridge.clear() }
             WidgetCenter.shared.reloadAllTimelines()
         }
@@ -152,7 +174,6 @@ struct ListeningView: View {
     @Namespace private var chartZoomNS
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.openURL) private var openURL
     @Environment(\.calendar) private var calendar
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.verticalSizeClass) private var verticalSizeClass
@@ -196,10 +217,7 @@ struct ListeningView: View {
     @State private var inspectedPresentation: InspectedDevicePresentation?
     @State private var deviceReportCache: [ReportKey: ListeningReport] = [:]
     @State private var lastBriefingSyncKey: String?
-    @State private var onboardingRevealed = false
-    @State private var isRetryingHealth = false
-    @State private var retryEmptyHintVisible = false
-    @State private var retryHintTask: Task<Void, Never>?
+    @State private var connectionState: HealthConnectionState = .idle
     @State private var lastWidgetPublishKey = ""
     @State private var launchRouter = AppLaunchRouter.shared
     @State private var briefingCenter = ListeningBriefingCenter.shared
@@ -256,9 +274,14 @@ struct ListeningView: View {
     var body: some View {
         let activeTheme = AppThemeColor.resolved(rawValue: appThemeColorRaw)
         ZStack {
-            if !store.hasDisplayableData {
-                StudioAtmosphereBackdrop()
-                appleStudioOnboarding
+            if connectionState.isReading || (!store.hasDisplayableData && !store.isAwaitingInitialLiveRead) {
+                onboardingHero
+                    .zIndex(1)
+                    .transition(.opacity)
+            } else if !store.hasDisplayableData {
+                ProgressView()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background { HealthOnboardingBackdrop().ignoresSafeArea() }
             } else {
                 TabView(selection: $space) {
                     Tab(L10n.tr("hero.switch.tab.today"), systemImage: "sun.max.fill", value: ResonanceSpace.today) {
@@ -299,6 +322,7 @@ struct ListeningView: View {
                 }
                 .tabViewStyle(.tabBarOnly)
                 .adaptiveTabBarMinimizeOnScrollDown()
+                .transition(.opacity)
                 .background {
                     Group {
                         Button("") { space = .today }.keyboardShortcut("1", modifiers: .command)
@@ -324,21 +348,46 @@ struct ListeningView: View {
         .task {
             TactileEngine.shared.prepare()
             launchRouter.registerHomeScreenShortcuts()
+            launchRouter.pullPendingIntentDestinationFromBridge()
             await store.restoreSource()
             applyPendingLaunchRoutes()
         }
         .onChange(of: scenePhase) { _, phase in
+            if phase == .background {
+                BackgroundRefreshCoordinator.shared.scheduleNextAppRefresh(calendar: calendar)
+                return
+            }
             guard phase == .active else { return }
             syncActiveDayAndRefresh()
             TactileEngine.shared.prepare()
             launchRouter.registerHomeScreenShortcuts()
+            launchRouter.pullPendingIntentDestinationFromBridge()
             applyPendingLaunchRoutes()
             if !store.samples.isEmpty { briefingCenter.scheduleSync(samples: store.samples, headphones: store.headphones, calendar: calendar) }
         }
+        .onChange(of: store.isLoading) { _, isLoading in
+            guard !isLoading, case let .waitingForBackgroundRead(startedAt) = connectionState else { return }
+            connectionState = .reading
+            Task { await completeOnboardingHealthRead(startedAt: startedAt) }
+        }
+        .onChange(of: store.hasDisplayableData) { _, hasData in
+            if hasData {
+                if case .needsAttention = connectionState { connectionState = .idle }
+                applyPendingLaunchRoutes()
+            } else {
+                inspectedPresentation = nil
+                if modal?.id != AppModal.healthGuide.id { modal = nil }
+            }
+        }
         .onChange(of: launchRouter.pendingQuickAction) { _, _ in applyPendingLaunchRoutes() }
         .onChange(of: launchRouter.pendingBriefingRoute) { _, _ in applyPendingLaunchRoutes() }
+        .onChange(of: launchRouter.pendingIntentDestination) { _, _ in applyPendingLaunchRoutes() }
         .onChange(of: displayedAllSnapshot?.key) { _, _ in applyPendingLaunchRoutes() }
-        .onChange(of: snapshotCache[overviewKey]?.key) { _, _ in if launchRouter.pendingQuickAction == .poster { applyPendingLaunchRoutes() } }
+        .onChange(of: snapshotCache[overviewKey]?.key) { _, _ in if launchRouter.pendingQuickAction == .poster || launchRouter.pendingIntentDestination == .poster { applyPendingLaunchRoutes() } }
+        .onReceive(NotificationCenter.default.publisher(for: .resonanceDidEnqueueIntentDestination)) { _ in
+            launchRouter.pullPendingIntentDestinationFromBridge()
+            applyPendingLaunchRoutes()
+        }
         .onChange(of: space) { _, _ in ChartCardAnchorRegistry.shared.clearActivePopOverlay() }
         .onChange(of: isCalendarActive) { _, isActive in if !isActive { dismissCalendarModal() } }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in if scenePhase == .active { syncActiveDayAndRefresh() } }
@@ -771,170 +820,53 @@ struct ListeningView: View {
         return PosterPresentation(snapshot: snapshot, headphones: store.headphones, samples: store.samples, customDates: snapshot.key.custom ?? customDates)
     }
 
-    // MARK: - Studio Onboarding (Pure Vector Living Acoustic Core, Zero Demo Mode)
+    // MARK: - Health Onboarding
 
-    private func onboardingActionRow(icon: String, color: Color, title: String, detail: String, trailingIcon: String, id: String, action: @escaping () -> Void) -> some View {
-        Button {
-            TactileEngine.shared.faderDetent()
-            action()
-        } label: {
-            onboardingRow(icon: icon, color: color, title: title, detail: detail, trailingIcon: trailingIcon)
-        }
-        .buttonStyle(.plain).accessibilityIdentifier(id)
+    private var onboardingHero: some View {
+        let appIcon = AppIconOption.from(alternateIconName: UIApplication.shared.alternateIconName)
+        return HealthOnboardingFlow(
+            assetName: appIcon.previewAssetName,
+            isReading: connectionState.isReading,
+            connectionMessage: connectionState.message,
+            onConnect: connectOnboardingHealth,
+            onGuide: showHealthGuide
+        )
     }
 
-    private var appleStudioOnboarding: some View {
-        GeometryReader { proxy in
-            let isWideWelcome = proxy.size.width >= 720
-            let heroArtworkAndCopy = VStack(spacing: isWideWelcome ? 24 : 26) {
-                LivingAcousticCore(
-                    hours: [0.1, 0.05, 0, 0, 0, 0.1, 0.3, 0.65, 0.9, 0.7, 0.85, 1.0, 0.75, 0.6, 0.55, 0.68, 0.72, 0.8, 0.6, 0.45, 0.55, 0.82, 0.45, 0.2],
-                    badgeText: L10n.tr("app.title"), size: store.didRequest ? 196 : (isWideWelcome ? 260 : 236), animated: true
-                )
-                .onboardingReveal(revealed: onboardingRevealed, reduceMotion: reduceMotion, offset: 0, scale: 0.95, duration: 0.46, bounce: 0.14)
+    private func showHealthGuide() {
+        TactileEngine.shared.faderDetent()
+        modal = .healthGuide
+    }
 
-                VStack(spacing: 10) {
-                    Text((store.isLoading && !store.didRequest) ? L10n.tr("onboarding.loading") : (store.didRequest ? L10n.tr("onboarding.empty_title") : L10n.tr("onboarding.hero_title")))
-                        .font((isWideWelcome ? Font.largeTitle : Font.title).weight(.bold)).fontDesign(.rounded).tracking(-0.6)
-                        .multilineTextAlignment(.center).accessibilityAddTraits(.isHeader)
-
-                    Text(store.didRequest ? L10n.tr("onboarding.empty_desc") : L10n.tr("onboarding.hero_desc"))
-                        .font(.subheadline).foregroundStyle(Palette.muted).multilineTextAlignment(.center).lineSpacing(3).padding(.horizontal, 8)
-                }
-                .onboardingReveal(revealed: onboardingRevealed, reduceMotion: reduceMotion, offset: 12, delay: 0.05)
-            }
-
-            let actionsColumn = VStack(spacing: 22) {
-                Group {
-                    if !store.didRequest {
-                        SculptedBentoCard(padding: 18, cornerRadius: 26, spacing: 14) {
-                            onboardingRow(icon: "airpodspro", color: Palette.accent, title: L10n.tr("onboarding.feat1.title"), detail: L10n.tr("onboarding.feat1.desc"))
-                            EditorialRule()
-                            onboardingRow(icon: "clock", color: Palette.amber, title: L10n.tr("onboarding.feat2.title"), detail: L10n.tr("onboarding.feat2.desc"))
-                            EditorialRule()
-                            onboardingRow(icon: "lock.shield", color: Palette.teal, title: L10n.tr("onboarding.feat3.title"), detail: L10n.tr("onboarding.feat3.desc"))
-                        }
-                    } else {
-                        SculptedBentoCard(padding: 0, cornerRadius: 24, spacing: 0) {
-                            onboardingActionRow(icon: "book.pages", color: Palette.accent, title: L10n.tr("settings.health.view_guide"), detail: L10n.tr("onboarding.empty.guide_sub"), trailingIcon: "chevron.right", id: "onboarding-health-guide-button") { modal = .healthGuide }
-                            EditorialRule().padding(.horizontal, 16)
-                            onboardingActionRow(icon: "heart.fill", color: Color(red: 1.0, green: 0.22, blue: 0.37), title: L10n.tr("onboarding.open_health"), detail: L10n.tr("onboarding.empty.open_health_sub"), trailingIcon: "arrow.up.right", id: "onboarding-open-health-button") {
-                                if let url = URL(string: "x-apple-health://") { openURL(url) }
-                            }
-                        }
-                    }
-                }
-                .onboardingReveal(revealed: onboardingRevealed, reduceMotion: reduceMotion, offset: 14, delay: 0.10)
-
-                AdaptiveGlassContainer(spacing: 12) {
-                    VStack(spacing: 8) {
-                        let isChecking = store.isLoading || isRetryingHealth
-                        Button {
-                            guard !isChecking else { return }
-                            TactileEngine.shared.lockConfirm()
-                            retryHintTask?.cancel()
-                            retryEmptyHintVisible = false
-                            isRetryingHealth = true
-                            Task {
-                                let startTime = ContinuousClock.now
-                                if store.needsHealthAuthPrompt { await store.request() } else { await store.refresh() }
-                                if !store.hasDisplayableData {
-                                    let remaining = Duration.milliseconds(550) - startTime.duration(to: .now)
-                                    if remaining > .zero { try? await Task.sleep(for: remaining) }
-                                }
-                                isRetryingHealth = false
-                                guard !store.hasDisplayableData else { return }
-                                TactileEngine.shared.warningFeedback()
-                                withAnimation(reduceMotion ? nil : Motion.snappy) { retryEmptyHintVisible = true }
-                                retryHintTask = Task {
-                                    try? await Task.sleep(for: .seconds(3.0))
-                                    guard !Task.isCancelled else { return }
-                                    withFluidAnimation { retryEmptyHintVisible = false }
-                                }
-                            }
-                        } label: {
-                            HStack(spacing: 8) {
-                                if isChecking {
-                                    ProgressView().controlSize(.small).tint(.white)
-                                    Text(L10n.tr("onboarding.loading"))
-                                } else {
-                                    Image(systemName: store.didRequest ? "arrow.clockwise" : "heart.text.square")
-                                    Text(store.didRequest ? L10n.tr("onboarding.retry_read") : L10n.tr("menu.connect"))
-                                }
-                            }
-                            .font(.headline).frame(maxWidth: .infinity, minHeight: 44)
-                        }
-                        .adaptiveGlassButtonStyle(prominent: true).tint(Palette.accent).buttonBorderShape(.capsule)
-                        .disabled(isChecking).accessibilityIdentifier("connect-health-button")
-
-                        if store.didRequest {
-                            Text(L10n.tr("onboarding.retry_still_empty"))
-                                .font(.caption.weight(.medium)).foregroundStyle(Palette.muted)
-                                .multilineTextAlignment(.center).padding(.top, 2)
-                                .opacity(retryEmptyHintVisible ? 1 : 0).accessibilityHidden(!retryEmptyHintVisible)
-                                .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: retryEmptyHintVisible)
-                        }
-
-                        Button(L10n.tr("onboarding.methodology_link")) { modal = .methodology }
-                            .font(.footnote.weight(.medium)).foregroundStyle(Palette.muted).frame(minHeight: 44)
-                            .accessibilityIdentifier("onboarding-methodology")
-                    }
-                }
-                .onboardingReveal(revealed: onboardingRevealed, reduceMotion: reduceMotion, offset: 12, delay: 0.14)
-            }
-
-            ZStack(alignment: .topTrailing) {
-                ScrollView(showsIndicators: false) {
-                    Group {
-                        if isWideWelcome {
-                            HStack(alignment: .center, spacing: 44) {
-                                heroArtworkAndCopy.frame(maxWidth: 420)
-                                actionsColumn.frame(maxWidth: 420)
-                            }
-                            .frame(maxWidth: 920).frame(maxWidth: .infinity).padding(.horizontal, 36).padding(.vertical, 28)
-                        } else {
-                            VStack(spacing: 26) {
-                                Spacer(minLength: 18)
-                                heroArtworkAndCopy
-                                actionsColumn
-                                Spacer(minLength: 20)
-                            }
-                            .frame(maxWidth: 460).frame(maxWidth: .infinity).padding(.horizontal, 22)
-                        }
-                    }
-                    .frame(minHeight: proxy.size.height)
-                    .onAppear { onboardingRevealed = true }
-                }
-
-                studioCircleButton(
-                    symbol: "gearshape", font: .subheadline.weight(.semibold), size: 40,
-                    hoverHighlight: false, usePressStyle: false,
-                    accessibilityLabel: L10n.tr("settings.title"), accessibilityId: "onboarding-settings-button"
-                ) {
-                    TactileEngine.shared.faderDetent()
-                    modal = .settings
-                }
-                .padding(.trailing, 18).padding(.top, 8)
-            }
+    private func connectOnboardingHealth() {
+        guard !connectionState.isReading else { return }
+        let startedAt = ContinuousClock.now
+        TactileEngine.shared.faderDetent()
+        if store.isLoading {
+            connectionState = .waitingForBackgroundRead(startedAt: startedAt)
+            return
+        }
+        connectionState = .reading
+        Task {
+            if store.needsHealthAuthPrompt { await store.request() } else { await store.refresh() }
+            await completeOnboardingHealthRead(startedAt: startedAt)
         }
     }
 
-    @ViewBuilder
-    private func onboardingRow(icon: String, color: Color, title: String, detail: String, trailingIcon: String? = nil) -> some View {
-        let row = HStack(alignment: .center, spacing: 13) {
-            Image(systemName: icon).font(.subheadline.weight(.semibold)).foregroundStyle(color)
-                .frame(width: 34, height: 34).background(color.opacity(0.13), in: Circle()).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
-                Text(detail).font(.caption).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
-            }
-            if let trailingIcon {
-                Spacer(minLength: 8)
-                Image(systemName: trailingIcon).font(.caption.weight(.bold)).foregroundStyle(Palette.subtleInk)
-            }
+    private func completeOnboardingHealthRead(startedAt: ContinuousClock.Instant) async {
+        let remaining = Duration.milliseconds(550) - startedAt.duration(to: .now)
+        if remaining > .zero { try? await Task.sleep(for: remaining) }
+
+        if store.hasRawSamples {
+            TactileEngine.shared.lockConfirm()
+            withAnimation(reduceMotion ? nil : healthConnectionTransition) { connectionState = .idle }
+            applyPendingLaunchRoutes()
+        } else {
+            let message = store.error ?? L10n.tr("onboarding.retry_still_empty")
+            TactileEngine.shared.warningFeedback()
+            connectionState = .needsAttention(message: message)
+            UIAccessibility.post(notification: .announcement, argument: message)
         }
-        if trailingIcon != nil { row.padding(16).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle()) }
-        else { row }
     }
 
     private func emptyStateCard<Actions: View>(title: String, systemImage: String, description: String, @ViewBuilder actions: () -> Actions) -> some View {
@@ -1103,7 +1035,7 @@ struct ListeningView: View {
     }
 
     private func applyPendingLaunchRoutes() {
-        guard store.hasDisplayableData else { return }
+        guard store.hasDisplayableData, !connectionState.isReading else { return }
         if let action = launchRouter.pendingQuickAction {
             var poster: PosterPresentation?
             if action == .poster {
@@ -1142,6 +1074,37 @@ struct ListeningView: View {
                     openListening()
                     store.range = consumed == .weekly ? .week : .month
                 }
+            }
+        }
+        if let dest = launchRouter.pendingIntentDestination {
+            var poster: PosterPresentation?
+            if dest == .poster {
+                guard let snapshot = displayedOverviewSnapshot, snapshot.key == overviewKey else { return }
+                guard let ready = posterPresentation(snapshot: snapshot, expectedKey: overviewKey) else {
+                    _ = launchRouter.consumeIntentDestination()
+                    return
+                }
+                poster = ready
+            }
+            guard let consumed = launchRouter.consumeIntentDestination() else { return }
+            let hadBlockingSheet = inspectedPresentation != nil || (modal.map { $0.id != AppModal.poster(nil).id } ?? false)
+            modal = nil
+            inspectedPresentation = nil
+            switch consumed {
+            case .today: withFluidAnimation { space = .today }
+            case .overview: withFluidAnimation { openListening() }
+            case .trend: withFluidAnimation { openListening(.trend) }
+            case .clock: withFluidAnimation { openListening(.clock) }
+            case .calendar: withFluidAnimation { openListening(.calendar) }
+            case .headphones: withFluidAnimation { space = .headphones }
+            case .poster:
+                openListening()
+                if hadBlockingSheet {
+                    Task { @MainActor in
+                        try? await Task.sleep(for: .milliseconds(320))
+                        modal = .poster(poster)
+                    }
+                } else { modal = .poster(poster) }
             }
         }
     }
@@ -1203,11 +1166,258 @@ struct ListeningView: View {
     }
 }
 
-private extension View {
-    func onboardingReveal(revealed: Bool, reduceMotion: Bool, offset: CGFloat, scale: CGFloat = 1.0, duration: Double = 0.42, bounce: Double = 0.10, delay: Double = 0) -> some View {
-        let visible = revealed || reduceMotion
-        return scaleEffect(visible ? 1.0 : scale).offset(y: visible ? 0 : offset).opacity(visible ? 1.0 : 0.0)
-            .animation(reduceMotion ? nil : .spring(duration: duration, bounce: bounce).delay(delay), value: revealed)
+private struct HealthOnboardingFlow: View {
+    let assetName: String
+    let isReading: Bool
+    let connectionMessage: String?
+    let onConnect: () -> Void
+    let onGuide: () -> Void
+
+    @State private var showsAuthorization = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var isBusy: Bool { showsAuthorization && isReading }
+    private let sideInset: CGFloat = 28
+
+    var body: some View {
+        GeometryReader { geometry in
+            let width = min(geometry.size.width, 440)
+            VStack(spacing: 0) {
+                header
+                    .padding(.horizontal, sideInset)
+                ScrollView {
+                    panel(width: max(0, width - 2 * sideInset), height: geometry.size.height)
+                        .padding(.horizontal, sideInset)
+                        .padding(.bottom, 22)
+                }
+                .scrollIndicators(.hidden)
+                .adaptiveBottomSafeAreaBar {
+                    footer.padding(.horizontal, sideInset)
+                }
+            }
+            .frame(width: width)
+            .frame(maxWidth: .infinity)
+        }
+        .background { HealthOnboardingBackdrop().ignoresSafeArea() }
+    }
+
+    private var header: some View {
+        HStack {
+            if showsAuthorization {
+                Button {
+                    showsAuthorization = false
+                } label: {
+                    Image(systemName: "chevron.backward")
+                        .font(.body.weight(.semibold))
+                        .frame(minWidth: 24, minHeight: 24)
+                }
+                .adaptiveGlassButtonStyle()
+                .buttonBorderShape(.circle)
+                .foregroundStyle(.primary)
+                .accessibilityLabel(L10n.tr("common.back"))
+                .accessibilityIdentifier("health-onboarding-back")
+                .disabled(isBusy)
+            }
+            Spacer(minLength: 0)
+        }
+        .frame(height: 46)
+    }
+
+    private func panel(width: CGFloat, height: CGFloat) -> some View {
+        let iconSize = min(128, width * 0.45)
+        let compactHeight = height < 520
+        let welcomeIconTop: CGFloat = compactHeight ? 20 : 64
+        let authorizationIconTop: CGFloat = 18
+        let iconScale: CGFloat = showsAuthorization ? 0.5 : 1
+        let horizontalOffset = showsAuthorization ? 0 : max(0, width - iconSize - 16)
+        let verticalOffset = showsAuthorization ? authorizationIconTop : welcomeIconTop
+        let movement = reduceMotion ? nil : Animation.easeInOut(duration: 0.52)
+        let scaling = reduceMotion ? nil : (showsAuthorization ? Animation.easeOut(duration: 0.36) : .easeInOut(duration: 0.46))
+
+        return ZStack(alignment: .topLeading) {
+            if showsAuthorization {
+                HealthAuthorizationCopy(connectionMessage: connectionMessage, onGuide: onGuide)
+                    .padding(.top, authorizationIconTop + iconSize * 0.5 + 26)
+                    .transition(copyTransition(forAuthorization: true))
+            } else {
+                welcomeCopy
+                    .padding(.top, welcomeIconTop + iconSize + 28)
+                    .transition(copyTransition(forAuthorization: false))
+            }
+        }
+        .frame(width: width, alignment: .leading)
+        .animation(movement, value: showsAuthorization)
+        .overlay(alignment: .topLeading) {
+            AppIconSquircle(assetName: assetName, size: iconSize, showBorder: false, shadowRadius: 20, shadowY: 10)
+                .rotationEffect(.degrees(showsAuthorization ? 0 : 7))
+                .scaleEffect(iconScale, anchor: .topLeading)
+                .offset(y: verticalOffset)
+                .animation(scaling, value: showsAuthorization)
+                .offset(x: horizontalOffset)
+                .animation(movement, value: showsAuthorization)
+                .allowsHitTesting(false)
+        }
+    }
+
+    private func copyTransition(forAuthorization: Bool) -> AnyTransition {
+        guard !reduceMotion else { return .identity }
+        let direction: CGFloat = forAuthorization ? 1 : -1
+        let delay = forAuthorization ? 0.22 : 0.20
+        return .asymmetric(
+            insertion: .offset(y: direction * 16)
+                .combined(with: .opacity)
+                .animation(.smooth(duration: 0.28).delay(delay)),
+            removal: .offset(y: direction * 9)
+                .combined(with: .opacity)
+                .animation(.easeInOut(duration: forAuthorization ? 0.20 : 0.22))
+        )
+    }
+
+    private var welcomeCopy: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(L10n.tr("app.title"))
+                .font(.caption.weight(.semibold))
+                .tracking(1)
+                .foregroundStyle(.primary.opacity(0.72))
+            Text(L10n.tr("onboarding.hero_title"))
+                .font(.system(.largeTitle, design: .serif, weight: .bold))
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("health-onboarding-welcome-title")
+            Text(L10n.tr("onboarding.hero_desc"))
+                .font(.subheadline)
+                .foregroundStyle(.primary.opacity(0.76))
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var footer: some View {
+        Button {
+            if showsAuthorization {
+                onConnect()
+            } else {
+                TactileEngine.shared.faderDetent()
+                showsAuthorization = true
+            }
+        } label: {
+            HStack(spacing: 8) {
+                if isBusy {
+                    ProgressView().controlSize(.small).accessibilityHidden(true)
+                }
+                Text(actionTitle).contentTransition(.identity)
+            }
+            .font(.headline)
+            .frame(maxWidth: .infinity, minHeight: 44)
+        }
+        .adaptiveGlassButtonStyle(prominent: true)
+        .tint(Palette.accent)
+        .buttonBorderShape(.capsule)
+        .disabled(isBusy)
+        .transaction(value: isBusy) { transaction in
+            transaction.animation = nil
+            transaction.disablesAnimations = true
+        }
+        .accessibilityIdentifier(showsAuthorization ? "connect-health-button" : "health-onboarding-continue")
+        .padding(.bottom, 12)
+    }
+
+    private var actionTitle: String {
+        if isBusy { return L10n.tr("onboarding.loading") }
+        if !showsAuthorization { return L10n.tr("common.continue") }
+        return connectionMessage != nil ? L10n.tr("onboarding.retry_read") : L10n.tr("menu.connect")
+    }
+}
+
+private struct HealthAuthorizationCopy: View {
+    let connectionMessage: String?
+    let onGuide: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(L10n.tr("onboarding.permission_title"))
+                .font(.largeTitle.bold())
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("health-onboarding-authorization-title")
+            VStack(alignment: .leading, spacing: 8) {
+                Text(L10n.tr("onboarding.permission_summary"))
+                Text(L10n.tr("onboarding.permission_privacy"))
+            }
+            .font(.subheadline)
+            .foregroundStyle(.primary.opacity(0.8))
+
+            if let connectionMessage {
+                HealthConnectionNotice(message: connectionMessage)
+                    .padding(.top, 4)
+            }
+
+            Button(action: onGuide) {
+                Text(L10n.tr("settings.health.view_guide"))
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Palette.accentInk)
+                    .frame(minHeight: 44, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("onboarding-health-guide-button")
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+}
+
+private struct HealthConnectionNotice: View {
+    let message: String
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: "exclamationmark.circle")
+                .foregroundStyle(Palette.accentInk)
+                .accessibilityHidden(true)
+            Text(message)
+                .foregroundStyle(.primary)
+                .accessibilityIdentifier("onboarding-connection-feedback")
+        }
+        .font(.footnote)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+private struct HealthOnboardingBackdrop: View {
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let isDark = scheme == .dark
+        GeometryReader { proxy in
+            ZStack {
+                LinearGradient(
+                    colors: isDark
+                        ? [Color(red: 0.04, green: 0.09, blue: 0.18), Palette.canvas]
+                        : [Color(red: 0.95, green: 0.98, blue: 1), Color(red: 0.89, green: 0.94, blue: 0.99)],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+                RadialGradient(
+                    colors: [Color(red: 0.24, green: 0.54, blue: 0.96).opacity(isDark ? 0.34 : 0.37), .clear],
+                    center: .topTrailing,
+                    startRadius: 10,
+                    endRadius: min(480, proxy.size.height * 0.65)
+                )
+                RadialGradient(
+                    colors: [Color(red: 0.49, green: 0.71, blue: 1).opacity(isDark ? 0.17 : 0.26), .clear],
+                    center: .bottomTrailing,
+                    startRadius: 8,
+                    endRadius: min(390, proxy.size.height * 0.53)
+                )
+                Ellipse()
+                    .strokeBorder(.white.opacity(isDark ? 0.04 : 0.22), lineWidth: 30)
+                    .frame(width: min(570, proxy.size.width * 1.2), height: min(650, proxy.size.height * 0.80))
+                    .rotationEffect(.degrees(-27))
+                    .offset(x: proxy.size.width * 0.24, y: -proxy.size.height * 0.10)
+            }
+        }
+        .accessibilityHidden(true)
+        .allowsHitTesting(false)
     }
 }
 

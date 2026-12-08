@@ -2,6 +2,8 @@ import Foundation
 import Observation
 import UserNotifications
 
+enum BriefingNotificationRoute: String, Sendable { case daily, weekly, monthly }
+
 struct BriefingPreferences: Equatable, Sendable {
     var masterEnabled = false
     var dailyEnabled = true
@@ -28,6 +30,15 @@ struct BriefingPeriodMetrics: Equatable, Sendable {
     var hasRecord: Bool { seconds > 0 }
 }
 
+struct PlannedBriefingRequest: Equatable, Sendable {
+    let identifier: String
+    let title: String
+    let body: String
+    let route: BriefingNotificationRoute
+    let fireDate: Date
+    let components: DateComponents
+}
+
 enum ListeningBriefingComposer {
     static func todayMetrics(samples: [ListeningSample], headphones: [Headphones], now: Date, calendar: Calendar) -> BriefingPeriodMetrics {
         let day = calendar.startOfDay(for: now)
@@ -37,6 +48,17 @@ enum ListeningBriefingComposer {
     static func recentWeekMetrics(samples: [ListeningSample], headphones: [Headphones], now: Date, calendar: Calendar) -> BriefingPeriodMetrics {
         let day = calendar.startOfDay(for: now)
         return analyzeWindow(samples: samples, headphones: headphones, customRange: (calendar.date(byAdding: .day, value: -6, to: day) ?? day)...day, today: now, calendar: calendar)
+    }
+
+    /// Computes metrics for the completed (or in-progress) calendar month immediately preceding `fireDate`.
+    /// When `fireDate` is the 1st of month M, this always analyzes month M-1 — even if refreshed on the morning of the 1st.
+    static func targetMonthMetrics(samples: [ListeningSample], headphones: [Headphones], fireDate: Date, now: Date, calendar: Calendar) -> BriefingPeriodMetrics {
+        let targetAnchor = calendar.date(byAdding: .month, value: -1, to: calendar.startOfDay(for: fireDate)) ?? now
+        let monthInterval = calendar.dateInterval(of: .month, for: targetAnchor)
+        let start = monthInterval?.start ?? calendar.startOfDay(for: now)
+        let lastDayOfTarget = monthInterval.flatMap { calendar.date(byAdding: .day, value: -1, to: $0.end) } ?? calendar.startOfDay(for: now)
+        let end = min(calendar.startOfDay(for: now), calendar.startOfDay(for: lastDayOfTarget))
+        return analyzeWindow(samples: samples, headphones: headphones, customRange: min(start, end)...max(start, end), today: now, calendar: calendar)
     }
 
     static func currentMonthMetrics(samples: [ListeningSample], headphones: [Headphones], now: Date, calendar: Calendar) -> BriefingPeriodMetrics {
@@ -75,6 +97,150 @@ enum ListeningBriefingComposer {
     }
 }
 
+enum ListeningBriefingPlanner {
+    enum RequestID {
+        static let dailyToday = "resonance.briefing.daily.today"
+        static let dailyRecurring = "resonance.briefing.daily.recurring"
+        static let dailyFollowup1 = "resonance.briefing.daily.followup.1"
+        static let dailyFollowup2 = "resonance.briefing.daily.followup.2"
+        static let weekly = "resonance.briefing.weekly"
+        static let weeklyNext = "resonance.briefing.weekly.next"
+        static let monthly = "resonance.briefing.monthly"
+        static let monthlyNext = "resonance.briefing.monthly.next"
+        static let allManaged = [dailyToday, dailyRecurring, dailyFollowup1, dailyFollowup2, weekly, weeklyNext, monthly, monthlyNext]
+    }
+
+    /// Computes the next optimal background refresh date considering daytime freshness, midnight rollover,
+    /// and pre-warming metrics 15 minutes before the next scheduled briefing.
+    static func nextRefreshDate(preferences: BriefingPreferences, now: Date, calendar: Calendar) -> Date {
+        let minAllowed = now.addingTimeInterval(15 * 60)
+        var candidates: [Date] = [now.addingTimeInterval(45 * 60)]
+
+        if let nextDayStart = calendar.dateInterval(of: .day, for: now)?.end {
+            let postMidnight = nextDayStart.addingTimeInterval(5 * 60)
+            if postMidnight > minAllowed { candidates.append(postMidnight) }
+        }
+
+        if preferences.masterEnabled {
+            let leadTime: TimeInterval = 15 * 60
+            if preferences.dailyEnabled {
+                if let fire = nextFireDate(matching: DateComponents(hour: preferences.dailyHour, minute: preferences.dailyMinute), after: now, calendar: calendar) {
+                    let warm = fire.addingTimeInterval(-leadTime)
+                    if warm > minAllowed { candidates.append(warm) }
+                }
+            }
+            if preferences.weeklyEnabled {
+                if let fire = nextFireDate(matching: DateComponents(hour: preferences.weeklyHour, minute: preferences.weeklyMinute, weekday: preferences.weeklyWeekday), after: now, calendar: calendar) {
+                    let warm = fire.addingTimeInterval(-leadTime)
+                    if warm > minAllowed { candidates.append(warm) }
+                }
+            }
+            if preferences.monthlyEnabled {
+                if let fire = nextFireDate(matching: DateComponents(day: 1, hour: preferences.monthlyHour, minute: preferences.monthlyMinute), after: now, calendar: calendar) {
+                    let warm = fire.addingTimeInterval(-leadTime)
+                    if warm > minAllowed { candidates.append(warm) }
+                }
+            }
+        }
+
+        return candidates.min() ?? now.addingTimeInterval(45 * 60)
+    }
+
+    static func planRequests(
+        preferences: BriefingPreferences,
+        samples: [ListeningSample],
+        headphones: [Headphones],
+        now: Date,
+        calendar: Calendar,
+        duration: (Double) -> String = L10n.duration
+    ) -> [PlannedBriefingRequest] {
+        guard preferences.masterEnabled else { return [] }
+        let minFire = now.addingTimeInterval(30)
+        var planned: [PlannedBriefingRequest] = []
+        let hasHistory = !samples.isEmpty
+
+        if preferences.dailyEnabled {
+            let todayMetrics = ListeningBriefingComposer.todayMetrics(samples: samples, headphones: headphones, now: now, calendar: calendar)
+            var todayComps = calendar.dateComponents([.year, .month, .day], from: now)
+            todayComps.hour = preferences.dailyHour
+            todayComps.minute = preferences.dailyMinute
+            let todayFire = calendar.date(from: todayComps)
+            let isAhead = (todayFire ?? .distantPast) > minFire
+
+            var scheduledToday = false
+            if isAhead, let fire = todayFire,
+               let body = ListeningBriefingComposer.formatBody(leadFormatKey: "notifications.lead.today_fmt", metrics: todayMetrics, preferences: preferences, duration: duration) {
+                planned.append(makePlanned(id: RequestID.dailyToday, title: L10n.tr("notifications.daily.title"), body: body, route: .daily, fireDate: fire, calendar: calendar))
+                scheduledToday = true
+            }
+
+            // Rolling follow-ups for upcoming days when not silenced on empty records,
+            // preventing daily reminders from going silent if iOS delays background wakeups.
+            if !preferences.quietWhenNoRecord {
+                let firstDayOffset = (isAhead && !scheduledToday) ? 0 : 1
+                let followupIDs = [RequestID.dailyRecurring, RequestID.dailyFollowup1, RequestID.dailyFollowup2]
+                for (idx, reqID) in followupIDs.enumerated() {
+                    let dayOffset = firstDayOffset + idx
+                    guard let targetDay = calendar.date(byAdding: .day, value: dayOffset, to: now) else { continue }
+                    var comps = calendar.dateComponents([.year, .month, .day], from: targetDay)
+                    comps.hour = preferences.dailyHour
+                    comps.minute = preferences.dailyMinute
+                    if let fire = calendar.date(from: comps), fire > minFire {
+                        planned.append(makePlanned(id: reqID, title: L10n.tr("notifications.daily.title"), body: L10n.tr("notifications.daily.generic_body"), route: .daily, fireDate: fire, calendar: calendar))
+                    }
+                }
+            }
+        }
+
+        if preferences.weeklyEnabled {
+            let weeklyTarget = DateComponents(hour: preferences.weeklyHour, minute: preferences.weeklyMinute, weekday: preferences.weeklyWeekday)
+            if let nextFire = nextFireDate(matching: weeklyTarget, after: minFire, calendar: calendar) {
+                let weekMetrics = ListeningBriefingComposer.recentWeekMetrics(samples: samples, headphones: headphones, now: now, calendar: calendar)
+                if let body = ListeningBriefingComposer.formatBody(leadFormatKey: "notifications.lead.week_fmt", metrics: weekMetrics, preferences: preferences, duration: duration) {
+                    planned.append(makePlanned(id: RequestID.weekly, title: L10n.tr("notifications.weekly.title"), body: body, route: .weekly, fireDate: nextFire, calendar: calendar))
+                }
+                if (!preferences.quietWhenNoRecord || hasHistory),
+                   let followingFire = nextFireDate(matching: weeklyTarget, after: nextFire.addingTimeInterval(60), calendar: calendar) {
+                    planned.append(makePlanned(id: RequestID.weeklyNext, title: L10n.tr("notifications.weekly.title"), body: L10n.tr("notifications.weekly.generic_body"), route: .weekly, fireDate: followingFire, calendar: calendar))
+                }
+            }
+        }
+
+        if preferences.monthlyEnabled {
+            let monthlyTarget = DateComponents(day: 1, hour: preferences.monthlyHour, minute: preferences.monthlyMinute)
+            if let nextFire = nextFireDate(matching: monthlyTarget, after: minFire, calendar: calendar) {
+                let monthMetrics = ListeningBriefingComposer.targetMonthMetrics(samples: samples, headphones: headphones, fireDate: nextFire, now: now, calendar: calendar)
+                if let body = ListeningBriefingComposer.formatBody(leadFormatKey: "notifications.lead.month_fmt", metrics: monthMetrics, preferences: preferences, duration: duration) {
+                    planned.append(makePlanned(id: RequestID.monthly, title: L10n.tr("notifications.monthly.title"), body: body, route: .monthly, fireDate: nextFire, calendar: calendar))
+                }
+                if (!preferences.quietWhenNoRecord || hasHistory),
+                   let followingFire = nextFireDate(matching: monthlyTarget, after: nextFire.addingTimeInterval(60), calendar: calendar) {
+                    planned.append(makePlanned(id: RequestID.monthlyNext, title: L10n.tr("notifications.monthly.title"), body: L10n.tr("notifications.monthly.generic_body"), route: .monthly, fireDate: followingFire, calendar: calendar))
+                }
+            }
+        }
+
+        return planned
+    }
+
+    private static func nextFireDate(matching target: DateComponents, after date: Date, calendar: Calendar) -> Date? {
+        calendar.nextDate(after: date, matching: target, matchingPolicy: .nextTime)
+    }
+
+    private static func makePlanned(
+        id: String, title: String, body: String, route: BriefingNotificationRoute, fireDate: Date, calendar: Calendar
+    ) -> PlannedBriefingRequest {
+        PlannedBriefingRequest(
+            identifier: id,
+            title: title,
+            body: body,
+            route: route,
+            fireDate: fireDate,
+            components: calendar.dateComponents([.year, .month, .day, .hour, .minute], from: fireDate)
+        )
+    }
+}
+
 @Observable
 @MainActor final class ListeningBriefingCenter {
     static let shared = ListeningBriefingCenter()
@@ -91,11 +257,6 @@ enum ListeningBriefingComposer {
         ("briefing.weeklyMinute", \.weeklyMinute, 0...59), ("briefing.monthlyHour", \.monthlyHour, 0...23),
         ("briefing.monthlyMinute", \.monthlyMinute, 0...59),
     ]
-    private enum RequestID {
-        static let dailyToday = "resonance.briefing.daily.today", dailyRecurring = "resonance.briefing.daily.recurring"
-        static let weekly = "resonance.briefing.weekly", monthly = "resonance.briefing.monthly"
-        static let allManaged = [dailyToday, dailyRecurring, weekly, monthly]
-    }
 
     @ObservationIgnored private let defaults = UserDefaults.standard
     @ObservationIgnored private var syncTask: Task<Void, Never>?
@@ -107,7 +268,11 @@ enum ListeningBriefingComposer {
     private(set) var authorizationStatus: UNAuthorizationStatus = .notDetermined
 
     var isSystemAuthorized: Bool {
+        #if os(iOS)
         authorizationStatus == .authorized || authorizationStatus == .provisional || authorizationStatus == .ephemeral
+        #else
+        authorizationStatus == .authorized || authorizationStatus == .provisional
+        #endif
     }
 
     var settingsRowSummary: String {
@@ -150,100 +315,63 @@ enum ListeningBriefingComposer {
     func scheduleSync(samples: [ListeningSample], headphones: [Headphones], calendar: Calendar = .current) {
         syncTask?.cancel()
         scheduleCommitTask?.cancel()
-        let currentPrefs = preferences
         syncTask = Task { [weak self] in
-            guard let self, !Task.isCancelled else { return }
-            if currentPrefs.masterEnabled { await self.refreshAuthorizationStatus() }
-            guard !Task.isCancelled else { return }
-            guard currentPrefs.masterEnabled, self.isSystemAuthorized else {
-                self.commitSchedules([])
-                return
-            }
-            let requests = await self.makeScheduleRequests(preferences: currentPrefs, samples: samples, headphones: headphones, calendar: calendar)
-            if !Task.isCancelled { self.commitSchedules(requests) }
+            guard let self else { return }
+            await self.syncNow(samples: samples, headphones: headphones, calendar: calendar)
         }
     }
 
-    private func commitSchedules(_ requests: [UNNotificationRequest]) {
+    func syncNow(samples: [ListeningSample], headphones: [Headphones], calendar: Calendar = .current) async {
+        let currentPrefs = preferences
+        guard !Task.isCancelled else { return }
+        if currentPrefs.masterEnabled { await refreshAuthorizationStatus() }
+        guard !Task.isCancelled else { return }
+        guard currentPrefs.masterEnabled, isSystemAuthorized else {
+            await commitSchedulesAndWait([])
+            return
+        }
+        let now = Date.now
+        let planned = await Task.detached(priority: .utility) {
+            ListeningBriefingPlanner.planRequests(
+                preferences: currentPrefs,
+                samples: samples,
+                headphones: headphones,
+                now: now,
+                calendar: calendar
+            )
+        }.value
+        guard !Task.isCancelled else { return }
+        let requests = planned.map(makeRequest)
+        await commitSchedulesAndWait(requests)
+    }
+
+    private func commitSchedulesAndWait(_ requests: [UNNotificationRequest]) async {
         let previousCommit = scheduleCommitTask
-        scheduleCommitTask = Task {
+        let commitTask = Task {
             await previousCommit?.value
             guard !Task.isCancelled else { return }
             let center = UNUserNotificationCenter.current(), desiredIDs = Set(requests.map(\.identifier))
-            center.removePendingNotificationRequests(withIdentifiers: RequestID.allManaged.filter { !desiredIDs.contains($0) })
+            center.removePendingNotificationRequests(withIdentifiers: ListeningBriefingPlanner.RequestID.allManaged.filter { !desiredIDs.contains($0) })
             for request in requests {
                 guard !Task.isCancelled else { return }
                 do { try await center.add(request) }
                 catch { center.removePendingNotificationRequests(withIdentifiers: [request.identifier]) }
             }
         }
+        scheduleCommitTask = commitTask
+        await commitTask.value
     }
 
-    private func makeScheduleRequests(
-        preferences: BriefingPreferences, samples: [ListeningSample], headphones: [Headphones], calendar: Calendar
-    ) async -> [UNNotificationRequest] {
-        let now = Date.now
-        let metrics = await Task.detached(priority: .utility) {
-            (
-                today: ListeningBriefingComposer.todayMetrics(samples: samples, headphones: headphones, now: now, calendar: calendar),
-                week: ListeningBriefingComposer.recentWeekMetrics(samples: samples, headphones: headphones, now: now, calendar: calendar),
-                month: preferences.monthlyEnabled
-                    ? ListeningBriefingComposer.currentMonthMetrics(samples: samples, headphones: headphones, now: now, calendar: calendar) : nil
-            )
-        }.value
-
-        guard !Task.isCancelled else { return [] }
-        var requests: [UNNotificationRequest] = []
-        let minFire = now.addingTimeInterval(30)
-
-        if preferences.dailyEnabled {
-            var todayComps = calendar.dateComponents([.year, .month, .day], from: now)
-            todayComps.hour = preferences.dailyHour
-            todayComps.minute = preferences.dailyMinute
-            let isAhead = (calendar.date(from: todayComps) ?? .distantPast) > minFire
-            if isAhead, let body = ListeningBriefingComposer.formatBody(leadFormatKey: "notifications.lead.today_fmt", metrics: metrics.today, preferences: preferences) {
-                requests.append(makeRequest(id: RequestID.dailyToday, title: L10n.tr("notifications.daily.title"), body: body, route: .daily, components: todayComps))
-            } else if !preferences.quietWhenNoRecord {
-                let targetDay = calendar.date(byAdding: .day, value: isAhead ? 0 : 1, to: now) ?? now
-                var nextComps = calendar.dateComponents([.year, .month, .day], from: targetDay)
-                nextComps.hour = preferences.dailyHour
-                nextComps.minute = preferences.dailyMinute
-                requests.append(makeRequest(id: RequestID.dailyRecurring, title: L10n.tr("notifications.daily.title"), body: L10n.tr("notifications.daily.generic_body"), route: .daily, components: nextComps))
-            }
-        }
-
-        if preferences.weeklyEnabled,
-           let body = ListeningBriefingComposer.formatBody(leadFormatKey: "notifications.lead.week_fmt", metrics: metrics.week, preferences: preferences),
-           let req = makeNextRequest(id: RequestID.weekly, title: L10n.tr("notifications.weekly.title"), body: body, route: .weekly,
-                                     matching: DateComponents(hour: preferences.weeklyHour, minute: preferences.weeklyMinute, weekday: preferences.weeklyWeekday),
-                                     after: minFire, calendar: calendar) {
-            requests.append(req)
-        }
-
-        if let monthMetrics = metrics.month,
-           let body = ListeningBriefingComposer.formatBody(leadFormatKey: "notifications.lead.month_fmt", metrics: monthMetrics, preferences: preferences),
-           let req = makeNextRequest(id: RequestID.monthly, title: L10n.tr("notifications.monthly.title"), body: body, route: .monthly,
-                                     matching: DateComponents(day: 1, hour: preferences.monthlyHour, minute: preferences.monthlyMinute),
-                                     after: minFire, calendar: calendar) {
-            requests.append(req)
-        }
-        return requests
-    }
-
-    private func makeNextRequest(
-        id: String, title: String, body: String, route: BriefingNotificationRoute,
-        matching target: DateComponents, after minFire: Date, calendar: Calendar
-    ) -> UNNotificationRequest? {
-        guard let nextFire = calendar.nextDate(after: minFire, matching: target, matchingPolicy: .nextTime) else { return nil }
-        return makeRequest(id: id, title: title, body: body, route: route, components: calendar.dateComponents([.year, .month, .day, .hour, .minute], from: nextFire))
-    }
-
-    private func makeRequest(id: String, title: String, body: String, route: BriefingNotificationRoute, components: DateComponents) -> UNNotificationRequest {
+    private func makeRequest(_ item: PlannedBriefingRequest) -> UNNotificationRequest {
         let content = UNMutableNotificationContent()
-        content.title = title
-        content.body = body
+        content.title = item.title
+        content.body = item.body
         content.sound = .default
-        content.userInfo = ["resonanceBriefingRoute": route.rawValue]
-        return UNNotificationRequest(identifier: id, content: content, trigger: UNCalendarNotificationTrigger(dateMatching: components, repeats: false))
+        content.userInfo = ["resonanceBriefingRoute": item.route.rawValue]
+        return UNNotificationRequest(
+            identifier: item.identifier,
+            content: content,
+            trigger: UNCalendarNotificationTrigger(dateMatching: item.components, repeats: false)
+        )
     }
 }

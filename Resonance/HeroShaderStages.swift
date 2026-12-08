@@ -71,11 +71,12 @@ struct MetricDurationText: View {
                     if !typeSize.isAccessibilitySize && seconds >= 1 && seconds < 60 {
                         let secInt = Int(seconds)
                         let unitStr = L10n.fmt("duration.seconds_fmt", secInt)
+                            .replacingOccurrences(of: secInt.formatted(), with: "")
                             .replacingOccurrences(of: "\(secInt)", with: "")
                             .trimmingCharacters(in: .whitespaces)
                         MetricNumberUnitText(number: secInt.formatted(), unit: unitStr, style: style, digitColor: digitColor)
                     } else if !typeSize.isAccessibilitySize && seconds <= 0 {
-                        MetricNumberUnitText(number: "0", unit: L10n.tr("unit.minutes_label"), style: style, digitColor: digitColor)
+                        MetricNumberUnitText(number: 0.formatted(), unit: L10n.tr("unit.minutes_label"), style: style, digitColor: digitColor)
                     } else {
                         metricDigitText(L10n.duration(seconds), size: digitSize * 0.84, style: style, color: digitColor, numericValue: seconds)
                             .lineLimit(typeSize.isAccessibilitySize ? 2 : 1).minimumScaleFactor(0.74)
@@ -90,7 +91,7 @@ struct MetricDurationText: View {
                             metricDigitText(h.formatted(), size: digitSize, style: style, color: digitColor, numericValue: Double(h))
                             metricUnitText(L10n.tr("unit.hour"), size: unitSize)
                             if showMinutes && m > 0 {
-                                metricDigitText("\(m)", size: digitSize, style: style, color: digitColor, numericValue: Double(m))
+                                metricDigitText(m.formatted(), size: digitSize, style: style, color: digitColor, numericValue: Double(m))
                                     .padding(.leading, max(1, style.pairSpacing - style.unitSpacing))
                                 metricUnitText(L10n.tr("unit.minute_short"), size: unitSize)
                             }
@@ -287,7 +288,7 @@ struct AllHeadphonesLiquidHeroCard: View {
                         .font(.caption2.weight(.medium)).monospacedDigit().foregroundStyle(Palette.muted).lineLimit(1)
                 }
                 if scopedDevice != nil, onInspectScopedDevice != nil {
-                    Image(systemName: "chevron.right").font(.caption2.weight(.bold)).foregroundStyle(Palette.accent)
+                    Image(systemName: "chevron.forward").font(.caption2.weight(.bold)).foregroundStyle(Palette.accent)
                 }
             }
             if let targetDevice = scopedDevice, let inspect = onInspectScopedDevice {
@@ -897,7 +898,7 @@ struct TodayFullScreenStage: View {
                                                 .font(.subheadline.weight(.bold)).monospacedDigit().foregroundStyle(.primary)
                                                 .fixedSize(horizontal: !typeSize.isAccessibilitySize, vertical: typeSize.isAccessibilitySize).layoutPriority(1)
                                             if canInspectSingle {
-                                                Image(systemName: "chevron.right").font(.caption2.weight(.bold)).foregroundStyle(Palette.subtleInk)
+                                                Image(systemName: "chevron.forward").font(.caption2.weight(.bold)).foregroundStyle(Palette.subtleInk)
                                             }
                                         }
 
@@ -930,7 +931,7 @@ struct TodayFullScreenStage: View {
                                     TactileEngine.shared.shockwavePulse()
                                     inspect(target, .todayRow(target.id))
                                 } label: {
-                                    Image(systemName: "chevron.right").font(.caption2.weight(.bold))
+                                    Image(systemName: "chevron.forward").font(.caption2.weight(.bold))
                                         .foregroundStyle(isSelected ? segColor : Palette.subtleInk)
                                         .frame(width: 26, height: 26).background(Palette.innerWell, in: Circle())
                                         .frame(width: 44, height: 44).contentShape(Rectangle())
@@ -1170,6 +1171,7 @@ struct ListeningTimelineLabels: View {
                 }
             }
         }
+        .environment(\.layoutDirection, .leftToRight)
         .frame(height: height).font(.caption2).monospacedDigit().foregroundStyle(Palette.subtleInk).accessibilityHidden(true)
     }
 }

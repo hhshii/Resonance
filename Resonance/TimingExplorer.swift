@@ -51,12 +51,10 @@ enum TimingExplorerLayoutMode {
 }
 
 struct TimingExplorer: View {
-    private let report: ListeningReport
     private let distribution: TimingDistribution
     private let duration: (Double) -> String
     private let layoutMode: TimingExplorerLayoutMode
     private let fillsHeight: Bool
-    private let onOpenDay: (Int) -> Void
 
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -73,15 +71,12 @@ struct TimingExplorer: View {
     init(
         report: ListeningReport, duration: @escaping (Double) -> String,
         selectedDay: Binding<Int?>, selectedHour: Binding<Int?>,
-        layoutMode: TimingExplorerLayoutMode = .combined, fillsHeight: Bool = false,
-        onOpenDay: @escaping (Int) -> Void
+        layoutMode: TimingExplorerLayoutMode = .combined, fillsHeight: Bool = false
     ) {
-        self.report = report
         self.distribution = TimingDistribution(report: report)
         self.duration = duration
         self.layoutMode = layoutMode
         self.fillsHeight = fillsHeight
-        self.onOpenDay = onOpenDay
         _selectedDay = selectedDay
         _selectedHour = selectedHour
     }
@@ -130,8 +125,6 @@ struct TimingExplorer: View {
 
         return SculptedBentoCard(padding: 20, cornerRadius: 28, spacing: 14, fillsHeight: fillsHeight) {
             Label(L10n.tr("matrix.title"), systemImage: "calendar").font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
-            weekdayControls
-
             VStack(alignment: .leading, spacing: 3) {
                 ZStack(alignment: .leading) {
                     Text(L10n.tr("common.no_record"))
@@ -149,6 +142,16 @@ struct TimingExplorer: View {
                         .foregroundStyle(isInspecting ? palette.peak : Palette.accent).lineLimit(1)
                         .contentTransition(.numericText(value: Double(shownDay * 24 + shownHour)))
                         .animation(reduceMotion ? nil : Motion.snappy, value: shownDay * 24 + shownHour)
+                        .accessibilityAdjustableAction { direction in
+                            let day: Int
+                            switch direction {
+                            case .increment: day = shownDay + 1
+                            case .decrement: day = shownDay - 1
+                            @unknown default: return
+                            }
+                            guard distribution.dayTotals.indices.contains(day) else { return }
+                            (selectedDay, selectedHour) = (day, nil)
+                        }
                         .accessibilityIdentifier("timing-chart-context")
                     Text("·").font(.caption).foregroundStyle(Palette.subtleInk)
                     Text(summaryDetail).font(.caption).monospacedDigit().foregroundStyle(Palette.muted).lineLimit(1).minimumScaleFactor(0.82)
@@ -248,40 +251,6 @@ struct TimingExplorer: View {
             isScrubbing = true
             if selectedDay != day { selectedDay = day }
             if selectedHour != rawHour { selectedHour = rawHour }
-        }
-    }
-
-    private var weekdayControls: some View {
-        AccessibleHStack(alignment: .center, spacing: 8, vAlignment: .leading, vSpacing: 2) {
-            Picker(L10n.tr("matrix.weekday_picker"), selection: Binding(
-                get: { activeDay },
-                set: {
-                    TactileEngine.shared.faderDetent()
-                    selectedDay = $0
-                    selectedHour = nil
-                }
-            )) {
-                ForEach(0..<7, id: \.self) { Text(L10n.weekdayFull($0, calendar: calendar)).tag($0) }
-            }
-            .pickerStyle(.menu).labelsHidden().tint(.primary).frame(minHeight: 44)
-            .accessibilityLabel(L10n.tr("matrix.weekday_picker")).accessibilityIdentifier("timing-weekday-picker")
-
-            if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
-
-            Button {
-                TactileEngine.shared.faderDetent()
-                onOpenDay(activeDay)
-            } label: {
-                HStack(spacing: 5) {
-                    Text(L10n.tr("matrix.hourly_detail_title")).font(.subheadline.weight(.semibold))
-                    Image(systemName: "chevron.forward").font(.caption.weight(.semibold)).accessibilityHidden(true)
-                }
-                .foregroundStyle(.primary).padding(.horizontal, 10).frame(minWidth: 44, minHeight: 44)
-                .background(Palette.innerWell, in: RoundedRectangle(cornerRadius: 12))
-            }
-            .buttonStyle(TactileCardPressStyle(reduceMotion: reduceMotion, scale: 0.96))
-            .accessibilityLabel("\(L10n.weekdayFull(activeDay, calendar: calendar)), \(L10n.tr("matrix.hourly_detail_title"))")
-            .accessibilityIdentifier("timing-open-day-detail")
         }
     }
 
@@ -508,58 +477,5 @@ private struct WeekdayScheduleCanvas: View, Animatable {
                 }
             }
         }
-    }
-}
-
-struct TimingDayDetailSheet: View {
-    let day: Int
-    let report: ListeningReport
-    let peakColor: Color
-    let calendar: Calendar
-    let duration: (Double) -> String
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        let base = day * 24
-        let dayHours: [Double] = base + 24 <= report.hoursByWeekday.count ? Array(report.hoursByWeekday[base..<(base + 24)]) : Array(repeating: 0, count: 24)
-        let total = dayHours.reduce(0, +), maximum = dayHours.max() ?? 0
-
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    SculptedBentoCard(padding: 20, cornerRadius: 26, spacing: 6) {
-                        Text(L10n.weekdayFull(day, calendar: calendar)).font(.title2.weight(.bold)).tracking(-0.3)
-                            .accessibilityIdentifier("timing-detail-period")
-                        Text(total > 0 ? duration(total) : L10n.tr("matrix.no_record_period"))
-                            .font(.headline).monospacedDigit().foregroundStyle(total > 0 ? Palette.accent : Palette.muted)
-                    }
-
-                    SculptedBentoCard(padding: 18, cornerRadius: 26, spacing: 0) {
-                        ForEach(0..<24, id: \.self) { hour in
-                            let amount = dayHours[hour], isPeak = maximum > 0 && amount == maximum
-                            VStack(alignment: .leading, spacing: 7) {
-                                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                                    Text(String(format: "%02d:00–%02d:00", hour, hour + 1)).font(.subheadline.weight(isPeak ? .bold : .medium)).monospacedDigit()
-                                    if isPeak { Text(L10n.tr("common.peak")).font(.caption2.weight(.bold)).foregroundStyle(peakColor) }
-                                    Spacer(minLength: 4)
-                                    Text(amount > 0 ? duration(amount) : L10n.tr("common.no_record"))
-                                        .font(.subheadline.weight(.semibold)).monospacedDigit()
-                                        .foregroundStyle(amount > 0 ? Color.primary : Palette.muted)
-                                        .accessibilityIdentifier(String(format: "timing-hour-%02d", hour))
-                                }
-                                AcousticProgressBar(fraction: maximum > 0 ? amount / maximum : 0, color: isPeak ? peakColor : Palette.accent, height: isPeak ? 6 : 4.5)
-                            }
-                            .padding(.vertical, 9)
-                            if hour < 23 { EditorialRule() }
-                        }
-                    }
-                }
-                .padding(.horizontal, 18).padding(.vertical, 16).frame(maxWidth: 560).frame(maxWidth: .infinity)
-            }
-            .background(Palette.canvas)
-            .navigationTitle(L10n.tr("matrix.hourly_detail_title")).navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button(L10n.tr("common.done")) { dismiss() } } }
-        }
-        .presentationCornerRadius(32)
     }
 }

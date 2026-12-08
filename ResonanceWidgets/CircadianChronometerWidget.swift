@@ -9,12 +9,19 @@ struct CircadianChronometerWidget: Widget {
         StaticConfiguration(kind: Self.kind, provider: ResonanceTimelineProvider()) { CircadianChronometerWidgetView(entry: $0) }
             .configurationDisplayName(L10n.tr("widget.dial.display_name"))
             .description(L10n.tr("widget.dial.description"))
-            .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular])
+            .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryCircular])
     }
 }
 
 private struct CircadianChronometerWidgetView: View {
     let entry: ResonanceWidgetEntry
+
+    private func resolvedPersonaTitle(_ snap: ResonanceWidgetSnapshot) -> String {
+        if let raw = snap.personaArchetypeRaw, let archetype = AcousticPersona.Archetype(rawValue: raw) {
+            return archetype.localizedTitle
+        }
+        return snap.personaTitle
+    }
 
     var body: some View {
         ResonanceWidgetContainer(
@@ -22,6 +29,7 @@ private struct CircadianChronometerWidgetView: View {
             lockEmptySymbol: "clock.fill", isAvailable: { $0.allTimeSeconds > 0 }
         ) { snap, family, palette in
             switch family {
+            case .systemLarge: largeDial(snap, palette: palette)
             case .systemMedium: mediumDial(snap, palette: palette)
             case .accessoryCircular:
                 ZStack {
@@ -36,6 +44,43 @@ private struct CircadianChronometerWidgetView: View {
                     .widgetAccessible("\(L10n.tr("widget.dial.display_name")) \(String(format: "%02d:00", snap.peakHour))")
             }
         }
+    }
+
+    private func largeDial(_ snap: ResonanceWidgetSnapshot, palette: WidgetSurfacePalette) -> some View {
+        let title = resolvedPersonaTitle(snap)
+        let maxShare = max(snap.daypartShares.max() ?? 1, 0.01)
+        let peakPart = snap.daypartShares.indices.max(by: { snap.daypartShares[$0] < snap.daypartShares[$1] }) ?? 3
+
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .center, spacing: 6) {
+                Image(systemName: snap.personaSymbol).font(.system(size: 13, weight: .bold)).foregroundStyle(palette.amber).widgetAccentable()
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title).widgetText(15, .bold, color: .primary, design: .rounded, minScale: 0.8)
+                    Text(snap.personaCode).widgetText(10.5, .medium, color: palette.muted, minScale: 0.8)
+                }
+                Spacer(minLength: 4)
+                Text(WidgetFormat.compactDecimalHours(snap.allTimeSeconds))
+                    .widgetText(12, .bold, color: palette.accent, design: .rounded, mono: true)
+                    .widgetPill(bg: palette.accent.opacity(palette.isAccented ? 0.16 : 0.12), h: 8, v: 3)
+            }
+
+            dialStage(snap, palette: palette, isMedium: false)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .padding(.vertical, 2)
+
+            VStack(spacing: 6) {
+                ForEach(0..<4, id: \.self) { idx in
+                    let share = snap.daypartShares.indices.contains(idx) ? snap.daypartShares[idx] : 0
+                    let isPeak = idx == peakPart && share > 0
+                    HStack(spacing: 8) {
+                        Text(L10n.daypart(idx)).widgetText(10.5, isPeak ? .bold : .medium, color: isPeak ? .primary : palette.muted, minScale: 0.72).frame(width: 56, alignment: .leading)
+                        WidgetProgressBarCanvas(fraction: share / maxShare, track: palette.innerWell, fill: isPeak ? palette.amber : palette.accent).frame(height: 6).widgetAccentable()
+                        Text(L10n.sharePercent(share, maxFractionDigits: 0)).widgetText(10.5, .bold, color: isPeak ? palette.amber : palette.muted, mono: true).frame(width: 34, alignment: .trailing)
+                    }
+                }
+            }
+        }
+        .widgetAccessible("\(title) \(String(format: "%02d:00", snap.peakHour))")
     }
 
     private func dialStage(_ snap: ResonanceWidgetSnapshot, palette: WidgetSurfacePalette, isMedium: Bool) -> some View {
@@ -59,7 +104,7 @@ private struct CircadianChronometerWidgetView: View {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 4) {
                     Image(systemName: snap.personaSymbol).font(.system(size: 10, weight: .bold)).foregroundStyle(palette.amber).widgetAccentable()
-                    Text(snap.personaTitle).widgetText(12.5, .bold, color: .primary, design: .rounded, minScale: 0.8)
+                    Text(resolvedPersonaTitle(snap)).widgetText(12.5, .bold, color: .primary, design: .rounded, minScale: 0.8)
                 }
                 Text(snap.personaCode).widgetText(10, .semibold, color: palette.muted).padding(.top, 1.5)
                 Spacer(minLength: 8)
@@ -69,7 +114,7 @@ private struct CircadianChronometerWidgetView: View {
                         let share = snap.daypartShares.indices.contains(idx) ? snap.daypartShares[idx] : 0
                         let isPeak = idx == peakPart && share > 0
                         HStack(spacing: 6) {
-                            Text(L10n.daypart(idx)).widgetText(10, isPeak ? .bold : .medium, color: isPeak ? .primary : palette.muted, minScale: 0.75).frame(width: 34, alignment: .leading)
+                            Text(L10n.daypart(idx)).widgetText(10, isPeak ? .bold : .medium, color: isPeak ? .primary : palette.muted, minScale: 0.65).frame(width: 44, alignment: .leading)
                             WidgetProgressBarCanvas(fraction: share / maxShare, track: palette.innerWell, fill: isPeak ? palette.amber : palette.accent).frame(height: 5).widgetAccentable()
                             Text(L10n.sharePercent(share, maxFractionDigits: 0)).widgetText(10, .bold, color: isPeak ? palette.amber : palette.muted, mono: true).frame(width: 28, alignment: .trailing)
                         }

@@ -235,7 +235,7 @@ import Foundation
         let genAssets = [("AirPods", "A1523"), ("AirPods 2", "A2032"), ("AirPods 3", "A2564"), ("AirPods 4", "A3053"), ("AirPods 5", "A3531"),
                          ("AirPods Pro", "A2084"), ("AirPods Pro 2", "A3048"), ("AirPods Pro 3", "A3063"), ("AirPods Max", "A3184")].map { apple($0.0, model: $0.1) }
         precondition(Set(genAssets.map(\.productAssetName)).count == genAssets.count)
-        precondition(apple("EarPods", model: "A1748").productAssetName == "HardwareEarPods" && resolve("Powerbeats3 Wireless", maker: "Beats", model: "0x2003")!.productAssetName == "HardwareBeatsInEar")
+        precondition(apple("EarPods", model: "A1748").productAssetName == "HardwareEarPods" && resolve("Powerbeats3 Wireless", maker: "Beats", model: "0x2003")!.productAssetName == "HardwareBeatsPowerbeats")
 
         // Apple & Beats name-only Bluetooth recognition (26 cases).
         for (input, expName, expAsset, expMaker) in [
@@ -249,9 +249,9 @@ import Foundation
             ("EarPods (Lightning)", "EarPods", "HardwareEarPods", "Apple Inc."), ("Beats Fit Pro", "Beats Fit Pro", "HardwareBeatsInEar", "Beats"),
             ("Beats Studio Buds +", "Beats Studio Buds +", "HardwareBeatsInEar", "Beats"), ("Beats Studio Buds+", "Beats Studio Buds +", "HardwareBeatsInEar", "Beats"),
             ("Beats Studio Buds", "Beats Studio Buds", "HardwareBeatsInEar", "Beats"), ("Beats Solo Buds", "Beats Solo Buds", "HardwareBeatsInEar", "Beats"),
-            ("Beats Flex", "Beats Flex", "HardwareBeatsInEar", "Beats"), ("Powerbeats Pro 2", "Powerbeats Pro 2", "HardwareBeatsInEar", "Beats"),
-            ("Powerbeats Fit", "Powerbeats Fit", "HardwareBeatsInEar", "Beats"), ("Beats Studio Pro", "Beats Studio Pro", "HardwareHeadphonesStudio", "Beats"),
-            ("Beats Solo 4", "Beats Solo 4", "HardwareHeadphonesStudio", "Beats"), ("Beats Studio3 Wireless", "Beats Studio3 Wireless", "HardwareHeadphonesStudio", "Beats"),
+            ("Beats Flex", "Beats Flex", "HardwareBeatsInEar", "Beats"), ("Powerbeats Pro 2", "Powerbeats Pro 2", "HardwareBeatsPowerbeats", "Beats"),
+            ("Powerbeats Fit", "Powerbeats Fit", "HardwareBeatsInEar", "Beats"), ("Beats Studio Pro", "Beats Studio Pro", "HardwareBeatsOverEar", "Beats"),
+            ("Beats Solo 4", "Beats Solo 4", "HardwareBeatsOverEar", "Beats"), ("Beats Studio3 Wireless", "Beats Studio3 Wireless", "HardwareBeatsOverEar", "Beats"),
         ] {
             let hp = resolve(input)!
             precondition(hp.name == expName && hp.productAssetName == expAsset && hp.manufacturer == expMaker, "Apple/Beats mismatch for \(input)")
@@ -329,8 +329,8 @@ import Foundation
             ("LE_WH-1000XM5", "Sony WH-1000XM5", "HardwareSonyWH", "Sony"), ("WH-1000XM6", "Sony WH-1000XM6", "HardwareSonyWH", "Sony"),
             ("WF-1000XM5", "Sony WF-1000XM5", "HardwareSonyWF", "Sony"), ("LE_WF-1000XM6", "Sony WF-1000XM6", "HardwareSonyWF", "Sony"),
             ("Bose QuietComfort Ultra Headphones", "Bose QuietComfort Ultra Headphones", "HardwareBoseQC", "Bose"), ("Bose QuietComfort Ultra Earbuds", "Bose QuietComfort Ultra Earbuds", "HardwareBoseEarbuds", "Bose"),
-            ("Bose Ultra Open Earbuds", "Bose Ultra Open Earbuds", "HardwareBoseOpen", "Bose"), ("Galaxy Buds3 Pro", "Samsung Galaxy Buds3 Pro", "HardwareSamsungBuds", "Samsung"),
-            ("Galaxy Buds4 Pro", "Samsung Galaxy Buds4 Pro", "HardwareSamsungBuds", "Samsung"), ("MOMENTUM 4", "Sennheiser MOMENTUM 4 Wireless", "HardwareSennheiserOverEar", "Sennheiser"),
+            ("Bose Ultra Open Earbuds", "Bose Ultra Open Earbuds", "HardwareBoseOpen", "Bose"), ("Galaxy Buds3 Pro", "Samsung Galaxy Buds3 Pro", "HardwareSamsungBudsStem", "Samsung"),
+            ("Galaxy Buds4 Pro", "Samsung Galaxy Buds4 Pro", "HardwareSamsungBudsStem", "Samsung"), ("MOMENTUM 4", "Sennheiser MOMENTUM 4 Wireless", "HardwareSennheiserOverEar", "Sennheiser"),
             ("MOMENTUM True Wireless 4", "Sennheiser MOMENTUM True Wireless 4", "HardwareSennheiserMTW", "Sennheiser"), ("OpenRun Pro 2 by Shokz", "Shokz OpenRun Pro 2", "HardwareShokzOpenRun", "Shokz"),
             ("OpenFit 2 by Shokz", "Shokz OpenFit 2", "HardwareShokzOpenFit", "Shokz"), ("Major V", "Marshall Major V", "HardwareMarshallOverEar", "Marshall"),
             ("Motif II A.N.C.", "Marshall Motif II A.N.C.", "HardwareMarshallBuds", "Marshall"), ("JBL Tour One M3", "JBL Tour One M3", "HardwareJBLOverEar", "JBL"),
@@ -358,16 +358,16 @@ import Foundation
         let romanAirPods = resolve("Fawen’s AirPods Pro II")!, arabicMarshall = resolve("Marshall Major 5")!, sonosBLE = resolve("LE_Sonos Ace (9B1C)")!
         precondition(romanAirPods.name == "AirPods Pro 2" && romanAirPods.productAssetName == "HardwareAirPodsPro2")
         precondition(arabicMarshall.name == "Marshall Major V" && arabicMarshall.productAssetName == "HardwareMarshallOverEar")
-        precondition(sonosBLE.id == resolve("Sonos Ace")!.id && sonosBLE.name == "Sonos Ace" && sonosBLE.manufacturer == "Sonos" && sonosBLE.productAssetName == "HardwareGenericOverEar")
+        precondition(sonosBLE.id == resolve("Sonos Ace")!.id && sonosBLE.name == "Sonos Ace" && sonosBLE.manufacturer == "Sonos" && sonosBLE.productAssetName == "HardwareSonosAce")
         let sonyVID = resolve("我的通勤耳机", model: "0x012D,0x0DF0")!, boseVID = resolve("小黑", model: "0x009E,0x4020")!
         precondition(sonyVID.manufacturer == "Sony" && sonyVID.productAssetName == "HardwareSonyWH" && boseVID.manufacturer == "Bose" && boseVID.productAssetName == "HardwareBoseQC")
 
         for (input, expMaker, expAsset) in [
-            ("ATH-M50xBT2", "Audio-Technica", "HardwareGenericOverEar"), ("铁三角 ATH-TWX9", "Audio-Technica", "HardwareGenericInEar"), ("Technics EAH-AZ100", "Technics", "HardwareGenericInEar"),
-            ("Pixel Buds Pro 2", "Google", "HardwareGenericInEar"), ("Focal Bathys", "Focal", "HardwareGenericOverEar"), ("Dyson OnTrac", "Dyson", "HardwareGenericOverEar"),
+            ("ATH-M50xBT2", "Audio-Technica", "HardwareAudioTechnicaOverEar"), ("铁三角 ATH-TWX9", "Audio-Technica", "HardwareAudioTechnicaBuds"), ("Technics EAH-AZ100", "Technics", "HardwareTechnicsBuds"),
+            ("Pixel Buds Pro 2", "Google", "HardwareGooglePixelBuds"), ("Focal Bathys", "Focal", "HardwareFocalOverEar"), ("Dyson OnTrac", "Dyson", "HardwareDysonOverEar"),
             ("水月雨 太空漫游", "Moondrop", "HardwareMoondropBuds"), ("Moondrop Golden Ages", "Moondrop", "HardwareMoondropBuds"), ("水月雨 羽翼", "Moondrop", "HardwareMoondropOverEar"),
             ("Cleer ARC 3", "Cleer", "HardwareCleerOpen"), ("南卡 Runner Pro 5", "NANK", "HardwareNankBone"), ("南卡 OE Pro 2", "NANK", "HardwareNankOpen"),
-            ("Razer Barracuda Pro", "Razer", "HardwareGenericOverEar"), ("Razer Hammerhead Pro", "Razer", "HardwareGenericInEar"), ("Jabra Elite 10", "Jabra", "HardwareGenericInEar"),
+            ("Razer Barracuda Pro", "Razer", "HardwareGenericOverEar"), ("Razer Hammerhead Pro", "Razer", "HardwareGenericInEar"), ("Jabra Elite 10", "Jabra", "HardwareJabraBuds"),
             ("1MORE SonoFlow", "1MORE", "Hardware1MoreOverEar"), ("1MORE EVO", "1MORE", "Hardware1MoreBuds"), ("QCY MeloBuds Pro", "QCY", "HardwareQCYBuds"),
             ("QCY H3 Pro", "QCY", "HardwareQCYOverEar"), ("倍思 Bowie M2s Pro", "Baseus", "HardwareBaseusBuds"), ("倍思 Bowie H1 Pro", "Baseus", "HardwareBaseusOverEar"),
             ("FIIL CC Pro2", "FIIL", "HardwareFIILBuds"), ("弱水时砂 琉璃 X", "Rose Technics", "HardwareRoseTechnicsBuds"), ("Roseselsa EarFree i5", "Rose Technics", "HardwareRoseTechnicsBuds"),
@@ -456,18 +456,14 @@ import Foundation
         let legacyWidget = try! JSONDecoder().decode(ResonanceWidgetSnapshot.self, from: JSONSerialization.data(withJSONObject: legacyWidgetJSON))
         precondition(legacyWidget.week(at: midnight, calendar: calendar).dailyAverage == 1800)
 
-        // WHO weekly dose, rich session/circadian/streak/delta invariants, 3 specialized archetypes & ceilingMinutes.
-        for (h, dB) in [(40.0, 80.0), (20.0, 83.0), (10.0, 86.0)] { precondition(close(ListeningReport.soundDoseFraction(seconds: h * 3600, decibels: dB), 1.0, 1e-4)) }
+        // Rich session/circadian/streak/delta invariants, 3 specialized archetypes & ceilingMinutes.
         let richSamples = (0..<14).compactMap { o -> ListeningSample? in
             (o == 4 || o == 5) ? nil : row(day(-o, h: o == 0 ? 1 : 9, m: 30), o < 7 ? 4200 : 1800, o == 6 ? 86.0 : 58.0, "devA", "AirPods Pro 2")
         }
         let richWeek = report(richSamples)
-        precondition(richWeek.lateNightDays == 1 && richWeek.loudDaysCount == 1 && richWeek.currentSafeStreak == 4 && richWeek.longestRestStreak == 2)
-        let historicalStreaks = report(richSamples.filter { $0.decibels < 80 && $0.start < midnight }, range: .custom, custom: day(-7)...day(-4))
-        precondition(historicalStreaks.currentSafeStreak == 0 && historicalStreaks.longestRestStreak == 3)
         let altQuiet = richSamples.filter { $0.decibels < 80 && [1, 3, 7].contains(calendar.dateComponents([.day], from: calendar.startOfDay(for: $0.start), to: midnight).day!) }
-        precondition(report(altQuiet, range: .all).quietSafeStreak == 1 && richWeek.longSessionCount60m == 5 && richWeek.sessionBucketCounts[SessionDurationBucket.deep.rawValue] == 5)
-        precondition(richWeek.medianStartMinute != nil && richWeek.medianEndMinute != nil && richWeek.weeklySoundDose > 0.1)
+        precondition(report(altQuiet, range: .all).quietSafeStreak == 1 && richWeek.quietSafeStreak == 4 && richWeek.sessionBucketCounts[SessionDurationBucket.deep.rawValue] == 5)
+        precondition(richWeek.medianStartMinute != nil && richWeek.medianEndMinute != nil)
         precondition(close(richWeek.loudestDay?.decibels, 86.0, 0.01) && close(richWeek.quietestDay?.decibels, 58.0, 0.01))
         let delta = richWeek.periodDelta!
         precondition(close(delta.currentSeconds, 21000, 1) && close(delta.previousSeconds, 12600, 1) && (delta.durationChangeRatio ?? 0) > 0.6)
@@ -559,17 +555,10 @@ import Foundation
         let narrowPace = pace(mondayNoon, zip(lateWeekdays, [3600.0, 3600, 3720, 3720]).map { row($0.0.start, $0.1, 65) } + [row(monday9am, 4080, 65)])
         precondition(narrowPace.baselineHighAtNowSeconds == 3720 && narrowPace.deltaFromRangeSeconds == 360 && narrowPace.state == .busier)
 
-        // VolumeExposureSummary, +3 dB headroom, gentleness ordering, legacy JSON, toolbar names & compact boundaries.
-        for (dB, dose, scale, exp) in [(80.0, 0.0, 1.0, 40.0), (83.0, 0.0, 1.0, 20.0), (71.0, 0.5, 1.0, 160.0), (113.0, 0.0, 3600.0, 70.3125), (86.0, 0.5, 1.0, 5.0)] {
-            precondition(close(VolumeExposureSummary.remainingWeeklyHours(atDecibels: dB, consumedDose: dose) * scale, exp))
-        }
-        let closeLevels = [("soft", "Soft", 600.0, 60.0), ("mid", "Mid", 1200.0, 60.04), ("loud", "Loud", 1800.0, 60.08)].map { row(midnight, $0.2, $0.3, $0.0, $0.1) }
-        precondition(VolumeExposureSummary(report: report(closeLevels, range: .all)).devicesByGentleness.map(\.deviceID) == ["soft", "mid", "loud"])
+        // Per-device acoustic summary, legacy JSON decoding, toolbar names & compact boundaries.
         let hygieneRep = report([row(monday9am, 3600, 83, "loudDev", "Loud"), row(monday9am.addingTimeInterval(7200), 4200, 62, "gentleDev", "Gentle")], range: .all, today: targetMonday)
-        let exposureSummary = VolumeExposureSummary(report: hygieneRep)
-        precondition(exposureSummary.devicesByGentleness.count == 2 && exposureSummary.devicesByGentleness[0].deviceID == "gentleDev" && close(exposureSummary.bandShares.reduce(0, +), 1.0, 1e-4))
         guard let gentleSummary = hygieneRep.deviceSummaries["gentleDev"] else { preconditionFailure("Expected gentleDev summary") }
-        precondition(gentleSummary.soundDose > 0 && close(gentleSummary.hourDecibels(11), 62.0, 0.01) && gentleSummary.sessionBucketCounts[SessionDurationBucket.deep.rawValue] == 1)
+        precondition(close(gentleSummary.hourDecibels(11), 62.0, 0.01) && gentleSummary.sessionBucketCounts[SessionDurationBucket.deep.rawValue] == 1)
         let legacySummary = try! JSONDecoder().decode(DeviceAcousticSummary.self, from: #"{"seconds":1200,"energy":1200000,"loudSeconds":0,"activeDays":1,"sessions":1,"countedSessionSeconds":1200,"longestSession":1200}"#.data(using: .utf8)!)
         precondition(legacySummary.seconds == 1200 && legacySummary.energyByHour.count == 24 && legacySummary.sessionBucketCounts.count == SessionDurationBucket.allCases.count)
         let legacyReport = try! JSONDecoder().decode(ListeningReport.self, from: #"{"seconds":600,"sessions":1}"#.data(using: .utf8)!)
@@ -588,6 +577,59 @@ import Foundation
         let emptyAll = report([], range: .all), emptyWeek = report([], range: .week)
         precondition(!emptyAll.hasListeningData && emptyAll.seconds == 0 && !emptyAll.days.isEmpty && !emptyWeek.hasListeningData && emptyWeek.days.count == 7)
 
-        print("PASS: overlap, fragmentation-invariant max-dB, sessions & counted average, energy, bands, fractional seconds, DST 23/23.5/24.5/25h transitions, per-device union & sessions, per-day breakdown, WHO dose, session buckets, circadian bounds, period delta, TodayPaceComparison weekday/weekend/DST/fallback, VolumeExposureSummary & +3dB headroom, DeviceAcousticSummary v11 compatibility, 16-persona 6-axis engine, ceiling-minute duration formatting, widget snapshot & day rollover, 24h profiles, hourly dB, streaks, HeadphoneCatalog disambiguation, full history, inclusive dates and cached aggregates")
+        // Briefing planner: rolling follow-ups, 1st-of-month target window, and background refresh pre-warming.
+        let may1Morning = parse("2025-05-01 09:00")
+        let aprilSamples = [row(parse("2025-04-18 14:00"), 3600, 65, "devA", "AirPods Pro 2")]
+        let may1MonthMetrics = ListeningBriefingComposer.targetMonthMetrics(
+            samples: aprilSamples,
+            headphones: [Headphones(id: "devA", name: "AirPods Pro 2")],
+            fireDate: parse("2025-05-01 09:30"),
+            now: may1Morning,
+            calendar: calendar
+        )
+        precondition(close(may1MonthMetrics.seconds, 3600, 0.01) && may1MonthMetrics.topDeviceName == "AirPods Pro 2")
+        var briefingPrefs = BriefingPreferences()
+        briefingPrefs.masterEnabled = true
+        briefingPrefs.dailyEnabled = true
+        briefingPrefs.weeklyEnabled = true
+        briefingPrefs.monthlyEnabled = true
+        briefingPrefs.quietWhenNoRecord = false
+        let planned = ListeningBriefingPlanner.planRequests(
+            preferences: briefingPrefs,
+            samples: aprilSamples,
+            headphones: [Headphones(id: "devA", name: "AirPods Pro 2")],
+            now: may1Morning,
+            calendar: calendar
+        )
+        let plannedIDs = Set(planned.map(\.identifier))
+        precondition(plannedIDs.contains(ListeningBriefingPlanner.RequestID.monthly) && plannedIDs.contains(ListeningBriefingPlanner.RequestID.monthlyNext))
+        precondition(plannedIDs.contains(ListeningBriefingPlanner.RequestID.weekly) && plannedIDs.contains(ListeningBriefingPlanner.RequestID.weeklyNext))
+        precondition(plannedIDs.contains(ListeningBriefingPlanner.RequestID.dailyRecurring))
+        let warmBeforeBriefing = ListeningBriefingPlanner.nextRefreshDate(preferences: briefingPrefs, now: parse("2025-05-01 08:45"), calendar: calendar)
+        precondition(abs(warmBeforeBriefing.timeIntervalSince(parse("2025-05-01 09:15"))) < 5)
+
+        // Overseas headphone catalog resolution & dedicated HEIC artwork bindings.
+        for (name, maker, expectedAsset) in [
+            ("Pixel Buds Pro 2", "Google", "HardwareGooglePixelBuds"),
+            ("Sonos Ace", "Sonos", "HardwareSonosAce"),
+            ("Jabra Elite 10", "Jabra", "HardwareJabraBuds"),
+            ("Technics EAH-AZ100", "Technics", "HardwareTechnicsBuds"),
+            ("Powerbeats Pro 2", "Beats", "HardwareBeatsPowerbeats"),
+            ("Beats Studio Pro", "Beats", "HardwareBeatsOverEar"),
+            ("Galaxy Buds3 Pro", "Samsung", "HardwareSamsungBudsStem"),
+            ("LinkBuds Open", "Sony", "HardwareSonyLinkBudsOpen"),
+            ("Nothing Ear (open)", "Nothing", "HardwareNothingOpen"),
+            ("Focal Bathys", "Focal", "HardwareFocalOverEar"),
+            ("Dyson OnTrac", "Dyson", "HardwareDysonOverEar"),
+            ("ATH-M50xBT2", "Audio-Technica", "HardwareAudioTechnicaOverEar"),
+            ("Aventho 300", "Beyerdynamic", "HardwareBeyerdynamicOverEar"),
+            ("AONIC 50 Gen 2", "Shure", "HardwareShureOverEar"),
+            ("Crusher ANC 2", "Skullcandy", "HardwareSkullcandyOverEar"),
+        ] {
+            let resolved = HeadphoneCatalog.resolve(name: name, manufacturer: maker, model: nil, hardwareVersion: nil)
+            precondition(resolved?.productAssetName == expectedAsset, "Expected \(expectedAsset) for \(name), got \(String(describing: resolved?.productAssetName))")
+        }
+
+        print("PASS: overlap, fragmentation-invariant max-dB, sessions & counted average, energy, bands, fractional seconds, DST 23/23.5/24.5/25h transitions, per-device union & sessions, per-day breakdown, session buckets, circadian bounds, period delta, TodayPaceComparison weekday/weekend/DST/fallback, DeviceAcousticSummary v11 compatibility, 16-persona 6-axis engine, ceiling-minute duration formatting, widget snapshot & day rollover, background briefing planner & refresh pre-warming, 24h profiles, hourly dB, streaks, HeadphoneCatalog disambiguation, full history, inclusive dates and cached aggregates")
     }
 }

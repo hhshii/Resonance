@@ -9,7 +9,7 @@ struct ListeningHeatmapWidget: Widget {
         StaticConfiguration(kind: Self.kind, provider: ResonanceTimelineProvider()) { ListeningHeatmapWidgetView(entry: $0) }
             .configurationDisplayName(L10n.tr("widget.heatmap.display_name"))
             .description(L10n.tr("widget.heatmap.description"))
-            .supportedFamilies([.systemSmall, .systemMedium])
+            .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
     }
 }
 
@@ -22,8 +22,70 @@ private struct ListeningHeatmapWidgetView: View {
             entry: entry, url: "resonance://calendar", glowCenter: UnitPoint(x: 0.18, y: 0.88),
             isAvailable: { !$0.recent140Days.isEmpty }
         ) { snap, family, palette in
-            heatmapView(snap, isMedium: family == .systemMedium, palette: palette)
+            if family == .systemLarge {
+                largeHeatmapView(snap, palette: palette)
+            } else {
+                heatmapView(snap, isMedium: family == .systemMedium, palette: palette)
+            }
         }
+    }
+
+    private func largeHeatmapView(_ snap: ResonanceWidgetSnapshot, palette: WidgetSurfacePalette) -> some View {
+        let entries = snap.recent140Days
+        let colors = (0..<5).map { entry.themeColor.heatmapColor(level: $0, isDark: palette.isDark, isAccented: palette.isAccented) }
+        let title = L10n.tr("widget.heatmap.last_20w")
+        let rate = L10n.sharePercent(Double(snap.activeDays140) / Double(max(1, entries.count)), maxFractionDigits: 0)
+        let streak = snap.effectiveCurrentStreak(at: entry.date, calendar: calendar)
+        let week = snap.week(at: entry.date, calendar: calendar)
+
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .center, spacing: 8) {
+                WidgetKickerHeader(title: title, palette: palette)
+                Spacer(minLength: 4)
+                if streak >= 2 {
+                    HStack(spacing: 2.5) {
+                        Image(systemName: "flame.fill").font(.system(size: 9, weight: .bold))
+                        Text(L10n.days(streak)).widgetText(10, .bold, color: palette.amber, mono: true)
+                    }
+                    .foregroundStyle(palette.amber)
+                    .widgetPill(bg: palette.amber.opacity(palette.isAccented ? 0.16 : 0.13), h: 7, v: 2.5)
+                }
+                Text("\(snap.activeDays140)/\(entries.count) · \(rate)").widgetText(11, .bold, color: palette.accent, mono: true).widgetAccentable()
+            }
+
+            HStack(spacing: 8) {
+                largeMetricWell(label: L10n.tr("bento.total_time"), value: WidgetFormat.compactHM(snap.totalSeconds140), tint: palette.accent, palette: palette)
+                largeMetricWell(label: L10n.tr("bento.daily_avg"), value: WidgetFormat.compactHM(snap.activeDayAverage), tint: .primary, palette: palette)
+                largeMetricWell(label: L10n.tr("bento.longest_streak"), value: L10n.days(snap.longestStreak), tint: palette.amber, palette: palette)
+            }
+
+            HeatmapMatrixCanvas(entries: entries, targetWeeks: 20, colors: colors, calendar: calendar, gap: 3.2)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .widgetAccentable()
+
+            HStack(spacing: 8) {
+                Text("\(L10n.tr("widget.weekly.title")) \(WidgetFormat.compactHM(week.totalSeconds))")
+                    .widgetText(10.5, .semibold, color: palette.muted, mono: true, minScale: 0.8)
+                Spacer(minLength: 4)
+                HStack(spacing: 3) {
+                    Text(L10n.tr("common.less"))
+                    ForEach(0..<5, id: \.self) { RoundedRectangle(cornerRadius: 2.5, style: .continuous).fill(colors[$0]).frame(width: 9, height: 9) }
+                    Text(L10n.tr("common.more"))
+                }
+                .font(.system(size: 9.5, weight: .medium)).foregroundStyle(palette.subtle).widgetAccentable()
+            }
+        }
+        .widgetAccessible("\(title) \(snap.activeDays140) / \(entries.count)")
+    }
+
+    private func largeMetricWell(label: String, value: String, tint: Color, palette: WidgetSurfacePalette) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(label).widgetText(9.5, .medium, color: palette.muted, minScale: 0.78)
+            Text(value).widgetText(15, .bold, color: tint, design: .rounded, mono: true, minScale: 0.72)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 10).padding(.vertical, 8)
+        .background(palette.innerWell, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
     private func heatmapView(_ snap: ResonanceWidgetSnapshot, isMedium: Bool, palette: WidgetSurfacePalette) -> some View {
