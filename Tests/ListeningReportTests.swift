@@ -630,6 +630,76 @@ import Foundation
             precondition(resolved?.productAssetName == expectedAsset, "Expected \(expectedAsset) for \(name), got \(String(describing: resolved?.productAssetName))")
         }
 
-        print("PASS: overlap, fragmentation-invariant max-dB, sessions & counted average, energy, bands, fractional seconds, DST 23/23.5/24.5/25h transitions, per-device union & sessions, per-day breakdown, session buckets, circadian bounds, period delta, TodayPaceComparison weekday/weekend/DST/fallback, DeviceAcousticSummary v11 compatibility, 16-persona 6-axis engine, ceiling-minute duration formatting, widget snapshot & day rollover, background briefing planner & refresh pre-warming, 24h profiles, hourly dB, streaks, HeadphoneCatalog disambiguation, full history, inclusive dates and cached aggregates")
+        // 2026 Annual Wrapped aggregation, seasonal banner visibility, circadian extremes, volume texture & chapter pruning.
+        precondition(AnnualWrappedConfig.isSeasonalBannerVisible(now: parse("2026-12-10 10:00"), calendar: calendar))
+        precondition(AnnualWrappedConfig.isSeasonalBannerVisible(now: parse("2027-01-15 10:00"), calendar: calendar))
+        precondition(!AnnualWrappedConfig.isSeasonalBannerVisible(now: parse("2026-11-30 23:59"), calendar: calendar))
+        precondition(!AnnualWrappedConfig.isSeasonalBannerVisible(now: parse("2027-02-01 00:00"), calendar: calendar))
+
+        let wrappedHeadphones = [
+            Headphones(id: "max", name: "AirPods Max"),
+            Headphones(id: "pro", name: "AirPods Pro 2"),
+        ]
+        let wrappedSamples: [ListeningSample] = [
+            // Prior year sample must be excluded from 2026 Wrapped
+            ListeningSample(start: parse("2025-12-31 20:00"), end: parse("2025-12-31 21:00"), decibels: 70, device: "max", name: "AirPods Max"),
+            // 2026 Jan morning & evening
+            ListeningSample(start: parse("2026-01-10 06:15"), end: parse("2026-01-10 07:15"), decibels: 58, device: "pro", name: "AirPods Pro 2"),
+            // 2026 Oct 3-day streak + peak day + late night 03:18
+            ListeningSample(start: parse("2026-10-10 21:00"), end: parse("2026-10-10 23:00"), decibels: 66, device: "max", name: "AirPods Max"),
+            ListeningSample(start: parse("2026-10-11 02:45"), end: parse("2026-10-11 03:19"), decibels: 62, device: "max", name: "AirPods Max"),
+            ListeningSample(start: parse("2026-10-11 19:00"), end: parse("2026-10-11 22:00"), decibels: 82, device: "max", name: "AirPods Max"),
+            ListeningSample(start: parse("2026-10-12 20:00"), end: parse("2026-10-12 21:00"), decibels: 68, device: "pro", name: "AirPods Pro 2"),
+        ]
+        let wrapped = AnnualWrappedReport.build(
+            samples: wrappedSamples,
+            headphones: wrappedHeadphones,
+            now: parse("2026-12-10 12:00"),
+            calendar: calendar
+        )
+        precondition(wrapped != nil, "Expected non-nil 2026 AnnualWrappedReport")
+        if let wrapped {
+            precondition(wrapped.year == 2026)
+            precondition(wrapped.activeDays == 4)
+            precondition(wrapped.longestStreak == 3)
+            precondition(wrapped.peakMonthIndex == 9) // October (0-based)
+            precondition(wrapped.topDevices.first?.id == "max")
+            precondition(wrapped.latestNightDate != nil)
+            precondition(wrapped.earliestMorningDate != nil)
+            precondition(wrapped.gentleShare > 0 && wrapped.balancedShare > 0 && wrapped.vividShare > 0)
+            precondition(wrapped.chapters.count == 10, "Expected all 10 chapters when all dimensions have data, got \(wrapped.chapters)")
+        }
+
+        // Empty 2026 data (empty array or only prior-year samples) returns nil cleanly.
+        precondition(AnnualWrappedReport.build(samples: [], headphones: wrappedHeadphones, now: parse("2026-12-10 12:00"), calendar: calendar) == nil)
+        precondition(AnnualWrappedReport.build(samples: [wrappedSamples[0]], headphones: wrappedHeadphones, now: parse("2026-12-10 12:00"), calendar: calendar) == nil)
+
+        // Sparse single-day 2026 sample builds safely and prunes multi-month / multi-weekday / streak chapters.
+        let sparseSample = [ListeningSample(start: parse("2026-06-15 14:00"), end: parse("2026-06-15 14:35"), decibels: 64, device: "pro", name: "AirPods Pro 2")]
+        let sparseWrapped = AnnualWrappedReport.build(samples: sparseSample, headphones: wrappedHeadphones, now: parse("2026-12-10 12:00"), calendar: calendar)
+        precondition(sparseWrapped != nil)
+        if let sparseWrapped {
+            precondition(sparseWrapped.hasData && sparseWrapped.activeDays == 1 && sparseWrapped.longestStreak == 1)
+            precondition(!sparseWrapped.chapters.contains(.monthly))
+            precondition(!sparseWrapped.chapters.contains(.weeklyRhythm))
+            precondition(!sparseWrapped.chapters.contains(.streak))
+            precondition(sparseWrapped.chapters.contains(.total) && sparseWrapped.chapters.contains(.circadian) && sparseWrapped.chapters.contains(.persona))
+        }
+
+        // Non-Gregorian calendars (Thai Buddhist, Arabic Hijri) must still resolve Gregorian 2026 cleanly.
+        for identifier in [Calendar.Identifier.buddhist, .islamicUmmAlQura] {
+            var nonGreg = Calendar(identifier: identifier)
+            nonGreg.timeZone = calendar.timeZone
+            precondition(AnnualWrappedConfig.isSeasonalBannerVisible(now: parse("2026-12-10 12:00"), calendar: nonGreg))
+            precondition(!AnnualWrappedConfig.isSeasonalBannerVisible(now: parse("2026-11-30 23:59"), calendar: nonGreg))
+            let nonGregWrapped = AnnualWrappedReport.build(
+                samples: wrappedSamples, headphones: wrappedHeadphones,
+                now: parse("2026-12-10 12:00"), calendar: nonGreg
+            )
+            precondition(nonGregWrapped != nil && nonGregWrapped?.activeDays == 4 && nonGregWrapped?.peakMonthIndex == 9,
+                         "Expected valid 2026 Wrapped for \(identifier)")
+        }
+
+        print("PASS: overlap, fragmentation-invariant max-dB, sessions & counted average, energy, bands, fractional seconds, DST 23/23.5/24.5/25h transitions, per-device union & sessions, per-day breakdown, session buckets, circadian bounds, period delta, TodayPaceComparison weekday/weekend/DST/fallback, DeviceAcousticSummary v11 compatibility, 16-persona 6-axis engine, ceiling-minute duration formatting, widget snapshot & day rollover, background briefing planner & refresh pre-warming, 24h profiles, hourly dB, streaks, HeadphoneCatalog disambiguation, 2026 Annual Wrapped aggregation, full history, inclusive dates and cached aggregates")
     }
 }

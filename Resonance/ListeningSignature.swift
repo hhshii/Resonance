@@ -58,23 +58,45 @@ struct OverviewStage: View {
     let persona: AcousticPersona
     let devices: [DeviceListeningTotal]
     var selectedHeadphone: Headphones? = nil
+    var annualWrapped: AnnualWrappedReport? = nil
     var deviceZoomNamespace: Namespace.ID? = nil
     let chartZoomNamespace: Namespace.ID
     let duration: (Double) -> String
     var onInspectDevice: ((DeviceListeningTotal, DeviceZoomOrigin) -> Void)? = nil
+    var onOpenAnnualWrapped: (() -> Void)? = nil
+    var onDismissAnnualWrapped: (() -> Void)? = nil
     let onRefresh: () async -> Void
 
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.locale) private var locale
     @Environment(\.appThemeColor) private var themeColor
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var bannerRevealed = false
 
     private var totalDevicesSeconds: Double { devices.reduce(0) { $0 + $1.seconds } }
     private var scopedDevice: DeviceListeningTotal? { selectedHeadphone.flatMap { hp in devices.first { $0.id == hp.id } } }
+    private var hasWrappedBanner: Bool { annualWrapped?.hasData == true && onOpenAnnualWrapped != nil }
 
     var body: some View {
         let _ = (locale, themeColor)
         ScrollView(showsIndicators: false) {
             AdaptiveDashboardColumns(columnSpacing: 18, rowSpacing: 18, leadingWeight: 0.50) { ctx in
+                if let annualWrapped, annualWrapped.hasData, let onOpenAnnualWrapped {
+                    let visible = reduceMotion || bannerRevealed
+                    AnnualWrappedBannerCard(
+                        year: annualWrapped.year,
+                        totalSeconds: annualWrapped.totalSeconds,
+                        activeDays: annualWrapped.activeDays,
+                        onOpen: onOpenAnnualWrapped,
+                        onDismiss: onDismissAnnualWrapped
+                    )
+                    .opacity(visible ? 1 : 0)
+                    .scaleEffect(visible ? 1 : 0.95, anchor: .top)
+                    .offset(y: visible ? 0 : -8)
+                    .transition(.opacity)
+                    .dashboardColumn(.fullWidth)
+                }
+
                 AllHeadphonesLiquidHeroCard(
                     report: report, devices: devices, totalDevicesSeconds: totalDevicesSeconds,
                     selectedHeadphone: selectedHeadphone, scopedDevice: scopedDevice,
@@ -92,7 +114,21 @@ struct OverviewStage: View {
                 AcousticPersonaCard(persona: persona, duration: duration)
                     .dashboardColumn(.fullWidth)
             }
+            .animation(reduceMotion ? nil : .timingCurve(0.22, 1.0, 0.36, 1.0, duration: 0.52), value: hasWrappedBanner)
             .padding(.top, 4).padding(.bottom, 34)
+        }
+        .onAppear {
+            if hasWrappedBanner { bannerRevealed = true }
+        }
+        .task(id: hasWrappedBanner) {
+            guard hasWrappedBanner else { bannerRevealed = false; return }
+            guard !bannerRevealed else { return }
+            if reduceMotion { bannerRevealed = true; return }
+            try? await Task.sleep(for: .milliseconds(180))
+            guard !Task.isCancelled else { return }
+            withAnimation(.timingCurve(0.16, 1.0, 0.3, 1.0, duration: 0.48)) {
+                bannerRevealed = true
+            }
         }
         .trackStudioScrollHeader()
         .refreshable { await onRefresh() }

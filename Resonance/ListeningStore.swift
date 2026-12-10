@@ -662,7 +662,9 @@ struct ListeningLibrary: Sendable {
             guard let date = calendar.date(byAdding: .day, value: -offset, to: base),
                   let day = calendar.ordinality(of: .day, in: .era, for: date), day % 9 != 0, (day / 31 + day % 5) % 6 != 0 else { continue }
             let weekend = [1, 7].contains(calendar.component(.weekday, from: date))
-            for (slot, hour) in (weekend ? [10, 15, 20] : [7, 12, 17]).enumerated() {
+            let startHours: [Int] = weekend ? [10, 15, 20] : [7, 12, 17]
+            for slot in startHours.indices {
+                let hour = startHours[slot]
                 if (slot == 1 && day % 3 != 0) || (slot == 2 && day % 4 == 0) { continue }
                 let variation = (day * 47 + slot * 61) % 103, minute = hour * 60 + variation
                 guard let start = calendar.date(bySettingHour: minute / 60, minute: minute % 60, second: 0, of: date), start < now else { continue }

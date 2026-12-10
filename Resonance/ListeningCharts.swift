@@ -246,13 +246,16 @@ enum AppThemeColor: String, CaseIterable, Identifiable, Sendable {
     }
 
     private struct ThemeSpec {
+        let lightA, darkA, lightB, darkB, lightD, darkD, canvasTop, canvasBottom: RGB
         let accent, accentBright, accentDeep: Color
         let darkSpot, lightSpot: [Color]
         static func make(
             _ a: (RGB, RGB), _ b: (RGB, RGB), _ d: (RGB, RGB),
-            dark: (RGBA, RGBA), light: (RGBA, RGBA)
+            canvas: (RGB, RGB), dark: (RGBA, RGBA), light: (RGBA, RGBA)
         ) -> ThemeSpec {
             ThemeSpec(
+                lightA: a.0, darkA: a.1, lightB: b.0, darkB: b.1, lightD: d.0, darkD: d.1,
+                canvasTop: canvas.0, canvasBottom: canvas.1,
                 accent: dynamicColor(rgb(a.0.0, a.0.1, a.0.2), rgb(a.1.0, a.1.1, a.1.2)),
                 accentBright: dynamicColor(rgb(b.0.0, b.0.1, b.0.2), rgb(b.1.0, b.1.1, b.1.2)),
                 accentDeep: dynamicColor(rgb(d.0.0, d.0.1, d.0.2), rgb(d.1.0, d.1.1, d.1.2)),
@@ -261,52 +264,71 @@ enum AppThemeColor: String, CaseIterable, Identifiable, Sendable {
             )
         }
     }
+    private static func blendRGB(_ a: RGB, _ b: RGB, _ t: Double) -> Color {
+        Color(red: a.0 + (b.0 - a.0) * t, green: a.1 + (b.1 - a.1) * t, blue: a.2 + (b.2 - a.2) * t)
+    }
     private static let specs: [AppThemeColor: ThemeSpec] = [
-        .sapphire: .make(((0.024, 0.420, 0.980), (0.259, 0.576, 1.000)), ((0.220, 0.620, 1.000), (0.460, 0.780, 1.000)), ((0.012, 0.275, 0.780), (0.120, 0.380, 0.880)),
-                         dark: ((0.16, 0.42, 0.88, 0.44), (0.10, 0.20, 0.44, 0.18)), light: ((0.62, 0.79, 1.00, 0.46), (0.86, 0.92, 1.00, 0.22))),
-        .emerald: .make(((0.051, 0.588, 0.408), (0.184, 0.820, 0.557)), ((0.176, 0.769, 0.553), (0.412, 0.922, 0.706)), ((0.024, 0.412, 0.282), (0.086, 0.580, 0.388)),
-                        dark: ((0.12, 0.58, 0.40, 0.40), (0.07, 0.28, 0.20, 0.16)), light: ((0.58, 0.90, 0.76, 0.42), (0.86, 0.96, 0.92, 0.22))),
-        .sunset: .make(((0.910, 0.341, 0.133), (1.000, 0.482, 0.259)), ((0.996, 0.545, 0.322), (1.000, 0.678, 0.459)), ((0.710, 0.212, 0.055), (0.820, 0.310, 0.125)),
-                       dark: ((0.82, 0.34, 0.16, 0.38), (0.38, 0.16, 0.08, 0.16)), light: ((1.00, 0.76, 0.64, 0.42), (1.00, 0.92, 0.87, 0.22))),
-        .amethyst: .make(((0.427, 0.267, 0.898), (0.620, 0.482, 1.000)), ((0.588, 0.431, 0.988), (0.761, 0.659, 1.000)), ((0.294, 0.161, 0.698), (0.443, 0.314, 0.855)),
-                         dark: ((0.46, 0.30, 0.88, 0.42), (0.22, 0.14, 0.44, 0.18)), light: ((0.78, 0.71, 1.00, 0.44), (0.92, 0.89, 1.00, 0.22))),
-        .rose: .make(((0.859, 0.216, 0.408), (1.000, 0.388, 0.573)), ((0.973, 0.408, 0.580), (1.000, 0.580, 0.722)), ((0.659, 0.118, 0.294), (0.808, 0.216, 0.416)),
-                     dark: ((0.78, 0.24, 0.44, 0.40), (0.36, 0.12, 0.22, 0.16)), light: ((0.99, 0.72, 0.82, 0.42), (1.00, 0.90, 0.94, 0.22))),
-        .aurora: .make(((0.031, 0.533, 0.659), (0.149, 0.769, 0.878)), ((0.149, 0.729, 0.855), (0.388, 0.882, 0.961)), ((0.016, 0.373, 0.478), (0.067, 0.545, 0.663)),
-                       dark: ((0.12, 0.54, 0.68, 0.42), (0.07, 0.26, 0.36, 0.18)), light: ((0.60, 0.88, 0.96, 0.44), (0.86, 0.96, 0.99, 0.22))),
-        .amber: .make(((0.769, 0.478, 0.000), (0.941, 0.682, 0.180)), ((0.945, 0.671, 0.157), (0.996, 0.816, 0.380)), ((0.580, 0.333, 0.000), (0.753, 0.494, 0.059)),
-                      dark: ((0.74, 0.50, 0.12, 0.38), (0.34, 0.23, 0.06, 0.16)), light: ((0.98, 0.85, 0.58, 0.40), (0.99, 0.95, 0.84, 0.22))),
-        .graphite: .make(((0.227, 0.259, 0.322), (0.451, 0.510, 0.600)), ((0.408, 0.459, 0.545), (0.635, 0.698, 0.788)), ((0.129, 0.153, 0.196), (0.298, 0.345, 0.424)),
-                         dark: ((0.34, 0.40, 0.50, 0.38), (0.18, 0.21, 0.26, 0.16)), light: ((0.76, 0.80, 0.86, 0.42), (0.91, 0.93, 0.96, 0.22)))
+        .sapphire: .make(((0.039, 0.435, 0.965), (0.286, 0.608, 1.000)), ((0.247, 0.627, 1.000), (0.506, 0.808, 1.000)), ((0.016, 0.294, 0.769), (0.145, 0.420, 0.890)),
+                         canvas: ((0.035, 0.051, 0.090), (0.055, 0.078, 0.133)),
+                         dark: ((0.16, 0.45, 0.92, 0.44), (0.09, 0.21, 0.48, 0.18)), light: ((0.60, 0.79, 1.00, 0.44), (0.86, 0.92, 1.00, 0.20))),
+        .emerald: .make(((0.035, 0.549, 0.392), (0.165, 0.804, 0.565)), ((0.165, 0.745, 0.545), (0.424, 0.929, 0.725)), ((0.016, 0.388, 0.275), (0.082, 0.569, 0.396)),
+                        canvas: ((0.031, 0.067, 0.059), (0.047, 0.098, 0.086)),
+                        dark: ((0.11, 0.58, 0.42, 0.42), (0.06, 0.28, 0.21, 0.17)), light: ((0.58, 0.90, 0.77, 0.40), (0.86, 0.96, 0.92, 0.20))),
+        .sunset: .make(((0.878, 0.333, 0.165), (1.000, 0.494, 0.290)), ((0.980, 0.533, 0.341), (1.000, 0.690, 0.490)), ((0.686, 0.212, 0.075), (0.835, 0.325, 0.149)),
+                       canvas: ((0.082, 0.043, 0.039), (0.125, 0.063, 0.055)),
+                       dark: ((0.86, 0.35, 0.18, 0.40), (0.42, 0.16, 0.09, 0.17)), light: ((1.00, 0.76, 0.65, 0.40), (1.00, 0.92, 0.87, 0.20))),
+        .amethyst: .make(((0.451, 0.282, 0.894), (0.651, 0.514, 1.000)), ((0.612, 0.455, 0.980), (0.796, 0.694, 1.000)), ((0.318, 0.173, 0.710), (0.478, 0.341, 0.871)),
+                         canvas: ((0.059, 0.043, 0.098), (0.090, 0.067, 0.145)),
+                         dark: ((0.48, 0.32, 0.90, 0.42), (0.24, 0.15, 0.48, 0.18)), light: ((0.79, 0.72, 1.00, 0.42), (0.92, 0.89, 1.00, 0.20))),
+        .rose: .make(((0.835, 0.212, 0.416), (0.988, 0.416, 0.592)), ((0.957, 0.412, 0.584), (1.000, 0.620, 0.753)), ((0.643, 0.122, 0.302), (0.804, 0.235, 0.431)),
+                     canvas: ((0.082, 0.039, 0.059), (0.125, 0.059, 0.086)),
+                     dark: ((0.82, 0.25, 0.46, 0.40), (0.40, 0.12, 0.24, 0.17)), light: ((0.99, 0.73, 0.83, 0.40), (1.00, 0.90, 0.94, 0.20))),
+        .aurora: .make(((0.024, 0.518, 0.647), (0.165, 0.773, 0.878)), ((0.157, 0.714, 0.839), (0.443, 0.898, 0.969)), ((0.012, 0.369, 0.475), (0.075, 0.557, 0.678)),
+                       canvas: ((0.027, 0.063, 0.082), (0.043, 0.094, 0.122)),
+                       dark: ((0.12, 0.56, 0.70, 0.42), (0.06, 0.28, 0.38, 0.18)), light: ((0.58, 0.88, 0.96, 0.42), (0.86, 0.96, 0.99, 0.20))),
+        .amber: .make(((0.753, 0.463, 0.024), (0.957, 0.706, 0.227)), ((0.922, 0.655, 0.180), (1.000, 0.835, 0.431)), ((0.569, 0.325, 0.008), (0.769, 0.514, 0.094)),
+                      canvas: ((0.078, 0.059, 0.031), (0.118, 0.086, 0.047)),
+                      dark: ((0.78, 0.52, 0.14, 0.38), (0.38, 0.25, 0.07, 0.16)), light: ((0.98, 0.85, 0.58, 0.38), (0.99, 0.95, 0.84, 0.20))),
+        .graphite: .make(((0.247, 0.278, 0.341), (0.533, 0.592, 0.686)), ((0.424, 0.475, 0.561), (0.753, 0.808, 0.886)), ((0.145, 0.169, 0.216), (0.365, 0.416, 0.502)),
+                         canvas: ((0.047, 0.051, 0.063), (0.078, 0.086, 0.102)),
+                         dark: ((0.38, 0.44, 0.54, 0.38), (0.19, 0.22, 0.28, 0.16)), light: ((0.76, 0.80, 0.86, 0.40), (0.91, 0.93, 0.96, 0.20)))
     ]
     var accent: Color { Self.specs[self]!.accent }
     var accentBright: Color { Self.specs[self]!.accentBright }
     var accentDeep: Color { Self.specs[self]!.accentDeep }
+    var wrappedCanvasColors: [Color] {
+        let s = Self.specs[self]!
+        return [Color(red: s.canvasTop.0, green: s.canvasTop.1, blue: s.canvasTop.2),
+                Color(red: s.canvasBottom.0, green: s.canvasBottom.1, blue: s.canvasBottom.2)]
+    }
     func stageSpotlight(scheme: ColorScheme) -> [Color] { scheme == .dark ? Self.specs[self]!.darkSpot : Self.specs[self]!.lightSpot }
 
     func heatmapColor(level: Int, scheme: ColorScheme) -> Color {
-        if level <= 0 {
-            return scheme == .dark ? Color(red: 0.086, green: 0.106, blue: 0.149) : Color(red: 0.933, green: 0.949, blue: 0.969)
+        let s = Self.specs[self]!
+        let clamped = min(max(level, 0), 4)
+        if scheme == .dark {
+            let base = s.canvasTop
+            switch clamped {
+            case 0: return Self.blendRGB(base, s.darkD, 0.13)
+            case 1: return Self.blendRGB(base, s.darkD, 0.38)
+            case 2: return Self.blendRGB(base, s.darkA, 0.56)
+            case 3: return Color(red: s.darkA.0, green: s.darkA.1, blue: s.darkA.2)
+            default: return Color(red: s.darkB.0, green: s.darkB.1, blue: s.darkB.2)
+            }
+        } else {
+            let white: RGB = (0.976, 0.980, 0.988)
+            switch clamped {
+            case 0: return Self.blendRGB(white, s.lightA, 0.06)
+            case 1: return Self.blendRGB(white, s.lightA, 0.22)
+            case 2: return Self.blendRGB(white, s.lightA, 0.50)
+            case 3: return Color(red: s.lightA.0, green: s.lightA.1, blue: s.lightA.2)
+            default: return Color(red: s.lightD.0, green: s.lightD.1, blue: s.lightD.2)
+            }
         }
-        let idx = min(level, 4) - 1
-        if self == .sapphire {
-            let ramp: [(Double, Double, Double)] = scheme == .dark
-                ? [(0.075, 0.173, 0.314), (0.094, 0.306, 0.592), (0.145, 0.478, 0.965), (0.424, 0.714, 1.000)]
-                : [(0.784, 0.878, 1.000), (0.486, 0.718, 1.000), (0.169, 0.502, 1.000), (0.000, 0.310, 0.843)]
-            return Color(red: ramp[idx].0, green: ramp[idx].1, blue: ramp[idx].2)
-        }
-        let ramp = scheme == .dark
-            ? [accentDeep.opacity(0.42), accentDeep.opacity(0.76), accent.opacity(0.92), accentBright]
-            : [accentBright.opacity(0.26), accentBright.opacity(0.56), accent.opacity(0.86), accentDeep]
-        return ramp[idx]
     }
 
     func onAccentInk(scheme: ColorScheme) -> Color {
-        guard scheme == .dark else { return .white }
-        switch self {
-        case .amber, .emerald, .aurora, .sunset, .rose: return Color(red: 0.05, green: 0.06, blue: 0.09)
-        case .sapphire, .amethyst, .graphite: return .white
-        }
+        scheme == .dark ? Color(red: 0.045, green: 0.055, blue: 0.082) : .white
     }
 }
 
@@ -596,7 +618,8 @@ struct SmoothAreaWaveCanvas: View {
             }
             let line = Path.smoothCurve(through: pts)
             var fill = line
-            fill.addLines([CGPoint(x: pts.last!.x, y: size.height), CGPoint(x: pts[0].x, y: size.height)])
+            fill.addLine(to: CGPoint(x: pts.last!.x, y: size.height))
+            fill.addLine(to: CGPoint(x: pts[0].x, y: size.height))
             fill.closeSubpath()
             let primary = strokeColors.last ?? Palette.accent
             ctx.fill(fill, with: .linearGradient(Gradient(colors: [primary.opacity(fillTopOpacity), .clear]), startPoint: .zero, endPoint: CGPoint(x: 0, y: size.height)))

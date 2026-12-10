@@ -33,6 +33,11 @@ private func hasLaunchFlag(_ flag: String) -> Bool { false }
     init() {
         UserDefaults.standard.removeObject(forKey: "appLanguage")
         UserDefaults.standard.removeObject(forKey: "overviewTodayPresentation")
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-ResonanceResetWrappedDismissal") {
+            UserDefaults.standard.removeObject(forKey: "dismissedAnnualWrappedYear")
+        }
+        #endif
         Palette.setTheme(AppThemeColor.resolved(rawValue: UserDefaults.standard.string(forKey: "appThemeColor") ?? AppThemeColor.sapphire.rawValue))
     }
 
@@ -147,6 +152,11 @@ private struct PosterPresentation {
     let customDates: ClosedRange<Date>
 }
 
+private struct AnnualWrappedPresentation: Identifiable {
+    let id = UUID()
+    let report: AnnualWrappedReport
+}
+
 private enum AppModal: Identifiable {
     case poster(PosterPresentation?)
     case methodology, settings, monthJump, healthGuide
@@ -169,6 +179,7 @@ private enum AppModal: Identifiable {
 struct ListeningView: View {
     @State private var store = ListeningStore()
     @AppStorage("appThemeColor") private var appThemeColorRaw: String = AppThemeColor.sapphire.rawValue
+    @AppStorage("dismissedAnnualWrappedYear") private var dismissedAnnualWrappedYear: Int = 0
     @Namespace private var glassToolbarNamespace
     @Namespace private var deviceZoomNS
     @Namespace private var chartZoomNS
@@ -215,6 +226,8 @@ struct ListeningView: View {
     @State private var lastAllSnapshot: ReportSnapshot?
     @State private var lastCalendarSnapshot: ReportSnapshot?
     @State private var inspectedPresentation: InspectedDevicePresentation?
+    @State private var annualWrappedReport: AnnualWrappedReport?
+    @State private var presentedAnnualWrapped: AnnualWrappedPresentation?
     @State private var deviceReportCache: [ReportKey: ListeningReport] = [:]
     @State private var lastBriefingSyncKey: String?
     @State private var connectionState: HealthConnectionState = .idle
@@ -397,6 +410,13 @@ struct ListeningView: View {
             headphoneDetailDestination(for: presentation)
                 .modifier(DetailZoomModifier(sourceID: presentation.origin, namespace: deviceZoomNS, reduceMotion: reduceMotion))
         }
+        .fullScreenCover(item: $presentedAnnualWrapped) { presentation in
+            AnnualWrappedView(wrapped: presentation.report)
+                .environment(\.appThemeColor, activeTheme)
+        }
+        .task(id: "\(store.revision)-\(todayStart.timeIntervalSince1970)") {
+            await refreshAnnualWrapped()
+        }
         .sheet(item: $modal) { modalSheet(for: $0) }
     }
 
@@ -450,6 +470,14 @@ struct ListeningView: View {
         case .settings:
             SettingsSheet(
                 store: store, hasActiveFilter: store.range != .all || store.selectedDevice != "all",
+                annualWrapped: annualWrappedReport,
+                onOpenAnnualWrapped: {
+                    guard let report = annualWrappedReport else { return }
+                    Task { @MainActor in
+                        try? await Task.sleep(for: .milliseconds(360))
+                        presentedAnnualWrapped = AnnualWrappedPresentation(report: report)
+                    }
+                },
                 onResetFilters: {
                     withFluidAnimation {
                         store.range = .all
@@ -465,6 +493,30 @@ struct ListeningView: View {
         let start = calendar.startOfDay(for: .now)
         if start != todayStart { todayStart = start }
         Task { await store.refreshWhenActive() }
+    }
+
+    private func refreshAnnualWrapped() async {
+        guard AnnualWrappedConfig.isSeasonalBannerVisible(now: .now, calendar: calendar),
+              !store.samples.isEmpty else {
+            annualWrappedReport = nil
+            return
+        }
+        let samples = store.samples
+        let headphones = store.headphones
+        let cal = calendar
+        let built = await Task.detached(priority: .utility) {
+            AnnualWrappedReport.build(samples: samples, headphones: headphones, now: .now, calendar: cal)
+        }.value
+        guard !Task.isCancelled else { return }
+        let wasVisible = annualWrappedReport?.hasData == true
+        let willBeVisible = built?.hasData == true
+        if wasVisible != willBeVisible && !reduceMotion {
+            withAnimation(.timingCurve(0.22, 1.0, 0.36, 1.0, duration: 0.52)) {
+                annualWrappedReport = built
+            }
+        } else {
+            annualWrappedReport = built
+        }
     }
 
     private func applyFilterDraft(_ draft: ListeningFilterDraft) {
@@ -486,8 +538,23 @@ struct ListeningView: View {
                 OverviewStage(
                     report: snapshot.report, signature: snapshot.signature, persona: snapshot.persona,
                     devices: snapshot.devices, selectedHeadphone: activeHeadphone,
+                    annualWrapped: dismissedAnnualWrappedYear == AnnualWrappedConfig.targetYear ? nil : annualWrappedReport,
                     deviceZoomNamespace: deviceZoomNS, chartZoomNamespace: chartZoomNS, duration: L10n.duration,
                     onInspectDevice: { openDeviceDetail($0, origin: $1) },
+                    onOpenAnnualWrapped: {
+                        if let report = annualWrappedReport {
+                            presentedAnnualWrapped = AnnualWrappedPresentation(report: report)
+                        }
+                    },
+                    onDismissAnnualWrapped: {
+                        if reduceMotion {
+                            dismissedAnnualWrappedYear = AnnualWrappedConfig.targetYear
+                        } else {
+                            withAnimation(.timingCurve(0.22, 1.0, 0.36, 1.0, duration: 0.45)) {
+                                dismissedAnnualWrappedYear = AnnualWrappedConfig.targetYear
+                            }
+                        }
+                    },
                     onRefresh: { await store.pullToRefresh() }
                 )
             }

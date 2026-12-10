@@ -90,6 +90,8 @@ private func badgeRGB(_ r: Double, _ g: Double, _ b: Double) -> Color { Color(re
 struct SettingsSheet: View {
     let store: ListeningStore
     let hasActiveFilter: Bool
+    var annualWrapped: AnnualWrappedReport? = nil
+    var onOpenAnnualWrapped: (() -> Void)? = nil
     let onResetFilters: () -> Void
     let onApplyDefaultRange: (ListeningRange) -> Void
 
@@ -173,6 +175,31 @@ struct SettingsSheet: View {
         let singleLine = typeSize.isAccessibilitySize ? nil : 1
         let valuePad: CGFloat = isCompact && !typeSize.isAccessibilitySize ? -6 : 0
 
+        if let wrapped = annualWrapped, wrapped.hasData, AnnualWrappedConfig.isSeasonalBannerVisible(), let onOpenAnnualWrapped {
+            Section {
+                Button {
+                    TactileEngine.shared.faderDetent(accent: true)
+                    dismiss()
+                    onOpenAnnualWrapped()
+                } label: {
+                    LabeledContent {
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.tertiary)
+                            .flipsForRightToLeftLayoutDirection(true)
+                    } label: {
+                        rowLabel(
+                            L10n.fmt("wrapped.banner.title_fmt", String(wrapped.year)),
+                            badge: .init(symbol: "sparkles", colors: [activeTheme.accentBright, activeTheme.accentDeep]),
+                            primaryText: true
+                        )
+                    }
+                }
+                .tint(.primary)
+                .accessibilityIdentifier("settings-annual-wrapped-2026")
+            }
+        }
+
         Section(L10n.tr("settings.section.health")) {
             NavigationLink(value: SettingsDestination.health) {
                 LabeledContent {
@@ -199,18 +226,14 @@ struct SettingsSheet: View {
         }
 
         Section(L10n.tr("settings.section.preferences")) {
-            LabeledContent {
-                Picker(L10n.tr("settings.default_range"), selection: $defaultRangeRaw) {
-                    ForEach(Self.selectableDefaultRanges) { item in
-                        Text(item == .all ? L10n.tr("common.all") : item.label).tag(item.rawValue)
-                    }
+            Picker(selection: $defaultRangeRaw) {
+                ForEach(Self.selectableDefaultRanges) { item in
+                    Text(item == .all ? L10n.tr("common.all") : item.label).tag(item.rawValue)
                 }
-                .pickerStyle(.menu).labelsHidden()
-                .fixedSize(horizontal: !typeSize.isAccessibilitySize, vertical: false)
-                .accessibilityIdentifier("settings-default-range-picker")
             } label: {
                 rowLabel(L10n.tr("settings.default_range"), badge: .init(symbol: "calendar", colors: [badgeRGB(1.00, 0.39, 0.36), badgeRGB(0.90, 0.18, 0.25)]))
             }
+            .accessibilityIdentifier("settings-default-range-picker")
 
             summaryLink(.notifications, title: L10n.tr("settings.notifications.title"), value: briefingCenter.settingsRowSummary, badge: .notifications, isCompact: isCompact, id: "settings-notifications-link")
             summaryLink(.headphones, title: L10n.tr("settings.manage_headphones.title"), value: manageHeadphonesSummary, badge: .init(symbol: "headphones", colors: [badgeRGB(0.24, 0.62, 1.00), badgeRGB(0.03, 0.40, 0.96)]), isCompact: isCompact, id: "settings-manage-headphones-link")
