@@ -185,13 +185,12 @@ struct SettingsSheet: View {
                     LabeledContent {
                         Image(systemName: "chevron.right")
                             .font(.caption.weight(.semibold))
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(activeTheme.accent.opacity(0.68))
                             .flipsForRightToLeftLayoutDirection(true)
                     } label: {
-                        rowLabel(
-                            L10n.fmt("wrapped.banner.title_fmt", String(wrapped.year)),
-                            badge: .init(symbol: "sparkles", colors: [activeTheme.accentBright, activeTheme.accentDeep]),
-                            primaryText: true
+                        SettingsWrappedRowLabel(
+                            title: L10n.fmt("wrapped.banner.title_fmt", String(wrapped.year)),
+                            theme: activeTheme
                         )
                     }
                 }
@@ -347,6 +346,92 @@ struct SettingsSheet: View {
 }
 
 // MARK: - Shared Settings Badges & Chrome Helpers
+
+private struct SettingsWrappedRowLabel: View {
+    let title: String
+    let theme: AppThemeColor
+
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var shimmerSweep = false
+    @State private var sparkleTrigger = 0
+
+    private var isDark: Bool { scheme == .dark }
+
+    private var baseTitleGradient: LinearGradient {
+        if contrast == .increased {
+            return LinearGradient(colors: [Color.primary, Color.primary], startPoint: .leading, endPoint: .trailing)
+        }
+        let colors: [Color] = isDark
+            ? [theme.accentBright, theme.accent, theme.accentBright]
+            : [theme.accentDeep, theme.accent, theme.accentDeep]
+        return LinearGradient(colors: colors, startPoint: .leading, endPoint: .trailing)
+    }
+
+    var body: some View {
+        Label {
+            let text = Text(title).fontWeight(.semibold)
+            text
+                .foregroundStyle(baseTitleGradient)
+                .overlay {
+                    if !reduceMotion && contrast != .increased {
+                        GeometryReader { geo in
+                            let w = max(1, geo.size.width)
+                            let bandW = max(36, w * 0.42)
+                            LinearGradient(
+                                stops: [
+                                    .init(color: .clear, location: 0.0),
+                                    .init(color: (isDark ? Color.white : theme.accentBright).opacity(isDark ? 0.58 : 0.72), location: 0.50),
+                                    .init(color: .clear, location: 1.0),
+                                ],
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            )
+                            .frame(width: bandW)
+                            .offset(x: shimmerSweep ? w + bandW : -bandW)
+                        }
+                        .mask(text)
+                        .allowsHitTesting(false)
+                    }
+                }
+        } icon: {
+            let shape = RoundedRectangle(cornerRadius: 29 * 0.26, style: .continuous)
+            ZStack {
+                shape.fill(LinearGradient(colors: [theme.accentBright, theme.accent, theme.accentDeep], startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .overlay {
+                        shape.strokeBorder(
+                            LinearGradient(colors: [.white.opacity(0.38), .white.opacity(0.06)], startPoint: .top, endPoint: .bottom),
+                            lineWidth: 0.6
+                        )
+                    }
+                Image(systemName: "sparkles")
+                    .font(.system(size: 29 * 0.50, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .shadow(color: .black.opacity(0.14), radius: 1, y: 0.5)
+                    .symbolEffect(.pulse.byLayer, options: .speed(1.1), value: sparkleTrigger)
+            }
+            .frame(width: 29, height: 29)
+            .accessibilityHidden(true)
+        }
+        .task(id: reduceMotion) {
+            shimmerSweep = false
+            guard !reduceMotion else { return }
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(350))
+                guard !Task.isCancelled else { return }
+                sparkleTrigger += 1
+                try? await Task.sleep(for: .milliseconds(120))
+                guard !Task.isCancelled else { return }
+                withAnimation(.easeInOut(duration: 1.25)) { shimmerSweep = true }
+                try? await Task.sleep(for: .milliseconds(3300))
+                guard !Task.isCancelled else { return }
+                var tx = Transaction(); tx.disablesAnimations = true
+                withTransaction(tx) { shimmerSweep = false }
+            }
+        }
+    }
+}
 
 struct SettingsRowIconBadge: View {
     static let notifications = SettingsRowIconBadge(symbol: "bell.badge.fill", colors: [badgeRGB(1.00, 0.36, 0.32), badgeRGB(0.90, 0.16, 0.24)])
