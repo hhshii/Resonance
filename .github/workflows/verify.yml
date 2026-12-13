@@ -32,46 +32,8 @@ jobs:
           xcodebuild -version
           swiftc --version
 
-      - name: Run standalone Swift regression tests
-        run: |
-          mkdir -p .build/ModuleCache.noindex
-          swiftc -module-cache-path "$PWD/.build/ModuleCache.noindex" \
-            Resonance/HeadphoneCatalog.swift \
-            Resonance/ListeningBriefingCenter.swift \
-            Resonance/ListeningReport.swift \
-            Resonance/Localization.swift \
-            Resonance/WidgetSnapshot.swift \
-            Tests/ListeningReportTests.swift \
-            -o .build/report-tests
-          .build/report-tests
-
-      - name: Run localization & privacy guardrails
-        run: python3 Scripts/ci_checks.py
-
-      - name: Install xcbeautify (optional)
-        run: brew install xcbeautify || true
-
-      - name: Build unsigned iOS arm64 (Debug)
-        run: |
-          set -o pipefail
-          CMD=(
-            xcodebuild
-            -project Resonance.xcodeproj
-            -scheme Resonance
-            -configuration Debug
-            -destination 'generic/platform=iOS'
-            -derivedDataPath "$PWD/.build/DerivedDataCI"
-            CODE_SIGNING_ALLOWED=NO
-            SDK_STAT_CACHE_ENABLE=NO
-            COMPILER_INDEX_STORE_ENABLE=NO
-            ALWAYS_SEARCH_USER_PATHS=NO
-            build
-          )
-          if command -v xcbeautify >/dev/null 2>&1; then
-            "${CMD[@]}" 2>&1 | xcbeautify --renderer github-actions
-          else
-            "${CMD[@]}"
-          fi
+      - name: Run regression tests, static checks and unsigned iOS build
+        run: ./Scripts/verify.sh
 
       - name: Pick & boot available iPhone simulator
         id: sim
@@ -124,11 +86,7 @@ jobs:
             ALWAYS_SEARCH_USER_PATHS=NO
             test
           )
-          if command -v xcbeautify >/dev/null 2>&1; then
-            "${CMD[@]}" 2>&1 | xcbeautify --renderer github-actions
-          else
-            "${CMD[@]}"
-          fi
+          "${CMD[@]}"
 
       - name: Upload test results on failure
         if: failure()

@@ -172,11 +172,18 @@ struct ListeningHighlights: Sendable {
                 addFact("quietestDay", "speaker.wave.1.fill", .teal, L10n.tr("highlights.fact.quietest_day"), "\(loDb.formatted(.number.precision(.fractionLength(1)))) dB", L10n.dateYMAbbrD(loDay.date))
             }
         }
-        let activeDays = report.days.filter { $0.seconds > 0 }
-        let wdDays = activeDays.filter { (calendar.component(.weekday, from: $0.date) + 5) % 7 < 5 }
-        let weDays = activeDays.filter { (calendar.component(.weekday, from: $0.date) + 5) % 7 >= 5 }
-        let wdAvg = wdDays.isEmpty ? 0 : wdDays.reduce(0) { $0 + $1.seconds } / Double(wdDays.count)
-        let weAvg = weDays.isEmpty ? 0 : weDays.reduce(0) { $0 + $1.seconds } / Double(weDays.count)
+        var wdSeconds = 0.0, weSeconds = 0.0, wdCount = 0, weCount = 0
+        for day in report.days where day.seconds > 0 {
+            if (calendar.component(.weekday, from: day.date) + 5) % 7 < 5 {
+                wdSeconds += day.seconds
+                wdCount += 1
+            } else {
+                weSeconds += day.seconds
+                weCount += 1
+            }
+        }
+        let wdAvg = wdCount == 0 ? 0 : wdSeconds / Double(wdCount)
+        let weAvg = weCount == 0 ? 0 : weSeconds / Double(weCount)
         self.rhythmStyleTag = (wdAvg > 0 && weAvg > 0)
             ? (weAvg >= wdAvg * 1.12 ? L10n.tr("highlights.fact.weekend_more") : (wdAvg >= weAvg * 1.12 ? L10n.tr("highlights.fact.weekday_more") : L10n.tr("highlights.fact.balanced")))
             : nil
@@ -1276,19 +1283,30 @@ struct OperableTrendChart: View {
         let winStart = totalItems > 0 ? max(0, min(maxScroll, Int(round(currentScroll)))) : 0
         let winEnd = totalItems > 0 ? max(winStart, min(totalItems - 1, winStart + visibleCount - 1)) : -1
         let activeIdx = scrubbedIndex.flatMap { ($0 >= 0 && $0 < totalItems) ? $0 : nil }
-        let focusedIdx = activeIdx ?? (totalItems > 0 && winEnd >= winStart ? (stride(from: winEnd, through: winStart, by: -1).first { itemSeconds(at: $0, periods: periods) > 0 } ?? winEnd) : nil)
-        let windowStats: (avg: Double, targetYMax: Double) = {
-            guard totalItems > 0, winEnd >= winStart else { return (0, 1.0) }
-            let activeSecs = (winStart...winEnd).map { itemSeconds(at: $0, periods: periods) }.filter { $0 > 0 }
-            let avg = activeSecs.isEmpty ? 0 : activeSecs.reduce(0, +) / Double(activeSecs.count)
+        let windowStats: (avg: Double, targetYMax: Double, lastActive: Int?) = {
+            guard totalItems > 0, winEnd >= winStart else { return (0, 1.0, nil) }
             let lo = max(0, min(totalItems - 1, Int(floor(currentScroll)))), hi = max(lo, min(totalItems - 1, Int(ceil(currentScroll)) + visibleCount - 1))
-            let maxBar = (lo...hi).map { itemSeconds(at: $0, periods: periods) / 3600.0 }.max() ?? 0
-            let maxMA = (showRollingAvg && unit == .day)
-                ? (lo...hi).compactMap { report.insights.rollingAverage.indices.contains($0) ? report.insights.rollingAverage[$0] / 3600.0 : nil }.max() ?? 0
-                : 0
-            let padded = max(maxBar, maxMA, 0.5) * 1.15
-            return (avg, padded >= 10 ? ceil(padded / 2.0) * 2.0 : max(1.0, ceil(padded * 2.0) / 2.0))
+            let daily = unit == .day
+            let rolling = daily && showRollingAvg ? report.insights.rollingAverage : []
+            var sum = 0.0, peak = 0.0, count = 0, lastActive: Int?
+            // During rubber-banding the axis and the snapped readout can cover different bars.
+            for i in min(lo, winStart)...max(hi, winEnd) {
+                let seconds = daily ? report.days[i].seconds : periods[i].seconds
+                if i >= winStart && i <= winEnd && seconds > 0 {
+                    sum += seconds
+                    count += 1
+                    lastActive = i
+                }
+                if i >= lo && i <= hi {
+                    peak = max(peak, seconds)
+                    if rolling.indices.contains(i) { peak = max(peak, rolling[i]) }
+                }
+            }
+            let avg = count > 0 ? sum / Double(count) : 0
+            let padded = max(peak / 3600.0, 0.5) * 1.15
+            return (avg, padded >= 10 ? ceil(padded / 2.0) * 2.0 : max(1.0, ceil(padded * 2.0) / 2.0), lastActive ?? winEnd)
         }()
+        let focusedIdx = activeIdx ?? windowStats.lastActive
         let canGoEarlier = maxScroll > 0 && currentScroll > 0.08, canGoLater = maxScroll > 0 && currentScroll < CGFloat(maxScroll) - 0.08
         let reportToken = "\(Int(report.days.first?.date.timeIntervalSince1970 ?? 0))-\(Int(report.days.last?.date.timeIntervalSince1970 ?? 0))-\(report.days.count)-\(Int(report.seconds.rounded()))"
         let resetToken = "\(unit.rawValue)-\(totalItems)-\(reportToken)"
@@ -1520,6 +1538,7 @@ struct OperableTrendChart: View {
                     },
                     onScrubChanged: { idx, began in
                         guard idx >= 0 && idx < totalItems else { return }
+                        guard began || !isDragging || scrubbedIndex != idx else { return }
                         if began {
                             TactileEngine.shared.faderDetent(accent: true)
                         } else if scrubbedIndex != idx {
@@ -1667,7 +1686,7 @@ struct OperableHourlyChart: View {
                             },
                             onScrubChanged: { pt, size, _ in
                                 guard let hr = HourlyBarLayout.hour(at: pt, in: size, clampToGrid: true) else { return }
-                                isScrubbing = true
+                                if !isScrubbing { isScrubbing = true }
                                 selectHour(hr, allowToggleOff: false)
                             },
                             onScrubEnded: { if isScrubbing { withAnimation(reduceMotion ? nil : Motion.snappy) { isScrubbing = false } } }
@@ -2101,8 +2120,11 @@ private struct ContinuousTrendPlotCanvas: View, Animatable {
     private func secondsAt(_ i: Int) -> Double { unit == .day ? days[i].seconds : periods[i].seconds }
     private func dateAt(_ i: Int) -> Date { unit == .day ? days[i].date : periods[i].date }
 
-    private func intervalEnd(for start: Date) -> Date {
-        switch unit {
+    private func intervalEnd(at index: Int) -> Date {
+        // The report includes empty days and periods, so adjacent buckets share a boundary.
+        if index + 1 < totalItems { return dateAt(index + 1) }
+        let start = dateAt(index)
+        return switch unit {
         case .day: calendar.date(byAdding: .day, value: 1, to: start) ?? start.addingTimeInterval(86400)
         case .week: calendar.date(byAdding: .day, value: 7, to: start) ?? start.addingTimeInterval(7 * 86400)
         case .month: calendar.date(byAdding: .month, value: 1, to: start) ?? start.addingTimeInterval(30 * 86400)
@@ -2153,7 +2175,7 @@ private struct ContinuousTrendPlotCanvas: View, Animatable {
                         let hrs = secondsAt(i) / 3600.0
                         guard hrs > 0 else { return nil }
                         let start = dateAt(i)
-                        return TrendBarSnapshot(startDate: start, endDate: intervalEnd(for: start), xFrac: ((CGFloat(i) + 0.5 - scrollOffset) * barStep) / plotW, widthFrac: barW / plotW, heightFrac: min(1.0, CGFloat(hrs / safeYMax)), isFocused: focusedIdx == i)
+                        return TrendBarSnapshot(startDate: start, endDate: intervalEnd(at: i), xFrac: ((CGFloat(i) + 0.5 - scrollOffset) * barStep) / plotW, widthFrac: barW / plotW, heightFrac: min(1.0, CGFloat(hrs / safeYMax)), isFocused: focusedIdx == i)
                     }
                     let fromMin = activeFromBars.first?.startDate ?? .distantFuture, fromMax = activeFromBars.last?.endDate ?? .distantPast
                     let toMin = targetBars.first?.startDate ?? .distantFuture, toMax = targetBars.last?.endDate ?? .distantPast
@@ -2201,7 +2223,7 @@ private struct ContinuousTrendPlotCanvas: View, Animatable {
                         drawBar(in: &layerCtx, xFrac: xFrac, widthFrac: widthFrac, heightFrac: hFrac, isFocused: focusedIdx == i, alpha: (activeIdx != nil && activeIdx != i) ? 0.24 : 1.0)
                         if xFrac >= -0.08 && xFrac <= 1.08 {
                             let start = dateAt(i)
-                            snapshot.append(TrendBarSnapshot(startDate: start, endDate: intervalEnd(for: start), xFrac: xFrac, widthFrac: widthFrac, heightFrac: hFrac, isFocused: focusedIdx == i))
+                            snapshot.append(TrendBarSnapshot(startDate: start, endDate: intervalEnd(at: i), xFrac: xFrac, widthFrac: widthFrac, heightFrac: hFrac, isFocused: focusedIdx == i))
                         }
                     }
                     if morphCache.committedToken == resetToken || morphCache.committedToken.isEmpty {
@@ -2546,7 +2568,7 @@ struct UnifiedFilterSheet: View {
         var id: String { headphone.id }
     }
     let draft: ListeningFilterDraft
-    let samples: [ListeningSample]
+    let sampleIndex: ListeningSampleIndex
     let revision: Int
     let today: Date
     let initialDeviceTotals: [DeviceListeningTotal]
@@ -2565,13 +2587,13 @@ struct UnifiedFilterSheet: View {
     @State private var previews: [ListeningRange: DevicePreview] = [:]
 
     init(
-        draft: ListeningFilterDraft, samples: [ListeningSample], revision: Int, today: Date,
+        draft: ListeningFilterDraft, sampleIndex: ListeningSampleIndex, revision: Int, today: Date,
         initialDeviceTotals: [DeviceListeningTotal], allHeadphones: [Headphones],
         appliesDeviceToActiveSpace: Bool, shortRangeLabel: @escaping (ListeningRange) -> String,
         duration: @escaping (Double) -> String, onApply: @escaping () -> Void
     ) {
         self.draft = draft
-        self.samples = samples
+        self.sampleIndex = sampleIndex
         self.revision = revision
         self.today = today
         self.initialDeviceTotals = initialDeviceTotals
@@ -2590,7 +2612,7 @@ struct UnifiedFilterSheet: View {
 
     private func updateDevicePreview(_ request: PreviewRequest) async {
         guard !Task.isCancelled else { return }
-        if samples.isEmpty {
+        if sampleIndex.samples.isEmpty {
             deviceTotals = nil
             return
         }
@@ -2598,9 +2620,9 @@ struct UnifiedFilterSheet: View {
             deviceTotals = preview.totals
             return
         }
-        let samples = samples
+        let index = sampleIndex
         let worker = Task.detached(priority: .userInitiated) {
-            ListeningReport.deviceSeconds(samples, range: request.range, today: request.today, calendar: request.calendar, custom: request.dates)
+            ListeningReport.deviceSeconds(index, range: request.range, today: request.today, calendar: request.calendar, custom: request.dates)
         }
         let totals = await withTaskCancellationHandler { await worker.value } onCancel: { worker.cancel() }
         guard !Task.isCancelled, previewRequest == request else { return }

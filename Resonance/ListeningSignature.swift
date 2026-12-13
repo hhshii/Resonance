@@ -31,7 +31,7 @@ struct TodayOverviewSummary: Sendable {
     let sessions: Int
     let hourlySeconds: [Double]
     let topDeviceName: String?
-    let referenceAverageSeconds: Double
+    var referenceAverageSeconds: Double
     var breakdown: ListeningDayBreakdown? = nil
     var pace: TodayPaceComparison = .empty(for: Date())
     var hasRecord: Bool { seconds > 0 }

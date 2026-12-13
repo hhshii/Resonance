@@ -44,9 +44,7 @@ final class BackgroundRefreshCoordinator {
     }
 
     func activateHealthDeliveryIfAuthorized() {
-        #if targetEnvironment(simulator)
-        if ProcessInfo.processInfo.arguments.contains("-ResonanceUITestSeed") { return }
-        #endif
+        guard !ListeningStore.usesSyntheticHealthData else { return }
         guard HKHealthStore.isHealthDataAvailable(), defaults.bool(forKey: "healthRequestShown") else { return }
 
         if observerQuery == nil {
@@ -56,7 +54,8 @@ final class BackgroundRefreshCoordinator {
                     return
                 }
                 Task { @MainActor in
-                    await self.handleHealthObserverDelivery(completionHandler: completionHandler)
+                    defer { completionHandler() }
+                    await self.handleHealthObserverDelivery()
                 }
             }
             observerQuery = query
@@ -89,9 +88,7 @@ final class BackgroundRefreshCoordinator {
         try? BGTaskScheduler.shared.submit(request)
     }
 
-    private func handleHealthObserverDelivery(completionHandler: @escaping @Sendable () -> Void) async {
-        defer { completionHandler() }
-
+    private func handleHealthObserverDelivery() async {
         let isForeground = UIApplication.shared.applicationState == .active
         if isForeground {
             NotificationCenter.default.post(name: .resonanceHealthStoreDidDeliverUpdate, object: nil)
@@ -108,29 +105,39 @@ final class BackgroundRefreshCoordinator {
 
     private func handleAppRefreshTask(_ task: BGAppRefreshTask) async {
         scheduleNextAppRefresh()
-        let worker = Task { @MainActor in
-            await self.performBackgroundSync(reason: "bg-app-refresh")
+        let ownsSync = activeSyncTask == nil
+        let worker = backgroundSyncTask(reason: "bg-app-refresh")
+        var completed = false
+        let complete: @MainActor @Sendable (Bool) -> Void = { success in
+            guard !completed else { return }
+            completed = true
+            task.expirationHandler = nil
+            task.setTaskCompleted(success: success)
         }
         task.expirationHandler = {
-            worker.cancel()
+            // An app intent or HealthKit delivery may already own the shared sync.
+            if ownsSync { worker.cancel() }
+            Task { @MainActor in complete(false) }
         }
         let success = await worker.value
-        task.setTaskCompleted(success: success)
+        complete(success && !worker.isCancelled)
     }
 
     @discardableResult
     func performBackgroundSync(reason: String) async -> Bool {
-        if let existing = activeSyncTask {
-            return await existing.value
-        }
+        await backgroundSyncTask(reason: reason).value
+    }
+
+    private func backgroundSyncTask(reason: String) -> Task<Bool, Never> {
+        if let existing = activeSyncTask { return existing }
         let task = Task { @MainActor [weak self] () -> Bool in
             guard let self else { return false }
+            defer { self.activeSyncTask = nil }
+            guard !Task.isCancelled else { return false }
             return await self.executeBackgroundSync(reason: reason)
         }
         activeSyncTask = task
-        let result = await task.value
-        activeSyncTask = nil
-        return result
+        return task
     }
 
     private func executeBackgroundSync(reason: String) async -> Bool {
@@ -145,6 +152,8 @@ final class BackgroundRefreshCoordinator {
         let themeRaw = defaults.string(forKey: "appThemeColor") ?? AppThemeColor.sapphire.rawValue
         let excludedIDs = Set(defaults.stringArray(forKey: ListeningStore.excludedIDsKey) ?? [])
         let overrides = ListeningStore.loadStoredOverrides(from: defaults)
+        let briefings = ListeningBriefingCenter.shared
+        let generation = briefings.syncGeneration
 
         do {
             guard let library = try await ListeningLibrary.read(
@@ -157,53 +166,72 @@ final class BackgroundRefreshCoordinator {
             }
             guard !Task.isCancelled else { return false }
 
-            let (filteredSamples, filteredHeadphones, widgetSnapshot) = await Task.detached(priority: .utility) { () -> ([ListeningSample], [Headphones], ResonanceWidgetSnapshot?) in
+            let worker = Task.detached(priority: .utility) { () -> (ListeningSampleIndex, [Headphones], ResonanceWidgetSnapshot?) in
                 let applied = ListeningStore.applyStoredPreferences(
-                    samples: library.samples,
+                    index: library.sampleIndex,
                     headphones: library.headphones,
                     excludedIDs: excludedIDs,
                     overrides: overrides
                 )
-                guard !applied.samples.isEmpty else { return (applied.samples, applied.headphones, nil) }
+                guard !applied.index.samples.isEmpty else { return (applied.index, applied.headphones, nil) }
                 let report = ListeningReport.analyze(
-                    applied.samples,
+                    applied.index,
                     range: .all,
                     device: "all",
                     today: now,
                     calendar: calendar
                 ).report
-                guard report.seconds > 0, !Task.isCancelled else { return (applied.samples, applied.headphones, nil) }
+                guard report.seconds > 0, !Task.isCancelled else { return (applied.index, applied.headphones, nil) }
                 let snap = ResonanceWidgetSnapshot.make(
                     report: report,
-                    samples: applied.samples,
+                    samples: applied.index.samples,
                     headphones: applied.headphones,
+                    breakdown: ListeningDayBreakdown.make(for: now, index: applied.index, calendar: calendar),
                     today: now,
                     calendar: calendar,
                     themeColorRaw: themeRaw
                 )
-                return (applied.samples, applied.headphones, snap)
-            }.value
+                return (applied.index, applied.headphones, snap)
+            }
+            let (filteredIndex, filteredHeadphones, widgetSnapshot) = await withTaskCancellationHandler {
+                await worker.value
+            } onCancel: { worker.cancel() }
 
-            guard !Task.isCancelled else { return false }
+            guard !Task.isCancelled, defaults.bool(forKey: "healthRequestShown"),
+                  excludedIDs == Set(defaults.stringArray(forKey: ListeningStore.excludedIDsKey) ?? []),
+                  overrides == ListeningStore.loadStoredOverrides(from: defaults) else { return false }
 
             if let widgetSnapshot {
                 ResonanceWidgetBridge.save(widgetSnapshot)
                 ResonanceAppShortcuts.updateAppShortcutParameters()
             } else {
+                LocalLaunchCache.shared.replace(with: nil)
                 ResonanceWidgetBridge.clear()
             }
             WidgetCenter.shared.reloadAllTimelines()
 
-            await ListeningBriefingCenter.shared.syncNow(
-                samples: filteredSamples,
-                headphones: filteredHeadphones,
-                calendar: calendar
-            )
+            if generation == briefings.syncGeneration {
+                let sync = briefings.scheduleSync(index: filteredIndex, headphones: filteredHeadphones, calendar: calendar)
+                await withTaskCancellationHandler { await sync.value } onCancel: { sync.cancel() }
+            }
 
+            guard !Task.isCancelled else { return false }
             lastBackgroundSyncAt = .now
             return true
         } catch is CancellationError {
             return false
+        } catch let hkError as HKError where hkError.code == .errorNoData {
+            guard !Task.isCancelled, defaults.bool(forKey: "healthRequestShown"),
+                  excludedIDs == Set(defaults.stringArray(forKey: ListeningStore.excludedIDsKey) ?? []),
+                  overrides == ListeningStore.loadStoredOverrides(from: defaults) else { return false }
+            LocalLaunchCache.shared.replace(with: nil)
+            ResonanceWidgetBridge.clear()
+            WidgetCenter.shared.reloadAllTimelines()
+            if generation == briefings.syncGeneration {
+                let sync = briefings.scheduleSync(index: ListeningSampleIndex([]), headphones: [], calendar: calendar)
+                await withTaskCancellationHandler { await sync.value } onCancel: { sync.cancel() }
+            }
+            return !Task.isCancelled
         } catch let hkError as HKError where hkError.code == .errorDatabaseInaccessible {
             // Device locked mid-read; leave last valid snapshot untouched.
             return true

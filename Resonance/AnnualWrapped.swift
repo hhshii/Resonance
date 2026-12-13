@@ -82,15 +82,21 @@ struct AnnualWrappedReport: Sendable {
         guard let range = AnnualWrappedConfig.yearRange(now: now, calendar: cal),
               let endExcl = cal.dateInterval(of: .day, for: range.upperBound)?.end else { return nil }
         let start = range.lowerBound
-        let yearSamples = samples.filter { ListeningReport.isValid($0) && $0.end > start && $0.start < endExcl }
-        guard !yearSamples.isEmpty else { return nil }
+        var yearSamples: [ListeningSample] = []
+        for (index, sample) in samples.enumerated() {
+            if index.isMultiple(of: 1024), Task.isCancelled { return nil }
+            if sample.end > start, sample.start < endExcl, ListeningReport.isValid(sample) {
+                yearSamples.append(sample)
+            }
+        }
+        guard !yearSamples.isEmpty, !Task.isCancelled else { return nil }
 
         let analysis = ListeningReport.analyze(
             yearSamples, range: .custom, device: "all", today: range.upperBound,
             calendar: cal, custom: range, includeAllDeviceSummaries: true
         )
         let report = analysis.report
-        guard report.seconds > 0 else { return nil }
+        guard report.seconds > 0, !Task.isCancelled else { return nil }
 
         // 1. 26×7 quantile heatmap levels
         let activeSecs = report.days.map(\.seconds).filter { $0 > 0 }.sorted()
@@ -134,24 +140,48 @@ struct AnnualWrappedReport: Sendable {
         let activeWds = weekdays.indices.filter { weekdays[$0] > 0 }
         let favWd = activeWds.max { weekdays[$0] < weekdays[$1] } ?? 0
         let wdAvg = wdCnt > 0 ? wdSum / Double(wdCnt) : 0, weAvg = weCnt > 0 ? weSum / Double(weCnt) : 0
-        let rhythm: RhythmStyle = (wdAvg > 0 && weAvg > 0)
-            ? (weAvg >= wdAvg * 1.12 ? .weekendMore : (wdAvg >= weAvg * 1.12 ? .weekdayMore : .balanced)) : .balanced
+        let rhythm: RhythmStyle = weAvg >= wdAvg * 1.12 ? .weekendMore
+            : (wdAvg >= weAvg * 1.12 ? .weekdayMore : .balanced)
 
         // 3. 24-hour distribution + nocturnal/dawn bounds
         var hourly = Array(repeating: 0.0, count: 24)
         for (slot, sec) in report.hoursByWeekday.enumerated() { hourly[slot % 24] += sec }
         let goldenHour = hourly.indices.max { hourly[$0] < hourly[$1] } ?? 21
 
+        // Use the report's actual local midnights. A 24-hour estimate can miss
+        // the day near a DST change, so validate the interval before using it.
+        let midnights = report.days.map(\.date) + [endExcl]
+        func minuteOfDay(_ date: Date) -> Int? {
+            let index = Int(date.timeIntervalSince(start) / 86_400)
+            if report.days.indices.contains(index) {
+                let midnight = midnights[index]
+                let elapsed = date.timeIntervalSince(midnight)
+                if elapsed >= 0, elapsed < 86_400, midnights[index + 1].timeIntervalSince(midnight) == 86_400 {
+                    let seconds = Int(elapsed)
+                    // Leave fractional instants bordering the next minute to Calendar.
+                    if seconds % 60 != 59 || elapsed == Double(seconds) { return seconds / 60 }
+                }
+            }
+            let parts = cal.dateComponents([.hour, .minute], from: date)
+            guard let hour = parts.hour, let minute = parts.minute else { return nil }
+            return hour * 60 + minute
+        }
+
         var latestNight: Date?, earliestMorning: Date?
         var latestMin = -1, earliestMin = Int.max
-        for sample in yearSamples {
-            let s = max(sample.start, start), e = min(sample.end, endExcl)
-            guard e > s else { continue }
-            let endPt = e.addingTimeInterval(-1)
-            let ec = cal.dateComponents([.hour, .minute], from: endPt)
-            if let h = ec.hour, let m = ec.minute, h < 5, h * 60 + m > latestMin { latestMin = h * 60 + m; latestNight = endPt }
-            let sc = cal.dateComponents([.hour, .minute], from: s)
-            if let h = sc.hour, let m = sc.minute, (5..<9).contains(h), h * 60 + m < earliestMin { earliestMin = h * 60 + m; earliestMorning = s }
+        for (index, sample) in yearSamples.enumerated() {
+            if index.isMultiple(of: 1024), Task.isCancelled { return nil }
+            let endPt = min(sample.end, endExcl).addingTimeInterval(-1)
+            if let minute = minuteOfDay(endPt), minute < 5 * 60, minute > latestMin {
+                latestMin = minute
+                latestNight = endPt
+            }
+            let s = max(sample.start, start)
+            if let minute = minuteOfDay(s), (5 * 60..<9 * 60).contains(minute), minute < earliestMin {
+                earliestMin = minute
+                earliestMorning = s
+            }
+            if latestMin == 5 * 60 - 1, earliestMin == 5 * 60 { break }
         }
 
         // 4. Volume texture & ranked headphones

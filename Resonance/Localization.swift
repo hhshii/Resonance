@@ -204,6 +204,17 @@ enum L10n {
     static func dateMAbbrD(_ date: Date) -> String { date.formatted(resolvedState().formatters.dateMAbbrD) }
     static func dateMDWeekday(_ date: Date) -> String { date.formatted(resolvedState().formatters.dateMDWeekday) }
     static func dateMD(_ date: Date) -> String { date.formatted(resolvedState().formatters.dateMD) }
+    static func monthPickerYear(_ date: Date, calendar: Calendar, locale: Locale = activeLocale) -> String {
+        guard calendar.identifier == .japanese, let year = calendar.dateInterval(of: .year, for: date) else {
+            return String(calendar.component(.year, from: date))
+        }
+        // A Japanese calendar year can span two eras, e.g. Heisei 31 and Reiwa 1.
+        let style = Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone).era(.abbreviated).year()
+        let start = year.start.formatted(style)
+        let end = year.end.addingTimeInterval(-1).formatted(style)
+        return start == end ? start : "\(start) / \(end)"
+    }
+
     static func dateYear(_ date: Date) -> String { date.formatted(resolvedState().formatters.dateYear) }
     static func timeHM(_ date: Date) -> String { date.formatted(resolvedState().formatters.timeHM) }
     static func intervalYMAbbrD(_ start: Date, _ end: Date) -> String { formatInterval(start, end, \.intervalYMAbbrD) }
