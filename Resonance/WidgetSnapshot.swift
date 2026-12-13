@@ -6,6 +6,46 @@ struct WidgetDayEntry: Codable, Sendable, Equatable {
     let level: UInt8
 }
 
+struct WidgetHeatmap {
+    let entries: [WidgetDayEntry]
+    let activeDays, longestStreak, currentStreak, leadingPad: Int
+    let totalSeconds: Double
+    var activeDayAverage: Double { activeDays > 0 ? totalSeconds / Double(activeDays) : 0 }
+    var columns: Int { max(1, (leadingPad + entries.count + 6) / 7) }
+
+    init(days: [WidgetDayEntry], weeks: Int, at date: Date, calendar: Calendar) {
+        let today = calendar.startOfDay(for: date)
+        let limit = weeks * 7
+        var window = Array(days.suffix(limit).filter { $0.date <= today })
+        if let last = window.last, last.date < today {
+            // After a midnight DST jump, 01:00 to the next midnight is still a full calendar day.
+            var missing: [WidgetDayEntry] = []
+            var cursor = today
+            while cursor > last.date && missing.count < limit {
+                missing.append(WidgetDayEntry(date: cursor, seconds: 0, level: 0))
+                cursor = calendar.startOfDay(for: cursor.addingTimeInterval(-1))
+            }
+            window.append(contentsOf: missing.reversed())
+            window = Array(window.suffix(limit))
+        }
+        entries = window
+        leadingPad = window.first.map { (calendar.component(.weekday, from: $0.date) + 5) % 7 } ?? 0
+        var active = 0, run = 0, best = 0, total = 0.0
+        for day in window {
+            if day.seconds > 0 {
+                active += 1
+                run += 1
+                best = max(best, run)
+                total += day.seconds
+            } else if day.date != today { run = 0 }
+        }
+        activeDays = active
+        longestStreak = best
+        currentStreak = run
+        totalSeconds = total
+    }
+}
+
 struct WidgetWeekdayBar: Sendable, Equatable {
     let date: Date
     let weekdayIndex: Int // Monday = 0 ... Sunday = 6
@@ -58,6 +98,10 @@ struct ResonanceWidgetSnapshot: Codable, Sendable, Equatable {
         return currentStreak
     }
 
+    func heatmap(weeks: Int, at referenceDate: Date, calendar: Calendar = .current) -> WidgetHeatmap {
+        WidgetHeatmap(days: recent140Days, weeks: weeks, at: referenceDate, calendar: calendar)
+    }
+
     func week(at referenceDate: Date, calendar: Calendar = .current) -> WidgetWeekSummary {
         let referenceDay = calendar.startOfDay(for: referenceDate)
         let secondsByDay = recent140Days.reduce(into: [Date: Double]()) { $0[calendar.startOfDay(for: $1.date), default: 0] += $1.seconds }
@@ -73,11 +117,11 @@ struct ResonanceWidgetSnapshot: Codable, Sendable, Equatable {
 
     static func make(
         report: ListeningReport, samples: [ListeningSample], headphones: [Headphones],
-        today: Date = .now, calendar: Calendar = .current, themeColorRaw: String = "sapphire"
+        breakdown: ListeningDayBreakdown? = nil, today: Date = .now, calendar: Calendar = .current, themeColorRaw: String = "sapphire"
     ) -> ResonanceWidgetSnapshot {
         let dayStart = calendar.startOfDay(for: today)
         let todayDay = report.days.last(where: { calendar.isDate($0.date, inSameDayAs: dayStart) })
-        let todayBreakdown = ListeningDayBreakdown.make(for: dayStart, samples: samples, calendar: calendar)
+        let todayBreakdown = breakdown ?? ListeningDayBreakdown.make(for: dayStart, samples: samples, calendar: calendar)
         let todayHours24 = (todayBreakdown?.hourlySeconds.count == 24 ? todayBreakdown?.hourlySeconds : nil) ?? Array(repeating: 0.0, count: 24)
         let todayTopDeviceName = todayBreakdown?.devices.first.flatMap { top in
             headphones.first(where: { $0.id == top.deviceID })?.shortDisambiguatedName(among: headphones) ?? (top.deviceName.isEmpty ? nil : top.deviceName)

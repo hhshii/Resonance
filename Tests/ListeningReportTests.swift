@@ -140,6 +140,62 @@ import Foundation
         }
         precondition(weeksCalendar.component(.weekday, from: history.periods(.weekOfYear)[0].date) == 2)
 
+        // Late-ending intervals must survive the index even when many later rows end before midnight.
+        do {
+            var rows = [sample(-30 * 86400, 60, 65, "long")]
+            for i in 0..<640 {
+                let t = Double(i - 510) * 2400
+                rows.append(sample(t, t + 90, Double(50 + i % 41), i.isMultiple(of: 3) ? "a" : "b"))
+            }
+            for input in [rows, Array(rows.reversed())] {
+                let index = ListeningSampleIndex(input)
+                for date in [day(-15), day(-7), midnight, day(2), day(10)] {
+                    for device in [nil, "a", "long", "absent"] as [String?] {
+                        let expected = ListeningDayBreakdown.make(for: date, samples: input.filter { device == nil || $0.device == device }, calendar: calendar)
+                        precondition(ListeningDayBreakdown.make(for: date, index: index, deviceID: device, calendar: calendar) == expected)
+                    }
+                }
+                let weekly = ListeningReport.analyze(index, range: .week, device: "all", today: midnight, calendar: calendar)
+                precondition(weekly.report.days == report(rows).days && weekly.report.periodDelta == report(rows).periodDelta)
+                precondition(weekly.devices == ListeningReport.deviceSeconds(index, range: .week, today: midnight, calendar: calendar, custom: nil))
+                let now = midnight.addingTimeInterval(7200)
+                precondition(TodayPaceComparison.make(now: now, index: index, calendar: calendar) == pace(now, rows))
+            }
+        }
+
+        // Chronological, gap-free inputs exercise the no-copy path including the last partial block.
+        do {
+            let rows = (-300..<3).map { sample(Double($0 * 60), Double(($0 + 1) * 60), 65) }
+            let index = ListeningSampleIndex(rows)
+            for offset in -2...2 {
+                let date = day(offset)
+                let detail = ListeningDayBreakdown.make(for: date, index: index, calendar: calendar)
+                precondition(detail == ListeningDayBreakdown.make(for: date, samples: rows, calendar: calendar))
+                let interval = calendar.dateInterval(of: .day, for: date)!
+                precondition(index.containsListening(in: interval) == (offset == -1 || offset == 0))
+            }
+            let invalid = ListeningSampleIndex(rows + [sample(200, 300, .nan)])
+            precondition(!invalid.containsListening(in: DateInterval(start: midnight.addingTimeInterval(180), duration: 120)))
+        }
+
+        // Compare the sweep with an independent per-second maximum for nested and tied intervals.
+        do {
+            var rows = [sample(0, 3600, 53)]
+            var levels = Array(repeating: 53.0, count: 3600)
+            for i in 0..<512 {
+                let start = i * 71 % 3500, end = min(3600, start + 1 + i * 193 % 420)
+                let level = Double(50 + (i * 23) % 48)
+                rows.append(sample(Double(start), Double(end), level, i.isMultiple(of: 2) ? "a" : "b"))
+                for second in start..<end { levels[second] = max(levels[second], level) }
+            }
+            let measured = report(rows.reversed())
+            var bands = VolumeBand.zeroDurations
+            for level in levels { bands[VolumeBand(level).rawValue] += 1 }
+            let expected = 10 * log10(levels.reduce(0) { $0 + pow(10, $1 / 10) } / 3600)
+            precondition(measured.seconds == 3600 && measured.byVolume == bands && close(measured.decibels, expected, 1e-8))
+            precondition(pace(day(0, h: 2), rows).todayElapsedSeconds == 3600)
+        }
+
         // Real local DST days (23, 23.5, 24.5h) & per-device summaries matching single-device reports.
         for (zone, month, d, hours, h1, h2) in [
             ("America/New_York", 3, 8, 23.0, 3600.0, 0.0),
@@ -393,6 +449,8 @@ import Foundation
         precondition(singleDevHist.days.count == 1 && singleDevHist.seconds == 120)
         let fullAnalyzeB = ListeningReport.analyze(historyRows, range: .all, device: "b", today: midnight, calendar: calendar)
         precondition(fullAnalyzeB.devices["a"] == 240 && fullAnalyzeB.devices["b"] == 120)
+        precondition(fullAnalyzeB.report.insights.activeDayRatio == singleDevHist.insights.activeDayRatio)
+        precondition(fullAnalyzeB.allDeviceSummaries["a"]?.seconds == 240)
         var emptyEnergyPeriod = ListeningPeriod(date: midnight)
         emptyEnergyPeriod.seconds = 60
         precondition(emptyEnergyPeriod.decibels == nil)
@@ -455,6 +513,28 @@ import Foundation
         legacyWidgetJSON["last7DailyAverage"] = 6300
         let legacyWidget = try! JSONDecoder().decode(ResonanceWidgetSnapshot.self, from: JSONSerialization.data(withJSONObject: legacyWidgetJSON))
         precondition(legacyWidget.week(at: midnight, calendar: calendar).dailyAverage == 1800)
+        let sparseDays = [-201, -200, -199, -2].map { row(day($0), $0 == -2 ? 1800 : 7200, 68, "a") }
+        let sparseMap = ResonanceWidgetSnapshot.make(report: report(sparseDays, range: .all), samples: sparseDays,
+                                                     headphones: widgetHP, today: midnight, calendar: calendar)
+        for weeks in [9, 20] {
+            for offset in 0..<7 {
+                let heatmap = sparseMap.heatmap(weeks: weeks, at: day(offset), calendar: calendar)
+                precondition(heatmap.activeDays == 1 && heatmap.activeDayAverage == 1800 && heatmap.longestStreak == 1)
+                precondition(heatmap.entries.count == weeks * 7 && heatmap.entries.last?.date == day(offset))
+                precondition(heatmap.columns * 7 >= heatmap.leadingPad + heatmap.entries.count)
+            }
+        }
+        precondition(sparseMap.heatmap(weeks: 9, at: day(61), calendar: calendar).activeDays == 0)
+        precondition(widgetSnap.heatmap(weeks: 20, at: nextDay, calendar: calendar).currentStreak == 2)
+        for (zone, date) in [("America/Santiago", "2026-09-06 12:00"), ("America/Havana", "2026-03-08 12:00"), ("Asia/Beirut", "2026-03-29 12:00")] {
+            let local = mkCal(zone), dayOfJump = local.dateInterval(of: .day, for: parse(date, cal: local))!
+            let saved = WidgetDayEntry(date: dayOfJump.start, seconds: 600, level: 1)
+            let heatmap = WidgetHeatmap(days: [saved], weeks: 9, at: dayOfJump.end, calendar: local)
+            precondition(heatmap.entries == [saved, WidgetDayEntry(date: dayOfJump.end, seconds: 0, level: 0)])
+            let nextMidnight = local.dateInterval(of: .day, for: dayOfJump.end)!.end
+            let later = WidgetHeatmap(days: [saved], weeks: 9, at: nextMidnight, calendar: local)
+            precondition(later.entries.count == 3 && later.currentStreak == 0 && later.totalSeconds == 600)
+        }
 
         // Rich session/circadian/streak/delta invariants, 3 specialized archetypes & ceilingMinutes.
         let richSamples = (0..<14).compactMap { o -> ListeningSample? in
@@ -522,6 +602,28 @@ import Foundation
         let repeatedClockReport = report([115.0, 125.0].map { row(autumnStart.addingTimeInterval($0 * 60), 120, 65) }, range: .all, today: autumnStart, cal: nyCal)
         precondition(repeatedClockReport.medianStartMinute == 115 && repeatedClockReport.medianEndMinute == 66)
 
+        // Missing local hours must not advance the pace cursor into tomorrow.
+        for (zone, date) in [("Australia/Lord_Howe", "2026-10-04"), ("Antarctica/Troll", "2026-03-29")] {
+            let local = mkCal(zone)
+            let morning = parse(date + " 08:00", cal: local)
+            let p = pace(parse(date + " 10:00", cal: local), [row(morning, 3600, 65)], cal: local)
+            precondition(p.todaySeconds(atHourPosition: 2) == 0 && p.todaySeconds(atHourPosition: 8) == 0)
+            precondition(p.todaySeconds(atHourPosition: 8.5) == 1800 && p.todayElapsedSeconds == 3600)
+        }
+
+        // The Chatham Islands move the clock between 02:45 and 03:45.
+        let chatham = mkCal("Pacific/Chatham")
+        for (date, h2, h3, elapsed) in [("2026-04-05", 4500.0, 6300.0, 13800.0), ("2026-09-27", 2700.0, 900.0, 10200.0)] {
+            let start = parse(date + " 00:00", cal: chatham)
+            let span = row(start, 6 * 3600, 65)
+            let detail = ListeningDayBreakdown.make(for: start, samples: [span], calendar: chatham)!
+            precondition(detail.hourlySeconds[2] == h2 && detail.hourlySeconds[3] == h3)
+            precondition(report([span], today: start, cal: chatham).deviceSummaries["d1"]?.hours == detail.hourlySeconds)
+            let p = pace(start.addingTimeInterval(elapsed), [span], cal: chatham)
+            precondition(close(p.todayElapsedSeconds, elapsed))
+            precondition(p.clockMinute(atHourPosition: p.nowHourPosition, calendar: chatham) == (h2 > 3600 ? 170 : 230))
+        }
+
         var recentHabit = (120...160).map { row(day(-$0, from: targetMonday, h: 9), 600, 64) }
         let recentDurs: [Double] = [3600, 7200, 10800, 14400, 18000]
         var wdInserted = 0
@@ -577,13 +679,35 @@ import Foundation
         let emptyAll = report([], range: .all), emptyWeek = report([], range: .week)
         precondition(!emptyAll.hasListeningData && emptyAll.seconds == 0 && !emptyAll.days.isEmpty && !emptyWeek.hasListeningData && emptyWeek.days.count == 7)
 
+        // Concurrent requests must not resurrect a cleared launch snapshot.
+        do {
+            let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            try! FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: dir) }
+            let cache = LocalLaunchCache(directory: dir)
+            let snapshot = CachedLaunchSnapshot(
+                schemaVersion: CachedLaunchSnapshot.currentSchemaVersion, rangeRawValue: ListeningRange.all.rawValue,
+                dayTimestamp: midnight.timeIntervalSince1970, timeZoneIdentifier: calendar.timeZone.identifier,
+                calendarIdentifier: String(describing: calendar.identifier), excludedDeviceIDs: [],
+                report: report([sample(0, 300, 70)], range: .all), headphones: [], deviceTotals: ["a": 300],
+                todayDetail: nil, savedAt: midnight
+            )
+            cache.replace(with: snapshot)
+            precondition(cache.load()?.report.seconds == 300)
+            cache.replace(with: snapshot)
+            cache.replace(with: nil)
+            precondition(cache.load() == nil && LocalLaunchCache(directory: dir).load() == nil)
+            cache.replace(with: snapshot)
+            precondition(cache.load()?.isCompatible(range: .all, day: midnight, calendar: calendar, excludedDeviceIDs: ["a"]) == false)
+        }
+
         // Briefing planner: rolling follow-ups, 1st-of-month target window, and background refresh pre-warming.
         let may1Morning = parse("2025-05-01 09:00")
         let aprilSamples = [row(parse("2025-04-18 14:00"), 3600, 65, "devA", "AirPods Pro 2")]
-        let may1MonthMetrics = ListeningBriefingComposer.targetMonthMetrics(
-            samples: aprilSamples,
+        let may1MonthMetrics = ListeningBriefingComposer.metrics(
+            index: ListeningSampleIndex(aprilSamples),
             headphones: [Headphones(id: "devA", name: "AirPods Pro 2")],
-            fireDate: parse("2025-05-01 09:30"),
+            period: BriefingNotificationRoute.monthly.interval(for: parse("2025-05-01 09:30"), calendar: calendar)!,
             now: may1Morning,
             calendar: calendar
         )
@@ -596,7 +720,7 @@ import Foundation
         briefingPrefs.quietWhenNoRecord = false
         let planned = ListeningBriefingPlanner.planRequests(
             preferences: briefingPrefs,
-            samples: aprilSamples,
+            index: ListeningSampleIndex(aprilSamples),
             headphones: [Headphones(id: "devA", name: "AirPods Pro 2")],
             now: may1Morning,
             calendar: calendar
@@ -607,6 +731,69 @@ import Foundation
         precondition(plannedIDs.contains(ListeningBriefingPlanner.RequestID.dailyRecurring))
         let warmBeforeBriefing = ListeningBriefingPlanner.nextRefreshDate(preferences: briefingPrefs, now: parse("2025-05-01 08:45"), calendar: calendar)
         precondition(abs(warmBeforeBriefing.timeIntervalSince(parse("2025-05-01 09:15"))) < 5)
+
+        let nov1 = parse("2026-11-01 09:30")
+        let monthTap = BriefingDestination(route: .monthly, fireDate: nov1)
+        precondition(monthTap.screen(now: day(35, from: nov1), calendar: calendar) == .dates(parse("2026-10-01 00:00")...parse("2026-10-31 00:00")))
+        let weekTap = BriefingDestination(route: .weekly, fireDate: nov1)
+        precondition(weekTap.screen(now: nov1, calendar: calendar) == .week)
+        precondition(weekTap.screen(now: day(1, from: nov1), calendar: calendar) == .dates(parse("2026-10-26 00:00")...parse("2026-11-01 00:00")))
+        let dailyTap = BriefingDestination(route: .daily, fireDate: day(0, from: nov1, h: 21))
+        precondition(dailyTap.screen(now: day(0, from: nov1, h: 22), calendar: calendar) == .today)
+        let sentDay = calendar.startOfDay(for: nov1)
+        precondition(dailyTap.screen(now: day(1, from: nov1, h: 8), calendar: calendar) == .dates(sentDay...sentDay))
+        var quiet = briefingPrefs
+        quiet.quietWhenNoRecord = true
+        func requests(_ at: Date, _ rows: [ListeningSample], prefs: BriefingPreferences) -> [PlannedBriefingRequest] {
+            ListeningBriefingPlanner.planRequests(preferences: prefs, index: ListeningSampleIndex(rows), headphones: [], now: at, calendar: calendar)
+        }
+        for (route, time) in [(BriefingNotificationRoute.daily, "2025-05-01 21:30"),
+                              (.weekly, "2025-05-05 09:00"), (.monthly, "2025-05-01 09:30")] {
+            let fire = parse(time)
+            let recent = [row(fire.addingTimeInterval(-3600), 600, 65)] + aprilSamples
+            let soon = requests(fire.addingTimeInterval(-20), recent, prefs: quiet)
+            precondition(soon.contains { $0.route == route && $0.fireDate == fire }, "Dropped imminent \(route) briefing")
+            precondition(!requests(fire, recent, prefs: quiet).contains { $0.fireDate <= fire })
+        }
+        precondition(requests(may1Morning, [], prefs: quiet).isEmpty)
+        precondition(requests(may1Morning, [row(parse("2025-01-01 08:00"), 600, 66)], prefs: quiet).isEmpty)
+        let quietPlans = requests(may1Morning, [row(parse("2025-05-01 08:00"), 600, 66)], prefs: quiet)
+        precondition(quietPlans.first { $0.route == .weekly }?.body == L10n.tr("notifications.weekly.generic_body"))
+        precondition(!quietPlans.contains { $0.identifier == ListeningBriefingPlanner.RequestID.weeklyNext })
+        // May 1 playback qualifies for the June 1 reminder, not for the April recap.
+        precondition(quietPlans.filter { $0.route == .monthly }.map(\.fireDate) == [parse("2025-06-01 09:30")])
+        let withoutHistory = requests(may1Morning, [], prefs: briefingPrefs)
+        precondition(!withoutHistory.isEmpty && withoutHistory.allSatisfy {
+            $0.body == L10n.tr("notifications.body.no_record") || $0.body == L10n.tr("notifications." + $0.route.rawValue + ".generic_body")
+        })
+        let future = requests(parse("2025-05-05 09:01"), [row(parse("2025-05-05 08:00"), 600, 66)], prefs: briefingPrefs)
+        for item in future where item.route != .daily {
+            let generic = item.route == .weekly ? "notifications.weekly.generic_body" : "notifications.monthly.generic_body"
+            precondition(item.body == L10n.tr(generic), "A future period must not contain today's metrics")
+        }
+        let scopedRows = (0..<12).flatMap { offset in
+            ["a", "b", "c"].map { row(day(-offset, h: 9), 1800, 68, $0) }
+        }
+        let selected = ListeningReport.analyze(scopedRows, range: .all, device: "a", today: midnight, calendar: calendar)
+        precondition(selected.devices.count == 3)
+        precondition(AcousticPersona(report: selected.report) == AcousticPersona(report: report(scopedRows.filter { $0.device == "a" }, range: .all)))
+        precondition(AcousticPersona(report: report(scopedRows, range: .all)).archetype == .gearCurator)
+        for (zone, date) in [("America/Santiago", "2026-09-06 12:00"), ("America/Havana", "2026-03-08 12:00"), ("Asia/Beirut", "2026-03-29 12:00")] {
+            let local = mkCal(zone), now = parse(date, cal: local)
+            let firstDay = local.startOfDay(for: day(-6, from: now, cal: local))
+            let firstRecord = [row(firstDay, 1800, 65)]
+            let week = report(firstRecord, today: now, cal: local)
+            precondition(week.days.first?.date == firstDay && week.seconds == 1800 && week.hoursByWeekday[0] == 1800)
+            precondition(ListeningReport.deviceSeconds(firstRecord, range: .week, today: now, calendar: local)["d1"] == 1800)
+        }
+        for (first, style) in [("2026-12-05 11:00", AnnualWrappedReport.RhythmStyle.weekendMore), ("2026-12-07 11:00", .weekdayMore)] {
+            let pair = [row(parse(first), 600, 65), row(day(1, from: parse(first)), 600, 65)]
+            let annual = AnnualWrappedReport.build(samples: pair, headphones: [], now: parse("2026-12-10 12:00"), calendar: calendar)
+            precondition(annual?.rhythmStyle == style)
+        }
+        let fe = resolve("Samsung Galaxy Buds3 FE", maker: "Samsung")
+        precondition(fe?.id == resolve("Galaxy Buds3 FE", model: "SM-R420")?.id && fe?.id != resolve("Samsung Galaxy Buds3")?.id)
+        precondition(resolve("Samsung Galaxy Buds3 Pro")?.id == resolve("Galaxy Buds3 Pro", model: "SM-R630")?.id)
 
         // Overseas headphone catalog resolution & dedicated HEIC artwork bindings.
         for (name, maker, expectedAsset) in [
@@ -630,6 +817,122 @@ import Foundation
             precondition(resolved?.productAssetName == expectedAsset, "Expected \(expectedAsset) for \(name), got \(String(describing: resolved?.productAssetName))")
         }
 
-        print("PASS: overlap, fragmentation-invariant max-dB, sessions & counted average, energy, bands, fractional seconds, DST 23/23.5/24.5/25h transitions, per-device union & sessions, per-day breakdown, session buckets, circadian bounds, period delta, TodayPaceComparison weekday/weekend/DST/fallback, DeviceAcousticSummary v11 compatibility, 16-persona 6-axis engine, ceiling-minute duration formatting, widget snapshot & day rollover, background briefing planner & refresh pre-warming, 24h profiles, hourly dB, streaks, HeadphoneCatalog disambiguation, full history, inclusive dates and cached aggregates")
+        // 2026 Annual Wrapped aggregation, seasonal banner visibility, circadian extremes, volume texture & chapter pruning.
+        precondition(AnnualWrappedConfig.isSeasonalBannerVisible(now: parse("2026-12-10 10:00"), calendar: calendar))
+        precondition(AnnualWrappedConfig.isSeasonalBannerVisible(now: parse("2027-01-15 10:00"), calendar: calendar))
+        precondition(!AnnualWrappedConfig.isSeasonalBannerVisible(now: parse("2026-11-30 23:59"), calendar: calendar))
+        precondition(!AnnualWrappedConfig.isSeasonalBannerVisible(now: parse("2027-02-01 00:00"), calendar: calendar))
+
+        let wrappedHeadphones = [
+            Headphones(id: "max", name: "AirPods Max"),
+            Headphones(id: "pro", name: "AirPods Pro 2"),
+        ]
+        let wrappedSamples: [ListeningSample] = [
+            // Prior year sample must be excluded from 2026 Wrapped
+            ListeningSample(start: parse("2025-12-31 20:00"), end: parse("2025-12-31 21:00"), decibels: 70, device: "max", name: "AirPods Max"),
+            // 2026 Jan morning & evening
+            ListeningSample(start: parse("2026-01-10 06:15"), end: parse("2026-01-10 07:15"), decibels: 58, device: "pro", name: "AirPods Pro 2"),
+            // 2026 Oct 3-day streak + peak day + late night 03:18
+            ListeningSample(start: parse("2026-10-10 21:00"), end: parse("2026-10-10 23:00"), decibels: 66, device: "max", name: "AirPods Max"),
+            ListeningSample(start: parse("2026-10-11 02:45"), end: parse("2026-10-11 03:19"), decibels: 62, device: "max", name: "AirPods Max"),
+            ListeningSample(start: parse("2026-10-11 19:00"), end: parse("2026-10-11 22:00"), decibels: 82, device: "max", name: "AirPods Max"),
+            ListeningSample(start: parse("2026-10-12 20:00"), end: parse("2026-10-12 21:00"), decibels: 68, device: "pro", name: "AirPods Pro 2"),
+        ]
+        let wrapped = AnnualWrappedReport.build(
+            samples: wrappedSamples,
+            headphones: wrappedHeadphones,
+            now: parse("2026-12-10 12:00"),
+            calendar: calendar
+        )
+        precondition(wrapped != nil, "Expected non-nil 2026 AnnualWrappedReport")
+        if let wrapped {
+            precondition(wrapped.year == 2026)
+            precondition(wrapped.activeDays == 4)
+            precondition(wrapped.longestStreak == 3)
+            precondition(wrapped.peakMonthIndex == 9) // October (0-based)
+            precondition(wrapped.topDevices.first?.id == "max")
+            precondition(wrapped.latestNightDate != nil)
+            precondition(wrapped.earliestMorningDate != nil)
+            precondition(wrapped.gentleShare > 0 && wrapped.balancedShare > 0 && wrapped.vividShare > 0)
+            precondition(wrapped.chapters.count == 10, "Expected all 10 chapters when all dimensions have data, got \(wrapped.chapters)")
+        }
+
+        // Circadian extremes use local minutes and keep the first input when minutes tie.
+        do {
+            let five = parse("2026-08-02 05:00")
+            let firstDawn = five.addingTimeInterval(43.5)
+            let lastNight = five.addingTimeInterval(-0.001)
+            let edges = AnnualWrappedReport.build(samples: [
+                row(firstDawn, 60, 68), row(five, 60, 68),
+                row(lastNight, 1, 68), row(five.addingTimeInterval(-60), 60, 68)
+            ], headphones: [], now: midnight, calendar: calendar)
+            precondition(edges?.earliestMorningDate == firstDawn && edges?.latestNightDate == lastNight)
+
+            let nine = parse("2026-01-01 09:00")
+            let justBeforeNine = nine.addingTimeInterval(-0.001)
+            let boundary = AnnualWrappedReport.build(samples: [
+                row(nine, 60, 68), row(justBeforeNine, 60, 68),
+                row(parse("2026-01-01 00:00"), 0.5, 68)
+            ], headphones: [], now: midnight, calendar: calendar)
+            precondition(boundary?.earliestMorningDate == justBeforeNine && boundary?.latestNightDate == nil)
+
+            let firstHour = fallback.addingTimeInterval(100 * 60) // 01:40 EDT
+            let secondHour = fallback.addingTimeInterval(130 * 60) // 01:10 EST
+            let springDawn = parse("2026-03-08 05:00", cal: eastern)
+            let transitions = AnnualWrappedReport.build(samples: [
+                row(secondHour, 60, 68), row(firstHour, 60, 68), row(springDawn, 60, 68)
+            ], headphones: [], now: midnight, calendar: eastern)
+            precondition(transitions?.latestNightDate == firstHour.addingTimeInterval(59))
+            precondition(transitions?.earliestMorningDate == springDawn)
+        }
+
+        // Empty 2026 data (empty array or only prior-year samples) returns nil cleanly.
+        precondition(AnnualWrappedReport.build(samples: [], headphones: wrappedHeadphones, now: parse("2026-12-10 12:00"), calendar: calendar) == nil)
+        precondition(AnnualWrappedReport.build(samples: [wrappedSamples[0]], headphones: wrappedHeadphones, now: parse("2026-12-10 12:00"), calendar: calendar) == nil)
+
+        // Sparse single-day 2026 sample builds safely and prunes multi-month / multi-weekday / streak chapters.
+        let sparseSample = [ListeningSample(start: parse("2026-06-15 14:00"), end: parse("2026-06-15 14:35"), decibels: 64, device: "pro", name: "AirPods Pro 2")]
+        let sparseWrapped = AnnualWrappedReport.build(samples: sparseSample, headphones: wrappedHeadphones, now: parse("2026-12-10 12:00"), calendar: calendar)
+        precondition(sparseWrapped != nil)
+        if let sparseWrapped {
+            precondition(sparseWrapped.hasData && sparseWrapped.activeDays == 1 && sparseWrapped.longestStreak == 1)
+            precondition(!sparseWrapped.chapters.contains(.monthly))
+            precondition(!sparseWrapped.chapters.contains(.weeklyRhythm))
+            precondition(!sparseWrapped.chapters.contains(.streak))
+            precondition(sparseWrapped.chapters.contains(.total) && sparseWrapped.chapters.contains(.circadian) && sparseWrapped.chapters.contains(.persona))
+        }
+
+        var japanese = Calendar(identifier: .japanese)
+        japanese.timeZone = calendar.timeZone
+        let transitionYear = L10n.monthPickerYear(parse("2019-07-01 12:00"), calendar: japanese, locale: Locale(identifier: "ja_JP"))
+        precondition(transitionYear.contains("平成") && transitionYear.contains("令和"))
+        precondition(L10n.monthPickerYear(midnight, calendar: calendar) == "2026")
+
+        // Non-Gregorian calendars (Thai Buddhist, Arabic Hijri) must still resolve Gregorian 2026 cleanly.
+        for (identifier, yearDate) in [(Calendar.Identifier.chinese, "2025-07-01 12:00"), (.hebrew, "2024-01-01 12:00")] {
+            var leapCalendar = Calendar(identifier: identifier)
+            leapCalendar.timeZone = calendar.timeZone
+            let months = leapCalendar.monthStarts(inYearContaining: parse(yearDate))
+            precondition(months.count == 13 && Set(months).count == 13)
+            if identifier == .chinese {
+                precondition(months.filter { leapCalendar.component(.month, from: $0) == 6 }.count == 2)
+            } else {
+                precondition(months.contains { leapCalendar.component(.month, from: $0) == 13 })
+            }
+        }
+        for identifier in [Calendar.Identifier.buddhist, .islamicUmmAlQura] {
+            var nonGreg = Calendar(identifier: identifier)
+            nonGreg.timeZone = calendar.timeZone
+            precondition(AnnualWrappedConfig.isSeasonalBannerVisible(now: parse("2026-12-10 12:00"), calendar: nonGreg))
+            precondition(!AnnualWrappedConfig.isSeasonalBannerVisible(now: parse("2026-11-30 23:59"), calendar: nonGreg))
+            let nonGregWrapped = AnnualWrappedReport.build(
+                samples: wrappedSamples, headphones: wrappedHeadphones,
+                now: parse("2026-12-10 12:00"), calendar: nonGreg
+            )
+            precondition(nonGregWrapped != nil && nonGregWrapped?.activeDays == 4 && nonGregWrapped?.peakMonthIndex == 9,
+                         "Expected valid 2026 Wrapped for \(identifier)")
+        }
+
+        print("PASS: overlap, fragmentation-invariant max-dB, sessions & counted average, energy, bands, fractional seconds, DST 23/23.5/24.5/25h transitions, per-device union & sessions, per-day breakdown, session buckets, circadian bounds, period delta, TodayPaceComparison weekday/weekend/DST/fallback, DeviceAcousticSummary v11 compatibility, 16-persona 6-axis engine, ceiling-minute duration formatting, widget snapshot & day rollover, background briefing planner & refresh pre-warming, 24h profiles, hourly dB, streaks, HeadphoneCatalog disambiguation, 2026 Annual Wrapped aggregation, full history, inclusive dates and cached aggregates")
     }
 }

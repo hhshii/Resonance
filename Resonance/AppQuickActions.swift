@@ -30,7 +30,7 @@ enum AppQuickAction: String, CaseIterable, Sendable {
 @MainActor final class AppLaunchRouter {
     static let shared = AppLaunchRouter()
     var pendingQuickAction: AppQuickAction?
-    var pendingBriefingRoute: BriefingNotificationRoute?
+    var pendingBriefingRoute: BriefingDestination?
     var pendingIntentDestination: ResonanceDestination?
     private init() {}
 
@@ -41,7 +41,6 @@ enum AppQuickAction: String, CaseIterable, Sendable {
         pendingQuickAction = action
         return true
     }
-    func enqueueBriefingRoute(_ route: BriefingNotificationRoute) { pendingBriefingRoute = route }
     func pullPendingIntentDestinationFromBridge() {
         if let raw = ResonanceWidgetBridge.consumePendingIntentDestination(),
            let dest = ResonanceDestination(rawValue: raw) {
@@ -52,7 +51,7 @@ enum AppQuickAction: String, CaseIterable, Sendable {
         defer { pendingQuickAction = nil }
         return pendingQuickAction
     }
-    func consumeBriefingRoute() -> BriefingNotificationRoute? {
+    func consumeBriefingRoute() -> BriefingDestination? {
         defer { pendingBriefingRoute = nil }
         return pendingBriefingRoute
     }
@@ -78,8 +77,10 @@ final class ResonanceAppDelegate: NSObject, UIApplicationDelegate, UNUserNotific
     }
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions { [.banner, .list, .sound] }
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-        let route = (response.notification.request.content.userInfo["resonanceBriefingRoute"] as? String).flatMap(BriefingNotificationRoute.init(rawValue:)) ?? .weekly
-        await MainActor.run { AppLaunchRouter.shared.enqueueBriefingRoute(route) }
+        let info = response.notification.request.content.userInfo
+        guard let raw = info["resonanceBriefingRoute"] as? String, let route = BriefingNotificationRoute(rawValue: raw) else { return }
+        let fireDate = (info["resonanceBriefingFireDate"] as? Double).map(Date.init(timeIntervalSince1970:)) ?? response.notification.date
+        await MainActor.run { AppLaunchRouter.shared.pendingBriefingRoute = BriefingDestination(route: route, fireDate: fireDate) }
     }
 }
 

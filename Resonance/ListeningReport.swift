@@ -19,6 +19,8 @@ private func forEachHourSlice(
     body: (_ hour: Int, _ sliceStart: Date, _ sliceEnd: Date, _ isStandard24h: Bool) -> Void
 ) {
     let isStandard24h = dayEnd.timeIntervalSince(dayStart) == 86400
+    // A transition can divide an hour (e.g. Chatham Islands at 02:45).
+    let transition = isStandard24h ? nil : calendar.timeZone.nextDaylightSavingTimeTransition(after: start)
     var cursor = start
     while cursor < end {
         let hour: Int, nextHour: Date
@@ -28,7 +30,7 @@ private func forEachHourSlice(
         } else {
             hour = calendar.component(.hour, from: cursor)
             guard let next = calendar.dateInterval(of: .hour, for: cursor)?.end, next > cursor else { break }
-            nextHour = min(next, dayEnd)
+            nextHour = min(next, transition.flatMap { $0 > cursor ? $0 : nil } ?? dayEnd)
         }
         let stop = min(end, nextHour)
         body(hour, cursor, stop, isStandard24h)
@@ -40,6 +42,79 @@ struct ListeningSample: Sendable, Equatable {
     let start, end: Date
     let decibels: Double
     let device, name: String
+}
+
+/// A sparse prefix maximum keeps long samples that started before a requested window.
+/// HealthKit delivers rows by start date. One-off and unsorted inputs use the linear path.
+struct ListeningSampleIndex: Sendable {
+    let samples: [ListeningSample]
+    private static let blockSize = 128
+    private let latestEnds: [Date]
+    fileprivate let isValidAndDisjoint: Bool
+    var isChronological: Bool { samples.isEmpty || !latestEnds.isEmpty }
+
+    init(unindexed samples: [ListeningSample]) {
+        self.samples = samples
+        latestEnds = []
+        isValidAndDisjoint = false
+    }
+
+    init(_ samples: [ListeningSample]) {
+        self.samples = samples
+        var ends = [Date]()
+        ends.reserveCapacity(samples.count / Self.blockSize + 1)
+        var previous = -Double.infinity, latest = -Double.infinity
+        var disjoint = true
+        for i in samples.indices {
+            let sample = samples[i]
+            let start = sample.start.timeIntervalSinceReferenceDate
+            let end = sample.end.timeIntervalSinceReferenceDate
+            guard start >= previous else {
+                latestEnds = []
+                isValidAndDisjoint = false
+                return
+            }
+            previous = start
+            if disjoint && (start < latest || !ListeningReport.isValid(sample)) { disjoint = false }
+            latest = max(latest, end)
+            if (i + 1).isMultiple(of: Self.blockSize) || i == samples.count - 1 {
+                ends.append(Date(timeIntervalSinceReferenceDate: latest))
+            }
+        }
+        latestEnds = ends
+        isValidAndDisjoint = disjoint
+    }
+
+    fileprivate func firstRecord(deviceID: String? = nil) -> Date? {
+        let valid = samples.lazy.filter { ListeningReport.isValid($0) && (deviceID == nil || $0.device == deviceID) }
+        return latestEnds.isEmpty ? valid.map(\.start).min() : valid.first?.start
+    }
+
+    func containsListening(in window: DateInterval) -> Bool {
+        candidates(in: window).contains { $0.end > window.start && $0.start < window.end && ListeningReport.isValid($0) }
+    }
+
+    fileprivate func candidates(in window: DateInterval) -> ArraySlice<ListeningSample> {
+        guard !latestEnds.isEmpty else { return samples[...] }
+        var lo = 0, hi = latestEnds.count
+        while lo < hi {
+            let mid = (lo + hi) / 2
+            if latestEnds[mid] <= window.start { lo = mid + 1 } else { hi = mid }
+        }
+        let first = min(samples.count, lo * Self.blockSize)
+        lo = first
+        hi = samples.count
+        while lo < hi {
+            let mid = (lo + hi) / 2
+            if samples[mid].start < window.end { lo = mid + 1 } else { hi = mid }
+        }
+        // For disjoint rows only the leading partial block can still contain expired rows.
+        var lower = first
+        if isValidAndDisjoint {
+            while lower < lo && samples[lower].end <= window.start { lower += 1 }
+        }
+        return samples[lower..<lo]
+    }
 }
 
 struct Headphones: Identifiable, Sendable, Hashable, Codable {
@@ -157,6 +232,19 @@ struct PeriodDelta: Sendable, Equatable, Codable {
     let currentDecibels, previousDecibels: Double?
     var durationChangeRatio: Double? { previousSeconds >= 60 ? (currentSeconds - previousSeconds) / previousSeconds : nil }
     var decibelsChange: Double? { currentDecibels.flatMap { curr in previousDecibels.map { curr - $0 } } }
+}
+
+extension Calendar {
+    func monthStarts(inYearContaining date: Date) -> [Date] {
+        guard let year = dateInterval(of: .year, for: date) else { return [] }
+        var result: [Date] = []
+        var cursor = year.start
+        while cursor < year.end, let month = dateInterval(of: .month, for: cursor), month.end > cursor {
+            result.append(month.start)
+            cursor = month.end
+        }
+        return result
+    }
 }
 
 struct ListeningPeriod: Identifiable, Sendable, Codable {
@@ -511,7 +599,8 @@ struct ListeningReport: Sendable, Codable {
         default: (calendar.date(byAdding: .day, value: 1 - range.rawValue, to: dayStart) ?? dayStart, dayStart)
         }
         guard let end = calendar.dateInterval(of: .day, for: last)?.end, end > start else { return nil }
-        return DateInterval(start: start, end: end)
+        // Adding days to a midnight DST gap can carry 01:00 onto an ordinary day.
+        return DateInterval(start: calendar.startOfDay(for: start), end: end)
     }
     static func dayBounds(_ range: ListeningRange, today: Date, calendar: Calendar,
                           firstRecord: Date? = nil, custom: ClosedRange<Date>? = nil) -> [Date] {
@@ -601,41 +690,76 @@ struct ListeningReport: Sendable, Codable {
 
     fileprivate typealias AcousticSegment = (start: Date, end: Date, decibels: Double)
 
-    /// Converts start-sorted, clipped, valid samples into disjoint contiguous segments using max active dB(A).
-    fileprivate static func resolveDisjointSegments(_ sortedClipped: [AcousticSegment]) -> [AcousticSegment] {
-        guard !sortedClipped.isEmpty else { return [] }
-        var result: [AcousticSegment] = []
-        result.reserveCapacity(sortedClipped.count)
-        var idx = 0, count = sortedClipped.count
-        while idx < count {
-            let first = sortedClipped[idx]
-            var clusterEnd = first.end, j = idx + 1
-            while j < count && sortedClipped[j].start < clusterEnd {
-                clusterEnd = max(clusterEnd, sortedClipped[j].end)
-                j += 1
+    /// A max-heap of intervals. Expired entries below the loudest one can wait until they surface.
+    private struct ActiveLevels {
+        var heap: [AcousticSegment] = []
+
+        mutating func insert(_ segment: AcousticSegment) {
+            var i = heap.count
+            heap.append(segment)
+            while i > 0 {
+                let parent = (i - 1) / 2
+                guard heap[parent].decibels < segment.decibels else { break }
+                heap[i] = heap[parent]
+                i = parent
             }
-            if j == idx + 1 {
+            heap[i] = segment
+        }
+
+        mutating func loudest(at time: Date) -> AcousticSegment? {
+            while let top = heap.first, top.end <= time {
+                let tail = heap.removeLast()
+                guard !heap.isEmpty else { return nil }
+                var i = 0
+                while 2 * i + 1 < heap.count {
+                    var child = 2 * i + 1
+                    if child + 1 < heap.count && heap[child + 1].decibels > heap[child].decibels { child += 1 }
+                    guard heap[child].decibels > tail.decibels else { break }
+                    heap[i] = heap[child]
+                    i = child
+                }
+                heap[i] = tail
+            }
+            return heap.first
+        }
+    }
+
+    /// Sweep only new starts and the end of the loudest active interval.
+    fileprivate static func resolveDisjointSegments(_ rows: [AcousticSegment]) -> [AcousticSegment] {
+        // Most HealthKit timelines are already disjoint; return their storage unchanged.
+        var i = 0
+        while i + 1 < rows.count, rows[i].end <= rows[i + 1].start { i += 1 }
+        guard i + 1 < rows.count else { return rows }
+        var result = Array(rows.prefix(i))
+        result.reserveCapacity(rows.count)
+        var active = ActiveLevels()
+        while i < rows.count {
+            if i.isMultiple(of: 1024), Task.isCancelled { return [] }
+            let first = rows[i]
+            i += 1
+            if i == rows.count || first.end <= rows[i].start {
                 result.append(first)
-            } else {
-                let uniquePoints = Array(Set(sortedClipped[idx..<j].flatMap { [$0.start, $0.end] })).sorted()
-                for p in 0..<(uniquePoints.count - 1) {
-                    let segStart = uniquePoints[p], segEnd = uniquePoints[p + 1]
-                    guard segEnd > segStart else { continue }
-                    var maxDB: Double?
-                    for k in idx..<j {
-                        let item = sortedClipped[k]
-                        if item.start <= segStart && item.end >= segEnd { maxDB = maxDB.map { max($0, item.decibels) } ?? item.decibels }
+                continue
+            }
+            active.insert(first)
+            var cursor = first.start
+            while let current = active.loudest(at: cursor) {
+                if i.isMultiple(of: 1024), Task.isCancelled { return [] }
+                if i == rows.count || rows[i].start > cursor {
+                    let end = i < rows.count ? min(current.end, rows[i].start) : current.end
+                    if let last = result.last, last.end == cursor, last.decibels == current.decibels {
+                        result[result.count - 1].end = end
+                    } else {
+                        result.append((cursor, end, current.decibels))
                     }
-                    if let db = maxDB {
-                        if let last = result.last, last.end == segStart, last.decibels == db {
-                            result[result.count - 1] = (last.start, segEnd, db)
-                        } else {
-                            result.append((segStart, segEnd, db))
-                        }
-                    }
+                    cursor = end
+                    continue
+                }
+                while i < rows.count && rows[i].start <= cursor {
+                    active.insert(rows[i])
+                    i += 1
                 }
             }
-            idx = j
         }
         return result
     }
@@ -682,7 +806,12 @@ struct ListeningReport: Sendable, Codable {
     static func deviceSeconds(_ samples: [ListeningSample], range: ListeningRange,
                               today: Date = .now, calendar: Calendar = .current,
                               custom: ClosedRange<Date>? = nil) -> [String: Double] {
-        let first = range == .all ? samples.lazy.filter(isValid).map(\.start).min() : nil
+        deviceSeconds(ListeningSampleIndex(unindexed: samples), range: range, today: today, calendar: calendar, custom: custom)
+    }
+
+    static func deviceSeconds(_ samples: ListeningSampleIndex, range: ListeningRange,
+                              today: Date, calendar: Calendar, custom: ClosedRange<Date>?) -> [String: Double] {
+        let first = range == .all ? samples.firstRecord() : nil
         guard let interval = window(range, today: today, calendar: calendar, firstRecord: first, custom: custom) else { return [:] }
         var perDeviceEnds: [String: Date] = [:], totals: [String: Double] = [:]
         for (index, sample) in orderedSamples(samples, in: interval).enumerated() {
@@ -701,23 +830,36 @@ struct ListeningReport: Sendable, Codable {
             && sample.end.timeIntervalSinceReferenceDate.isFinite && (0...200).contains(sample.decibels)
     }
 
-    fileprivate static func orderedSamples(_ samples: [ListeningSample], in window: DateInterval) -> [ListeningSample] {
-        var filtered: [ListeningSample] = []
-        filtered.reserveCapacity(min(samples.count, 4096))
-        var isSorted = true, previous: ListeningSample?
-        for (index, sample) in samples.enumerated() {
-            if index.isMultiple(of: 1024), Task.isCancelled { return [] }
-            guard sample.end > window.start && sample.start < window.end && isValid(sample) else { continue }
-            if isSorted, let prev = previous,
-               sample.start < prev.start || (sample.start == prev.start && (sample.end < prev.end || (sample.end == prev.end && sample.decibels > prev.decibels))) {
-                isSorted = false
-            }
-            filtered.append(sample)
-            previous = sample
-        }
-        return isSorted ? filtered : filtered.sorted { a, b in
+    fileprivate static func orderedSamples(
+        _ index: ListeningSampleIndex, in window: DateInterval, deviceID: String? = nil
+    ) -> ArraySlice<ListeningSample> {
+        let rows = index.candidates(in: window)
+        if index.isValidAndDisjoint && deviceID == nil { return rows }
+        func precedes(_ a: ListeningSample, _ b: ListeningSample) -> Bool {
             a.start != b.start ? a.start < b.start : (a.end != b.end ? a.end < b.end : a.decibels > b.decibels)
         }
+        // Keep the original storage for the normal sorted, contiguous HealthKit result.
+        var first = rows.endIndex, last: Int?, filtered: [ListeningSample] = []
+        var isSorted = true
+        for i in rows.indices {
+            if i.isMultiple(of: 1024), Task.isCancelled { return [] }
+            let sample = rows[i]
+            guard sample.end > window.start && sample.start < window.end && isValid(sample),
+                  deviceID == nil || sample.device == deviceID else { continue }
+            if let previous = last {
+                if isSorted && precedes(sample, rows[previous]) { isSorted = false }
+                if filtered.isEmpty && previous + 1 != i { filtered = Array(rows[first...previous]) }
+            } else { first = i }
+            if !filtered.isEmpty { filtered.append(sample) }
+            last = i
+        }
+        guard let last else { return [] }
+        if filtered.isEmpty {
+            if isSorted { return rows[first...last] }
+            filtered = Array(rows[first...last])
+        }
+        if !isSorted { filtered.sort(by: precedes) }
+        return filtered[...]
     }
 
     private struct DayBucket {
@@ -734,23 +876,38 @@ struct ListeningReport: Sendable, Codable {
                 custom: custom, includeAllDeviceSummaries: device == "all").report
     }
 
+    struct Analysis: Sendable {
+        var report = ListeningReport()
+        var devices: [String: Double] = [:]
+        var allDeviceSummaries: [String: DeviceAcousticSummary] = [:]
+    }
+
     static func analyze(
         _ samples: [ListeningSample], range: ListeningRange, device: String,
         today: Date = .now, calendar: Calendar = .current, custom: ClosedRange<Date>? = nil,
         includeAllDeviceSummaries: Bool = true
-    ) -> (report: Self, devices: [String: Double]) {
+    ) -> Analysis {
+        analyze(ListeningSampleIndex(unindexed: samples), range: range, device: device, today: today,
+                calendar: calendar, custom: custom, includeAllDeviceSummaries: includeAllDeviceSummaries)
+    }
+
+    static func analyze(
+        _ samples: ListeningSampleIndex, range: ListeningRange, device: String,
+        today: Date, calendar: Calendar, custom: ClosedRange<Date>? = nil,
+        includeAllDeviceSummaries: Bool = true
+    ) -> Analysis {
         let filterFirstByDevice = (device != "all" && !includeAllDeviceSummaries)
-        let first = range == .all ? samples.lazy.filter { isValid($0) && (!filterFirstByDevice || $0.device == device) }.map(\.start).min() : nil
+        let first = range == .all ? samples.firstRecord(deviceID: filterFirstByDevice ? device : nil) : nil
         let offsets = dayBounds(range, today: today, calendar: calendar, firstRecord: first, custom: custom)
-        guard let lower = offsets.first, let upper = offsets.last, upper > lower else { return (.init(), [:]) }
+        guard let lower = offsets.first, let upper = offsets.last, upper > lower else { return Analysis() }
         let interval = DateInterval(start: lower, end: upper)
-        let ordered = orderedSamples(samples, in: interval)
-        if Task.isCancelled { return (.init(), [:]) }
+        let ordered = orderedSamples(samples, in: interval, deviceID: filterFirstByDevice ? device : nil)
+        if Task.isCancelled { return Analysis() }
 
         var perDeviceClipped: [String: [AcousticSegment]] = [:], targetClipped: [AcousticSegment] = []
         targetClipped.reserveCapacity(device == "all" ? ordered.count : min(ordered.count, 1024))
         for (index, sample) in ordered.enumerated() {
-            if index.isMultiple(of: 1024), Task.isCancelled { return (.init(), [:]) }
+            if index.isMultiple(of: 1024), Task.isCancelled { return Analysis() }
             let start = max(interval.start, sample.start), end = min(interval.end, sample.end)
             guard end > start else { continue }
             let clipped: AcousticSegment = (start, end, sample.decibels)
@@ -758,13 +915,13 @@ struct ListeningReport: Sendable, Codable {
             if device == "all" || sample.device == device { targetClipped.append(clipped) }
         }
 
-        let targetSegments = resolveDisjointSegments(targetClipped)
+        let targetSegments = samples.isValidAndDisjoint ? targetClipped : resolveDisjointSegments(targetClipped)
         var buckets = Array(repeating: DayBucket(), count: offsets.count - 1)
         var report = Self(), energy = 0.0, loud = 0.0, sessionAcc = SessionAccumulator()
         var dayIndex = 0, weekday = (calendar.component(.weekday, from: offsets[0]) + 5) % 7
 
         for (index, seg) in targetSegments.enumerated() {
-            if index.isMultiple(of: 512), Task.isCancelled { return (.init(), [:]) }
+            if index.isMultiple(of: 512), Task.isCancelled { return Analysis() }
             var cursor = seg.start
             let added = seg.end.timeIntervalSince(seg.start), power = pow(10, seg.decibels / 10), band = VolumeBand(seg.decibels)
             while cursor < seg.end {
@@ -798,8 +955,10 @@ struct ListeningReport: Sendable, Codable {
 
         var deviceTotals: [String: Double] = [:], deviceSummaries: [String: DeviceAcousticSummary] = [:]
         for (devID, devRows) in perDeviceClipped {
-            if Task.isCancelled { return (.init(), [:]) }
-            let summary = summarizeDeviceSegments(resolveDisjointSegments(devRows), offsets: offsets, calendar: calendar)
+            if Task.isCancelled { return Analysis() }
+            let matchesTarget = devID == device || (device == "all" && perDeviceClipped.count == 1)
+            let segments = matchesTarget ? targetSegments : (samples.isValidAndDisjoint ? devRows : resolveDisjointSegments(devRows))
+            let summary = summarizeDeviceSegments(segments, offsets: offsets, calendar: calendar)
             if summary.seconds > 0 {
                 deviceTotals[devID] = summary.seconds
                 deviceSummaries[devID] = summary
@@ -817,6 +976,11 @@ struct ListeningReport: Sendable, Codable {
             )
         }
 
+        // Rankings need the library's full history, but a device's activity starts with its first use.
+        if range == .all, device != "all", includeAllDeviceSummaries,
+           let firstActive = report.days.firstIndex(where: { $0.seconds > 0 }) {
+            report.days.removeFirst(firstActive)
+        }
         let allowTodayGrace = report.days.last.map { $0.date == calendar.startOfDay(for: today) } ?? false
         var startMinutes: [Int] = [], endMinutes: [Int] = []
         var safeRun = 0, maxSafeRun = 0
@@ -854,12 +1018,16 @@ struct ListeningReport: Sendable, Codable {
         report.weeks = report.periods(.weekOfYear, calendar: weeklyCalendar)
         report.months = report.periods(.month, calendar: calendar)
         report.years = report.periods(.year, calendar: calendar)
-        report.deviceSummaries = deviceSummaries
-        return (report, deviceTotals)
+        if device == "all" {
+            report.deviceSummaries = deviceSummaries
+        } else if report.hasListeningData {
+            report.deviceSummaries[device] = deviceSummaries[device] ?? summarizeDeviceSegments(targetSegments, offsets: offsets, calendar: calendar)
+        }
+        return Analysis(report: report, devices: deviceTotals, allDeviceSummaries: deviceSummaries)
     }
 
     private static func computePeriodDelta(
-        samples: [ListeningSample], range: ListeningRange, device: String,
+        samples: ListeningSampleIndex, range: ListeningRange, device: String,
         currentInterval: DateInterval, currentDays: [ListeningDay],
         currentSeconds: Double, currentDecibels: Double?, calendar: Calendar
     ) -> PeriodDelta? {
@@ -884,9 +1052,8 @@ struct ListeningReport: Sendable, Codable {
         let dayCount = max(1, currentDays.count)
         guard let prevStart = calendar.date(byAdding: .day, value: -dayCount, to: currentInterval.start),
               prevStart < currentInterval.start else { return nil }
-        let prevInterval = DateInterval(start: prevStart, end: currentInterval.start)
-        let prevClipped = orderedSamples(samples, in: prevInterval).compactMap { s -> (start: Date, end: Date, decibels: Double)? in
-            guard device == "all" || s.device == device else { return nil }
+        let prevInterval = DateInterval(start: calendar.startOfDay(for: prevStart), end: currentInterval.start)
+        let prevClipped = orderedSamples(samples, in: prevInterval, deviceID: device == "all" ? nil : device).compactMap { s -> AcousticSegment? in
             let st = max(prevInterval.start, s.start), en = min(prevInterval.end, s.end)
             return en > st ? (st, en, s.decibels) : nil
         }
@@ -942,8 +1109,12 @@ struct ListeningDayBreakdown: Codable, Sendable, Equatable {
     var deviceSumSeconds: Double { devices.reduce(0) { $0 + $1.seconds } }
 
     static func make(for date: Date, samples: [ListeningSample], calendar: Calendar = .current) -> ListeningDayBreakdown? {
+        make(for: date, index: ListeningSampleIndex(unindexed: samples), calendar: calendar)
+    }
+
+    static func make(for date: Date, index: ListeningSampleIndex, deviceID: String? = nil, calendar: Calendar) -> ListeningDayBreakdown? {
         guard let dayInterval = calendar.dateInterval(of: .day, for: date), dayInterval.duration > 0 else { return nil }
-        let ordered = ListeningReport.orderedSamples(samples, in: dayInterval)
+        let ordered = ListeningReport.orderedSamples(index, in: dayInterval, deviceID: deviceID)
         var allClipped: [ListeningReport.AcousticSegment] = []
         allClipped.reserveCapacity(ordered.count)
         var perDeviceClipped: [String: [ListeningReport.AcousticSegment]] = [:], deviceNames: [String: String] = [:]
@@ -961,7 +1132,8 @@ struct ListeningDayBreakdown: Codable, Sendable, Equatable {
 
         var totalSeconds = 0.0, hourly = Array(repeating: 0.0, count: 24), hourlyEnergy = Array(repeating: 0.0, count: 24)
         var sessionCount = ListeningReport.SessionAccumulator()
-        for seg in ListeningReport.resolveDisjointSegments(allClipped) {
+        let allSegments = ListeningReport.resolveDisjointSegments(allClipped)
+        for seg in allSegments {
             let dur = seg.end.timeIntervalSince(seg.start)
             guard dur > 0 else { continue }
             totalSeconds += dur
@@ -980,7 +1152,7 @@ struct ListeningDayBreakdown: Codable, Sendable, Equatable {
 
         var deviceUsages: [ListeningDayDeviceUsage] = [], allSessions: [ListeningDaySession] = []
         for (devID, rows) in perDeviceClipped {
-            let devSegments = ListeningReport.resolveDisjointSegments(rows)
+            let devSegments = perDeviceClipped.count == 1 ? allSegments : ListeningReport.resolveDisjointSegments(rows)
             guard let firstStart = devSegments.first?.start, let lastEnd = devSegments.last?.end else { continue }
             let fallbackName = deviceNames[devID] ?? ""
             var devSeconds = 0.0, devEnergy = 0.0, devAcc = ListeningReport.SessionAccumulator(retainSessions: true)
@@ -1089,10 +1261,10 @@ struct TodayPaceComparison: Sendable, Equatable, Codable {
         let nominalMinute = Int((position * 60).rounded())
         guard let interval = calendar.dateInterval(of: .day, for: date), interval.duration != 86400,
               position >= 0, position < 24 else { return nominalMinute }
-        let clock = PaceDayClock(interval: interval, calendar: calendar), hour = Int(position)
-        guard clock.hourBoundaries[hour + 1].timeIntervalSince(clock.hourBoundaries[hour]) > 3600 else { return nominalMinute }
+        let clock = PaceDayClock(interval: interval, calendar: calendar)
+        guard clock.isRepeated(at: position) else { return nominalMinute }
         let parts = calendar.dateComponents([.hour, .minute, .second], from: clock.cutoff(at: position))
-        return (parts.hour ?? hour) * 60 + (parts.minute ?? 0) + ((parts.second ?? 0) >= 30 ? 1 : 0)
+        return (parts.hour ?? Int(position)) * 60 + (parts.minute ?? 0) + ((parts.second ?? 0) >= 30 ? 1 : 0)
     }
 
     func advancing(to time: Date, calendar: Calendar) -> Self {
@@ -1110,15 +1282,24 @@ struct TodayPaceComparison: Sendable, Equatable, Codable {
     }
 
     static func make(now: Date, for day: Date? = nil, samples: [ListeningSample], calendar: Calendar = .current) -> Self {
+        make(now: now, for: day, index: ListeningSampleIndex(unindexed: samples), calendar: calendar)
+    }
+
+    static func make(now: Date, for day: Date? = nil, index: ListeningSampleIndex, calendar: Calendar) -> Self {
         guard let today = calendar.dateInterval(of: .day, for: day ?? now),
               let start = calendar.date(byAdding: .day, value: -56, to: today.start) else { return .empty(for: day ?? now) }
         let nowPosition = PaceDayClock(interval: today, calendar: calendar).hourPosition(of: now)
-        let window = DateInterval(start: start, end: today.end)
-        let segments = ListeningReport.resolveDisjointSegments(
-            ListeningReport.orderedSamples(samples, in: window).map {
-                (start: max($0.start, window.start), end: min($0.end, window.end), decibels: $0.decibels)
+        let window = DateInterval(start: calendar.startOfDay(for: start), end: today.end)
+        // Pace only needs the union of listening time, independent of volume.
+        var segments = [DateInterval]()
+        for row in ListeningReport.orderedSamples(index, in: window) {
+            let start = max(row.start, window.start), end = min(row.end, window.end)
+            if let last = segments.last, last.end >= start {
+                if end > last.end { segments[segments.count - 1].end = end }
+            } else {
+                segments.append(DateInterval(start: start, end: end))
             }
-        )
+        }
 
         var intervalIndex = 0
         func timeline(for interval: DateInterval) -> PaceDayTimeline {
@@ -1127,10 +1308,7 @@ struct TodayPaceComparison: Sendable, Equatable, Codable {
                 let segment = segments[intervalIndex]
                 guard segment.start < interval.end else { break }
                 let s = max(interval.start, segment.start), e = min(interval.end, segment.end)
-                if e > s {
-                    if let last = spans.last, last.end == s { spans[spans.count - 1] = DateInterval(start: last.start, end: e) }
-                    else { spans.append(DateInterval(start: s, end: e)) }
-                }
+                if e > s { spans.append(DateInterval(start: s, end: e)) }
                 guard segment.end <= interval.end else { break }
                 intervalIndex += 1
             }
@@ -1139,7 +1317,7 @@ struct TodayPaceComparison: Sendable, Equatable, Codable {
 
         let isWeekend = { (date: Date) in (calendar.component(.weekday, from: date) + 5) % 7 >= 5 }
         let todayIsWeekend = isWeekend(today.start)
-        var history: [PaceDayTimeline] = [], cursor = start
+        var history: [PaceDayTimeline] = [], cursor = window.start
         while cursor < today.start, let interval = calendar.dateInterval(of: .day, for: cursor), interval.end > cursor {
             if Task.isCancelled { return .empty(for: today.start) }
             let dayTimeline = timeline(for: interval)
@@ -1201,35 +1379,48 @@ struct TodayPaceComparison: Sendable, Equatable, Codable {
 
 private struct PaceDayClock {
     let interval: DateInterval
-    let calendar: Calendar
-    let hourBoundaries: [Date]
+    // A skipped clock range spans zero elapsed seconds. Repeated hours share
+    // their original chart width, with both occurrences in chronological order.
+    private let changeStart, clockWidth, elapsedWidth: TimeInterval
 
     init(interval: DateInterval, calendar: Calendar) {
         self.interval = interval
-        self.calendar = calendar
-        hourBoundaries = interval.duration == 86400 ? [] : [interval.start] + (1..<24).map { hour in
-            calendar.date(bySettingHour: hour, minute: 0, second: 0, of: interval.start,
-                          matchingPolicy: .nextTime, repeatedTimePolicy: .first) ?? interval.end
-        } + [interval.end]
+        let extra = interval.duration - 86400
+        guard extra != 0 else {
+            (changeStart, clockWidth, elapsedWidth) = (.infinity, 0, 0)
+            return
+        }
+        let transition = calendar.timeZone.nextDaylightSavingTimeTransition(after: interval.start.addingTimeInterval(-1))
+        let offset = min(interval.duration, (transition ?? interval.end).timeIntervalSince(interval.start))
+        if extra < 0 {
+            (changeStart, clockWidth, elapsedWidth) = (offset, -extra, 0)
+        } else {
+            changeStart = floor((offset - extra) / 3600) * 3600
+            clockWidth = ceil(offset / 3600) * 3600 - changeStart
+            elapsedWidth = clockWidth + extra
+        }
+    }
+
+    func isRepeated(at position: Double) -> Bool {
+        elapsedWidth > clockWidth && position * 3600 >= changeStart && position * 3600 < changeStart + clockWidth
+    }
+
+    private func convert(_ seconds: Double, from width: Double, to target: Double) -> Double {
+        if seconds < changeStart { return seconds }
+        if seconds >= changeStart + width { return seconds + (target - width) }
+        return changeStart + (seconds - changeStart) * target / width
     }
 
     func cutoff(at position: Double) -> Date {
         if position <= 0 { return interval.start }
         if position >= 24 { return interval.end }
-        if hourBoundaries.isEmpty { return interval.start.addingTimeInterval(position * 3600) }
-        let hour = Int(position), start = hourBoundaries[hour], end = hourBoundaries[hour + 1]
-        let fraction = position - Double(hour), duration = end.timeIntervalSince(start)
-        return duration >= 3600 ? start.addingTimeInterval(fraction * duration) : max(start, end.addingTimeInterval((fraction - 1) * 3600))
+        return interval.start.addingTimeInterval(convert(position * 3600, from: clockWidth, to: elapsedWidth))
     }
 
     func hourPosition(of time: Date) -> Double {
         if time <= interval.start { return 0 }
         if time >= interval.end { return 24 }
-        if hourBoundaries.isEmpty { return time.timeIntervalSince(interval.start) / 3600 }
-        let parts = calendar.dateComponents([.hour, .minute, .second, .nanosecond], from: time)
-        let hour = parts.hour ?? 0, start = hourBoundaries[hour], duration = hourBoundaries[hour + 1].timeIntervalSince(start)
-        if duration > 3600 { return Double(hour) + time.timeIntervalSince(start) / duration }
-        return Double(hour) + Double(parts.minute ?? 0) / 60 + Double(parts.second ?? 0) / 3600 + Double(parts.nanosecond ?? 0) / 3_600_000_000_000
+        return convert(time.timeIntervalSince(interval.start), from: elapsedWidth, to: clockWidth) / 3600
     }
 }
 

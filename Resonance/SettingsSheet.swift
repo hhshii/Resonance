@@ -90,6 +90,8 @@ private func badgeRGB(_ r: Double, _ g: Double, _ b: Double) -> Color { Color(re
 struct SettingsSheet: View {
     let store: ListeningStore
     let hasActiveFilter: Bool
+    var annualWrapped: AnnualWrappedReport? = nil
+    var onOpenAnnualWrapped: (() -> Void)? = nil
     let onResetFilters: () -> Void
     let onApplyDefaultRange: (ListeningRange) -> Void
 
@@ -173,6 +175,30 @@ struct SettingsSheet: View {
         let singleLine = typeSize.isAccessibilitySize ? nil : 1
         let valuePad: CGFloat = isCompact && !typeSize.isAccessibilitySize ? -6 : 0
 
+        if let wrapped = annualWrapped, wrapped.hasData, AnnualWrappedConfig.isSeasonalBannerVisible(), let onOpenAnnualWrapped {
+            Section {
+                Button {
+                    TactileEngine.shared.faderDetent(accent: true)
+                    dismiss()
+                    onOpenAnnualWrapped()
+                } label: {
+                    LabeledContent {
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(activeTheme.accent.opacity(0.68))
+                            .flipsForRightToLeftLayoutDirection(true)
+                    } label: {
+                        SettingsWrappedRowLabel(
+                            title: L10n.fmt("wrapped.banner.title_fmt", String(wrapped.year)),
+                            theme: activeTheme
+                        )
+                    }
+                }
+                .tint(.primary)
+                .accessibilityIdentifier("settings-annual-wrapped-2026")
+            }
+        }
+
         Section(L10n.tr("settings.section.health")) {
             NavigationLink(value: SettingsDestination.health) {
                 LabeledContent {
@@ -199,18 +225,14 @@ struct SettingsSheet: View {
         }
 
         Section(L10n.tr("settings.section.preferences")) {
-            LabeledContent {
-                Picker(L10n.tr("settings.default_range"), selection: $defaultRangeRaw) {
-                    ForEach(Self.selectableDefaultRanges) { item in
-                        Text(item == .all ? L10n.tr("common.all") : item.label).tag(item.rawValue)
-                    }
+            Picker(selection: $defaultRangeRaw) {
+                ForEach(Self.selectableDefaultRanges) { item in
+                    Text(item == .all ? L10n.tr("common.all") : item.label).tag(item.rawValue)
                 }
-                .pickerStyle(.menu).labelsHidden()
-                .fixedSize(horizontal: !typeSize.isAccessibilitySize, vertical: false)
-                .accessibilityIdentifier("settings-default-range-picker")
             } label: {
                 rowLabel(L10n.tr("settings.default_range"), badge: .init(symbol: "calendar", colors: [badgeRGB(1.00, 0.39, 0.36), badgeRGB(0.90, 0.18, 0.25)]))
             }
+            .accessibilityIdentifier("settings-default-range-picker")
 
             summaryLink(.notifications, title: L10n.tr("settings.notifications.title"), value: briefingCenter.settingsRowSummary, badge: .notifications, isCompact: isCompact, id: "settings-notifications-link")
             summaryLink(.headphones, title: L10n.tr("settings.manage_headphones.title"), value: manageHeadphonesSummary, badge: .init(symbol: "headphones", colors: [badgeRGB(0.24, 0.62, 1.00), badgeRGB(0.03, 0.40, 0.96)]), isCompact: isCompact, id: "settings-manage-headphones-link")
@@ -324,6 +346,92 @@ struct SettingsSheet: View {
 }
 
 // MARK: - Shared Settings Badges & Chrome Helpers
+
+private struct SettingsWrappedRowLabel: View {
+    let title: String
+    let theme: AppThemeColor
+
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var shimmerSweep = false
+    @State private var sparkleTrigger = 0
+
+    private var isDark: Bool { scheme == .dark }
+
+    private var baseTitleGradient: LinearGradient {
+        if contrast == .increased {
+            return LinearGradient(colors: [Color.primary, Color.primary], startPoint: .leading, endPoint: .trailing)
+        }
+        let colors: [Color] = isDark
+            ? [theme.accentBright, theme.accent, theme.accentBright]
+            : [theme.accentDeep, theme.accent, theme.accentDeep]
+        return LinearGradient(colors: colors, startPoint: .leading, endPoint: .trailing)
+    }
+
+    var body: some View {
+        Label {
+            let text = Text(title).fontWeight(.semibold)
+            text
+                .foregroundStyle(baseTitleGradient)
+                .overlay {
+                    if !reduceMotion && contrast != .increased {
+                        GeometryReader { geo in
+                            let w = max(1, geo.size.width)
+                            let bandW = max(36, w * 0.42)
+                            LinearGradient(
+                                stops: [
+                                    .init(color: .clear, location: 0.0),
+                                    .init(color: (isDark ? Color.white : theme.accentBright).opacity(isDark ? 0.58 : 0.72), location: 0.50),
+                                    .init(color: .clear, location: 1.0),
+                                ],
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            )
+                            .frame(width: bandW)
+                            .offset(x: shimmerSweep ? w + bandW : -bandW)
+                        }
+                        .mask(text)
+                        .allowsHitTesting(false)
+                    }
+                }
+        } icon: {
+            let shape = RoundedRectangle(cornerRadius: 29 * 0.26, style: .continuous)
+            ZStack {
+                shape.fill(LinearGradient(colors: [theme.accentBright, theme.accent, theme.accentDeep], startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .overlay {
+                        shape.strokeBorder(
+                            LinearGradient(colors: [.white.opacity(0.38), .white.opacity(0.06)], startPoint: .top, endPoint: .bottom),
+                            lineWidth: 0.6
+                        )
+                    }
+                Image(systemName: "sparkles")
+                    .font(.system(size: 29 * 0.50, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .shadow(color: .black.opacity(0.14), radius: 1, y: 0.5)
+                    .symbolEffect(.pulse.byLayer, options: .speed(1.1), value: sparkleTrigger)
+            }
+            .frame(width: 29, height: 29)
+            .accessibilityHidden(true)
+        }
+        .task(id: reduceMotion) {
+            shimmerSweep = false
+            guard !reduceMotion else { return }
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(350))
+                guard !Task.isCancelled else { return }
+                sparkleTrigger += 1
+                try? await Task.sleep(for: .milliseconds(120))
+                guard !Task.isCancelled else { return }
+                withAnimation(.easeInOut(duration: 1.25)) { shimmerSweep = true }
+                try? await Task.sleep(for: .milliseconds(3300))
+                guard !Task.isCancelled else { return }
+                var tx = Transaction(); tx.disablesAnimations = true
+                withTransaction(tx) { shimmerSweep = false }
+            }
+        }
+    }
+}
 
 struct SettingsRowIconBadge: View {
     static let notifications = SettingsRowIconBadge(symbol: "bell.badge.fill", colors: [badgeRGB(1.00, 0.36, 0.32), badgeRGB(0.90, 0.16, 0.24)])

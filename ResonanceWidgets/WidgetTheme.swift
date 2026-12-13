@@ -10,25 +10,29 @@ enum WidgetThemeColor: String, Sendable {
     static func resolved(_ raw: String) -> WidgetThemeColor { Self(rawValue: raw) ?? .sapphire }
     static func rgb(_ c: RGB) -> Color { Color(red: c.0, green: c.1, blue: c.2) }
 
-    private func tones(isDark: Bool) -> (accent: RGB, bright: RGB, deep: RGB) {
+    private func tones(isDark: Bool) -> (accent: RGB, bright: RGB, deep: RGB, base: RGB) {
         switch (self, isDark) {
-        case (.sapphire, true):  ((0.259, 0.576, 1.000), (0.460, 0.780, 1.000), (0.120, 0.380, 0.880))
-        case (.sapphire, false): ((0.024, 0.420, 0.980), (0.220, 0.620, 1.000), (0.012, 0.275, 0.780))
-        case (.emerald, true):   ((0.184, 0.820, 0.557), (0.412, 0.922, 0.706), (0.086, 0.580, 0.388))
-        case (.emerald, false):  ((0.051, 0.588, 0.408), (0.176, 0.769, 0.553), (0.024, 0.412, 0.282))
-        case (.sunset, true):    ((1.000, 0.482, 0.259), (1.000, 0.678, 0.459), (0.820, 0.310, 0.125))
-        case (.sunset, false):   ((0.910, 0.341, 0.133), (0.996, 0.545, 0.322), (0.710, 0.212, 0.055))
-        case (.amethyst, true):  ((0.620, 0.482, 1.000), (0.761, 0.659, 1.000), (0.443, 0.314, 0.855))
-        case (.amethyst, false): ((0.427, 0.267, 0.898), (0.588, 0.431, 0.988), (0.294, 0.161, 0.698))
-        case (.rose, true):      ((1.000, 0.388, 0.573), (1.000, 0.580, 0.722), (0.808, 0.216, 0.416))
-        case (.rose, false):     ((0.859, 0.216, 0.408), (0.973, 0.408, 0.580), (0.659, 0.118, 0.294))
-        case (.aurora, true):    ((0.149, 0.769, 0.878), (0.388, 0.882, 0.961), (0.067, 0.545, 0.663))
-        case (.aurora, false):   ((0.031, 0.533, 0.659), (0.149, 0.729, 0.855), (0.016, 0.373, 0.478))
-        case (.amber, true):     ((0.941, 0.682, 0.180), (0.996, 0.816, 0.380), (0.753, 0.494, 0.059))
-        case (.amber, false):    ((0.769, 0.478, 0.000), (0.945, 0.671, 0.157), (0.580, 0.333, 0.000))
-        case (.graphite, true):  ((0.451, 0.510, 0.600), (0.635, 0.698, 0.788), (0.298, 0.345, 0.424))
-        case (.graphite, false): ((0.227, 0.259, 0.322), (0.408, 0.459, 0.545), (0.129, 0.153, 0.196))
+        case (.sapphire, true):  ((0.286, 0.608, 1.000), (0.506, 0.808, 1.000), (0.145, 0.420, 0.890), (0.035, 0.051, 0.090))
+        case (.sapphire, false): ((0.039, 0.435, 0.965), (0.247, 0.627, 1.000), (0.016, 0.294, 0.769), (0.976, 0.980, 0.988))
+        case (.emerald, true):   ((0.165, 0.804, 0.565), (0.424, 0.929, 0.725), (0.082, 0.569, 0.396), (0.031, 0.067, 0.059))
+        case (.emerald, false):  ((0.035, 0.549, 0.392), (0.165, 0.745, 0.545), (0.016, 0.388, 0.275), (0.976, 0.980, 0.988))
+        case (.sunset, true):    ((1.000, 0.494, 0.290), (1.000, 0.690, 0.490), (0.835, 0.325, 0.149), (0.082, 0.043, 0.039))
+        case (.sunset, false):   ((0.878, 0.333, 0.165), (0.980, 0.533, 0.341), (0.686, 0.212, 0.075), (0.976, 0.980, 0.988))
+        case (.amethyst, true):  ((0.651, 0.514, 1.000), (0.796, 0.694, 1.000), (0.478, 0.341, 0.871), (0.059, 0.043, 0.098))
+        case (.amethyst, false): ((0.451, 0.282, 0.894), (0.612, 0.455, 0.980), (0.318, 0.173, 0.710), (0.976, 0.980, 0.988))
+        case (.rose, true):      ((0.988, 0.416, 0.592), (1.000, 0.620, 0.753), (0.804, 0.235, 0.431), (0.082, 0.039, 0.059))
+        case (.rose, false):     ((0.835, 0.212, 0.416), (0.957, 0.412, 0.584), (0.643, 0.122, 0.302), (0.976, 0.980, 0.988))
+        case (.aurora, true):    ((0.165, 0.773, 0.878), (0.443, 0.898, 0.969), (0.075, 0.557, 0.678), (0.027, 0.063, 0.082))
+        case (.aurora, false):   ((0.024, 0.518, 0.647), (0.157, 0.714, 0.839), (0.012, 0.369, 0.475), (0.976, 0.980, 0.988))
+        case (.amber, true):     ((0.957, 0.706, 0.227), (1.000, 0.835, 0.431), (0.769, 0.514, 0.094), (0.078, 0.059, 0.031))
+        case (.amber, false):    ((0.753, 0.463, 0.024), (0.922, 0.655, 0.180), (0.569, 0.325, 0.008), (0.976, 0.980, 0.988))
+        case (.graphite, true):  ((0.533, 0.592, 0.686), (0.753, 0.808, 0.886), (0.365, 0.416, 0.502), (0.047, 0.051, 0.063))
+        case (.graphite, false): ((0.247, 0.278, 0.341), (0.424, 0.475, 0.561), (0.145, 0.169, 0.216), (0.976, 0.980, 0.988))
         }
+    }
+
+    private static func blend(_ a: RGB, _ b: RGB, _ t: Double) -> Color {
+        rgb((a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t, a.2 + (b.2 - a.2) * t))
     }
 
     func accent(isDark: Bool) -> Color { Self.rgb(tones(isDark: isDark).accent) }
@@ -36,19 +40,24 @@ enum WidgetThemeColor: String, Sendable {
 
     func heatmapColor(level: Int, isDark: Bool, isAccented: Bool) -> Color {
         if isAccented { return Color.primary.opacity([0.14, 0.32, 0.54, 0.76, 1.0][min(max(level, 0), 4)]) }
-        if level <= 0 { return Self.rgb(isDark ? (0.105, 0.125, 0.172) : (0.933, 0.949, 0.969)) }
-        let idx = min(level, 4) - 1
-        if self == .sapphire {
-            let ramp: [RGB] = isDark
-                ? [(0.075, 0.173, 0.314), (0.094, 0.306, 0.592), (0.145, 0.478, 0.965), (0.424, 0.714, 1.000)]
-                : [(0.784, 0.878, 1.000), (0.486, 0.718, 1.000), (0.169, 0.502, 1.000), (0.000, 0.310, 0.843)]
-            return Self.rgb(ramp[idx])
+        let t = tones(isDark: isDark), clamped = min(max(level, 0), 4)
+        if isDark {
+            switch clamped {
+            case 0: return Self.blend(t.base, t.deep, 0.14)
+            case 1: return Self.blend(t.base, t.deep, 0.38)
+            case 2: return Self.blend(t.base, t.accent, 0.56)
+            case 3: return Self.rgb(t.accent)
+            default: return Self.rgb(t.bright)
+            }
+        } else {
+            switch clamped {
+            case 0: return Self.blend(t.base, t.accent, 0.06)
+            case 1: return Self.blend(t.base, t.accent, 0.22)
+            case 2: return Self.blend(t.base, t.accent, 0.50)
+            case 3: return Self.rgb(t.accent)
+            default: return Self.rgb(t.deep)
+            }
         }
-        let t = tones(isDark: isDark)
-        let ramp: [Color] = isDark
-            ? [Self.rgb(t.deep).opacity(0.45), Self.rgb(t.deep).opacity(0.78), Self.rgb(t.accent).opacity(0.92), Self.rgb(t.bright)]
-            : [Self.rgb(t.bright).opacity(0.28), Self.rgb(t.bright).opacity(0.56), Self.rgb(t.accent).opacity(0.86), Self.rgb(t.deep)]
-        return ramp[idx]
     }
 }
 

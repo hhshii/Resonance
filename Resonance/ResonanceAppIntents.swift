@@ -95,7 +95,7 @@ struct GetListeningSummaryIntent: AppIntent {
                 text = L10n.fmt("intent.summary.week_fmt", L10n.duration(week.totalSeconds), L10n.duration(week.dailyAverage))
             }
         case .month:
-            let cutoff = calendar.date(byAdding: .day, value: -29, to: calendar.startOfDay(for: now)) ?? now
+            let cutoff = calendar.startOfDay(for: calendar.date(byAdding: .day, value: -29, to: now) ?? now)
             let recent30 = snap.recent140Days.filter { calendar.startOfDay(for: $0.date) >= cutoff }
             let total = recent30.reduce(0.0) { $0 + $1.seconds }
             let active = recent30.filter { $0.seconds > 0 }.count

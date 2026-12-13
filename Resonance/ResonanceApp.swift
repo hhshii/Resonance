@@ -33,6 +33,11 @@ private func hasLaunchFlag(_ flag: String) -> Bool { false }
     init() {
         UserDefaults.standard.removeObject(forKey: "appLanguage")
         UserDefaults.standard.removeObject(forKey: "overviewTodayPresentation")
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-ResonanceResetWrappedDismissal") {
+            UserDefaults.standard.removeObject(forKey: "dismissedAnnualWrappedYear")
+        }
+        #endif
         Palette.setTheme(AppThemeColor.resolved(rawValue: UserDefaults.standard.string(forKey: "appThemeColor") ?? AppThemeColor.sapphire.rawValue))
     }
 
@@ -143,8 +148,13 @@ private struct CalendarDayInspection {
 private struct PosterPresentation {
     let snapshot: ReportSnapshot
     let headphones: [Headphones]
-    let samples: [ListeningSample]
+    let sampleIndex: ListeningSampleIndex
     let customDates: ClosedRange<Date>
+}
+
+private struct AnnualWrappedPresentation: Identifiable {
+    let id = UUID()
+    let report: AnnualWrappedReport
 }
 
 private enum AppModal: Identifiable {
@@ -169,6 +179,7 @@ private enum AppModal: Identifiable {
 struct ListeningView: View {
     @State private var store = ListeningStore()
     @AppStorage("appThemeColor") private var appThemeColorRaw: String = AppThemeColor.sapphire.rawValue
+    @AppStorage("dismissedAnnualWrappedYear") private var dismissedAnnualWrappedYear: Int = 0
     @Namespace private var glassToolbarNamespace
     @Namespace private var deviceZoomNS
     @Namespace private var chartZoomNS
@@ -215,9 +226,12 @@ struct ListeningView: View {
     @State private var lastAllSnapshot: ReportSnapshot?
     @State private var lastCalendarSnapshot: ReportSnapshot?
     @State private var inspectedPresentation: InspectedDevicePresentation?
+    @State private var annualWrappedReport: AnnualWrappedReport?
+    @State private var presentedAnnualWrapped: AnnualWrappedPresentation?
     @State private var deviceReportCache: [ReportKey: ListeningReport] = [:]
     @State private var lastBriefingSyncKey: String?
     @State private var connectionState: HealthConnectionState = .idle
+    @State private var initialReadIsSlow = false
     @State private var lastWidgetPublishKey = ""
     @State private var launchRouter = AppLaunchRouter.shared
     @State private var briefingCenter = ListeningBriefingCenter.shared
@@ -274,7 +288,7 @@ struct ListeningView: View {
     var body: some View {
         let activeTheme = AppThemeColor.resolved(rawValue: appThemeColorRaw)
         ZStack {
-            if connectionState.isReading || (!store.hasDisplayableData && !store.isAwaitingInitialLiveRead) {
+            if connectionState.isReading || (!store.hasDisplayableData && (!store.isAwaitingInitialLiveRead || initialReadIsSlow)) {
                 onboardingHero
                     .zIndex(1)
                     .transition(.opacity)
@@ -282,6 +296,12 @@ struct ListeningView: View {
                 ProgressView()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background { HealthOnboardingBackdrop().ignoresSafeArea() }
+                    .task {
+                        // Keep the guide accessible if a passive Health read stalls. The read continues.
+                        try? await Task.sleep(for: .seconds(3))
+                        guard !Task.isCancelled, !store.hasDisplayableData else { return }
+                        initialReadIsSlow = true
+                    }
             } else {
                 TabView(selection: $space) {
                     Tab(L10n.tr("hero.switch.tab.today"), systemImage: "sun.max.fill", value: ResonanceSpace.today) {
@@ -363,7 +383,9 @@ struct ListeningView: View {
             launchRouter.registerHomeScreenShortcuts()
             launchRouter.pullPendingIntentDestinationFromBridge()
             applyPendingLaunchRoutes()
-            if !store.samples.isEmpty { briefingCenter.scheduleSync(samples: store.samples, headphones: store.headphones, calendar: calendar) }
+            if !store.samples.isEmpty && !store.isFilteringSamples {
+                briefingCenter.scheduleSync(index: store.sampleIndex, headphones: store.headphones, calendar: calendar)
+            }
         }
         .onChange(of: store.isLoading) { _, isLoading in
             guard !isLoading, case let .waitingForBackgroundRead(startedAt) = connectionState else { return }
@@ -397,6 +419,13 @@ struct ListeningView: View {
             headphoneDetailDestination(for: presentation)
                 .modifier(DetailZoomModifier(sourceID: presentation.origin, namespace: deviceZoomNS, reduceMotion: reduceMotion))
         }
+        .fullScreenCover(item: $presentedAnnualWrapped) { presentation in
+            AnnualWrappedView(wrapped: presentation.report)
+                .environment(\.appThemeColor, activeTheme)
+        }
+        .task(id: "\(store.revision)-\(todayStart.timeIntervalSince1970)") {
+            await refreshAnnualWrapped()
+        }
         .sheet(item: $modal) { modalSheet(for: $0) }
     }
 
@@ -410,7 +439,7 @@ struct ListeningView: View {
                 PosterStudioSheet(
                     report: snap.report, signature: snap.signature, persona: snap.persona,
                     initialHighlights: snap.highlights, topDevice: posterDevice, devices: snap.devices,
-                    allHeadphones: source.headphones, samples: source.samples, initialRange: snap.key.range,
+                    allHeadphones: source.headphones, sampleIndex: source.sampleIndex, initialRange: snap.key.range,
                     initialCustomStart: source.customDates.lowerBound, initialCustomEnd: source.customDates.upperBound,
                     targetDeviceID: deviceID, periodLabel: period(snap.report),
                     deviceLabel: deviceID == "all" ? L10n.tr("common.all_headphones") : posterDevice?.headphone.disambiguatedName(among: source.headphones) ?? deviceID,
@@ -419,7 +448,7 @@ struct ListeningView: View {
             } else { ProgressView() }
         case let .filter(draft):
             UnifiedFilterSheet(
-                draft: draft, samples: store.samples, revision: store.revision, today: todayStart,
+                draft: draft, sampleIndex: store.sampleIndex, revision: store.revision, today: todayStart,
                 initialDeviceTotals: displayedAllSnapshot?.devices ?? [], allHeadphones: store.headphones,
                 appliesDeviceToActiveSpace: space == .listening, shortRangeLabel: shortRangeLabel,
                 duration: L10n.duration, onApply: { applyFilterDraft(draft) }
@@ -431,7 +460,7 @@ struct ListeningView: View {
             let day = report?.days.first(where: { $0.date == inspection.day.date }) ?? inspection.day
             TimelineDaySheet(
                 day: day, averageDaySeconds: report?.insights.activeDayAverage ?? inspection.averageDaySeconds,
-                samples: store.samples, samplesRevision: store.revision,
+                sampleIndex: store.sampleIndex, samplesRevision: store.revision,
                 scopedDeviceID: inspection.device == "all" ? nil : inspection.device,
                 allHeadphones: store.headphones, calendar: calendar, duration: L10n.duration
             )
@@ -442,7 +471,7 @@ struct ListeningView: View {
                     selectedMonth: monthJumpAnchor ?? chosenCalendarDate ?? rep.days.last?.date ?? .now,
                     calendar: calendar, duration: L10n.duration
                 ) { picked in
-                    let nextMonthStart = calendar.date(byAdding: .month, value: 1, to: picked) ?? picked
+                    let nextMonthStart = calendar.dateInterval(of: .month, for: picked)?.end ?? picked
                     let days = rep.days.drop(while: { $0.date < picked }).prefix(while: { $0.date < nextMonthStart })
                     chosenCalendarDate = days.last(where: { $0.seconds > 0 })?.date ?? days.last?.date ?? picked
                 }
@@ -450,6 +479,14 @@ struct ListeningView: View {
         case .settings:
             SettingsSheet(
                 store: store, hasActiveFilter: store.range != .all || store.selectedDevice != "all",
+                annualWrapped: annualWrappedReport,
+                onOpenAnnualWrapped: {
+                    guard let report = annualWrappedReport else { return }
+                    Task { @MainActor in
+                        try? await Task.sleep(for: .milliseconds(360))
+                        presentedAnnualWrapped = AnnualWrappedPresentation(report: report)
+                    }
+                },
                 onResetFilters: {
                     withFluidAnimation {
                         store.range = .all
@@ -465,6 +502,31 @@ struct ListeningView: View {
         let start = calendar.startOfDay(for: .now)
         if start != todayStart { todayStart = start }
         Task { await store.refreshWhenActive() }
+    }
+
+    private func refreshAnnualWrapped() async {
+        guard AnnualWrappedConfig.isSeasonalBannerVisible(now: .now, calendar: calendar),
+              !store.samples.isEmpty else {
+            annualWrappedReport = nil
+            return
+        }
+        let samples = store.samples
+        let headphones = store.headphones
+        let cal = calendar
+        let worker = Task.detached(priority: .utility) {
+            AnnualWrappedReport.build(samples: samples, headphones: headphones, now: .now, calendar: cal)
+        }
+        let built = await withTaskCancellationHandler { await worker.value } onCancel: { worker.cancel() }
+        guard !Task.isCancelled else { return }
+        let wasVisible = annualWrappedReport?.hasData == true
+        let willBeVisible = built?.hasData == true
+        if wasVisible != willBeVisible && !reduceMotion {
+            withAnimation(.timingCurve(0.22, 1.0, 0.36, 1.0, duration: 0.52)) {
+                annualWrappedReport = built
+            }
+        } else {
+            annualWrappedReport = built
+        }
     }
 
     private func applyFilterDraft(_ draft: ListeningFilterDraft) {
@@ -486,8 +548,23 @@ struct ListeningView: View {
                 OverviewStage(
                     report: snapshot.report, signature: snapshot.signature, persona: snapshot.persona,
                     devices: snapshot.devices, selectedHeadphone: activeHeadphone,
+                    annualWrapped: dismissedAnnualWrappedYear == AnnualWrappedConfig.targetYear ? nil : annualWrappedReport,
                     deviceZoomNamespace: deviceZoomNS, chartZoomNamespace: chartZoomNS, duration: L10n.duration,
                     onInspectDevice: { openDeviceDetail($0, origin: $1) },
+                    onOpenAnnualWrapped: {
+                        if let report = annualWrappedReport {
+                            presentedAnnualWrapped = AnnualWrappedPresentation(report: report)
+                        }
+                    },
+                    onDismissAnnualWrapped: {
+                        if reduceMotion {
+                            dismissedAnnualWrappedYear = AnnualWrappedConfig.targetYear
+                        } else {
+                            withAnimation(.timingCurve(0.22, 1.0, 0.36, 1.0, duration: 0.45)) {
+                                dismissedAnnualWrappedYear = AnnualWrappedConfig.targetYear
+                            }
+                        }
+                    },
                     onRefresh: { await store.pullToRefresh() }
                 )
             }
@@ -662,7 +739,7 @@ struct ListeningView: View {
         HeadphoneDetailOverlay(
             device: liveDevice, totalAllDevicesSeconds: allDevices.reduce(0) { $0 + $1.seconds },
             deviceReport: resolvedReport, allDevices: allDevices, allHeadphones: store.headphones,
-            samples: store.samples, currentRange: range, customStart: dates.lowerBound, customEnd: dates.upperBound,
+            sampleIndex: store.sampleIndex, currentRange: range, customStart: dates.lowerBound, customEnd: dates.upperBound,
             periodLabel: resolvedReport.map { period($0) } ?? range.label, duration: L10n.duration,
             currentOverride: store.override(for: liveDevice.id),
             onSaveOverride: { store.setHeadphoneOverride($0, for: liveDevice.id) },
@@ -816,8 +893,9 @@ struct ListeningView: View {
     }
 
     private func posterPresentation(snapshot: ReportSnapshot?, expectedKey: ReportKey) -> PosterPresentation? {
-        guard let snapshot, snapshot.key == expectedKey, snapshot.report.seconds > 0 else { return nil }
-        return PosterPresentation(snapshot: snapshot, headphones: store.headphones, samples: store.samples, customDates: snapshot.key.custom ?? customDates)
+        guard let snapshot, snapshot.key == expectedKey, !snapshot.isFromLaunchCache,
+              !store.isFilteringSamples, !store.samples.isEmpty, snapshot.report.hasListeningData else { return nil }
+        return PosterPresentation(snapshot: snapshot, headphones: store.headphones, sampleIndex: store.sampleIndex, customDates: snapshot.key.custom ?? customDates)
     }
 
     // MARK: - Health Onboarding
@@ -934,6 +1012,7 @@ struct ListeningView: View {
     }
 
     private func buildReport(_ expected: ReportKey, scope: ReportBuildScope) async {
+        guard !store.isFilteringSamples else { return }
         let isAll = scope == .all
         if scope == .calendar {
             guard currentCalendarSnapshot == nil else { return }
@@ -946,8 +1025,8 @@ struct ListeningView: View {
             if expected == overviewKey { lastOverviewSnapshot = cached }
             return
         }
-        let samples = store.samples
-        guard !samples.isEmpty else {
+        let index = store.sampleIndex
+        guard !index.samples.isEmpty else {
             guard scope != .calendar else { return }
             snapshotCache.removeAll()
             snapshotOrder.removeAll()
@@ -955,6 +1034,13 @@ struct ListeningView: View {
             lastOverviewSnapshot = nil
             let confirmedEmptyLive = !store.isLoading && !store.isRestoringLaunchCache && !store.isAwaitingInitialLiveRead && !store.isFilteringSamples && !store.hasRawSamples && store.lastRead != nil
             if isAll && (store.allHeadphonesExcluded || confirmedEmptyLive) {
+                launchSnapshot = nil
+                lastCalendarSnapshot = nil
+                deviceReportCache.removeAll()
+                presentedAnnualWrapped = nil
+                inspectedPresentation = nil
+                if case .poster = modal { modal = nil }
+                dismissCalendarModal()
                 lastWidgetPublishKey = ""
                 WidgetPublication.shared.clear()
             }
@@ -968,16 +1054,30 @@ struct ListeningView: View {
             guard !Task.isCancelled else { return }
         }
 
+        // Today's breakdown and device profiles are independent of the selected history range.
+        let prior = lastAllSnapshot.flatMap { snapshot in
+            isAll && snapshot.key.revision == expected.revision && snapshot.key.day == expected.day
+                && snapshot.key.calendar == expected.calendar && !snapshot.isFromLaunchCache ? snapshot : nil
+        }
+        let allDevicesKey = ReportKey(revision: expected.revision, range: expected.range, device: "all",
+                                      custom: expected.custom, day: expected.day, calendar: expected.calendar)
+        let rankings = expected.device == "all" ? nil : snapshotCache[allDevicesKey]?.devices
         let task = Task.detached(priority: .userInitiated) { () -> (ReportSnapshot, [String: Double]) in
-            let result = ListeningReport.analyze(samples, range: expected.range, device: expected.device, today: expected.day, calendar: expected.calendar, custom: expected.custom)
-            let totals = DeviceListeningTotal.buildAll(from: result.devices, allHeadphones: headphones) { result.report.deviceSummaries[$0] }
+            let result = ListeningReport.analyze(index, range: expected.range, device: expected.device, today: expected.day,
+                                                 calendar: expected.calendar, custom: expected.custom, includeAllDeviceSummaries: rankings == nil)
+            let totals = rankings ?? DeviceListeningTotal.buildAll(from: result.devices, allHeadphones: headphones) { result.allDeviceSummaries[$0] }
             let todaySnapshot: (summary: TodayOverviewSummary, devices: [DeviceListeningTotal])? = {
-                guard isAll else { return nil }
-                let todayRep = ListeningReport.make(samples, range: .custom, device: "all", today: expected.day, calendar: expected.calendar, custom: expected.day...expected.day)
-                let breakdown = ListeningDayBreakdown.make(for: expected.day, samples: samples, calendar: expected.calendar)
+                guard isAll, !Task.isCancelled else { return nil }
+                if let prior, var summary = prior.today {
+                    summary.referenceAverageSeconds = result.report.insights.activeDayAverage
+                    summary.pace = summary.pace.advancing(to: .now, calendar: expected.calendar)
+                    return (summary, prior.todayDevices)
+                }
+                let todayRep = ListeningReport.analyze(index, range: .custom, device: "all", today: expected.day, calendar: expected.calendar, custom: expected.day...expected.day).report
+                let breakdown = ListeningDayBreakdown.make(for: expected.day, index: index, calendar: expected.calendar)
                 let dayModel = todayRep.days.last ?? ListeningDay(date: expected.day, seconds: todayRep.seconds, decibels: todayRep.decibels, loudShare: todayRep.loudShare, byVolume: todayRep.byVolume)
                 let topDeviceName = breakdown?.devices.first.flatMap { top in headphones.first(where: { $0.id == top.deviceID })?.disambiguatedName(among: headphones) }
-                let pace = TodayPaceComparison.make(now: TodayOverviewSummary.resolvePaceNow(day: expected.day, breakdown: breakdown, calendar: expected.calendar), for: expected.day, samples: samples, calendar: expected.calendar)
+                let pace = TodayPaceComparison.make(now: TodayOverviewSummary.resolvePaceNow(day: expected.day, breakdown: breakdown, calendar: expected.calendar), for: expected.day, index: index, calendar: expected.calendar)
                 return (
                     TodayOverviewSummary(
                         date: expected.day, day: dayModel, seconds: todayRep.seconds, decibels: todayRep.decibels, loudShare: todayRep.loudShare,
@@ -998,7 +1098,7 @@ struct ListeningView: View {
             )
         }
         let (result, rawDevices) = await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
-        guard !Task.isCancelled else { return }
+        guard !Task.isCancelled, !store.isFilteringSamples else { return }
         switch scope {
         case .calendar:
             if calendarBuildKey == expected { storeSnapshot(result) }
@@ -1022,14 +1122,14 @@ struct ListeningView: View {
                 lastWidgetPublishKey = syncKey
                 let themeRaw = appThemeColorRaw, allHistory = expected.range == .all ? result.report : nil
                 WidgetPublication.shared.publish {
-                    let baseReport = allHistory ?? ListeningReport.analyze(samples, range: .all, device: "all", today: expected.day, calendar: expected.calendar).report
+                    let baseReport = allHistory ?? ListeningReport.analyze(index, range: .all, device: "all", today: expected.day, calendar: expected.calendar).report
                     guard baseReport.seconds > 0, !Task.isCancelled else { return nil }
-                    return ResonanceWidgetSnapshot.make(report: baseReport, samples: samples, headphones: headphones, today: expected.day, calendar: expected.calendar, themeColorRaw: themeRaw)
+                    return ResonanceWidgetSnapshot.make(report: baseReport, samples: index.samples, headphones: headphones, breakdown: result.today?.breakdown, today: expected.day, calendar: expected.calendar, themeColorRaw: themeRaw)
                 }
             }
             if syncKey != lastBriefingSyncKey {
                 lastBriefingSyncKey = syncKey
-                briefingCenter.scheduleSync(samples: samples, headphones: headphones, calendar: expected.calendar)
+                briefingCenter.scheduleSync(index: index, headphones: headphones, calendar: expected.calendar)
             }
         }
     }
@@ -1039,7 +1139,7 @@ struct ListeningView: View {
         if let action = launchRouter.pendingQuickAction {
             var poster: PosterPresentation?
             if action == .poster {
-                guard let snapshot = displayedOverviewSnapshot, snapshot.key == overviewKey else { return }
+                guard !store.isFilteringSamples, let snapshot = snapshotCache[overviewKey] else { return }
                 guard let ready = posterPresentation(snapshot: snapshot, expectedKey: overviewKey) else {
                     _ = launchRouter.consumeQuickAction()
                     return
@@ -1056,6 +1156,7 @@ struct ListeningView: View {
                 if hadBlockingSheet {
                     Task { @MainActor in
                         try? await Task.sleep(for: .milliseconds(320))
+                        guard poster?.snapshot.key == overviewKey, !store.isFilteringSamples else { return }
                         modal = .poster(poster)
                     }
                 } else { modal = .poster(poster) }
@@ -1068,18 +1169,23 @@ struct ListeningView: View {
             modal = nil
             inspectedPresentation = nil
             withFluidAnimation {
-                switch consumed {
-                case .daily: openListening(.clock)
-                case .weekly, .monthly:
+                store.selectedDevice = "all"
+                switch consumed.screen(now: .now, calendar: calendar) {
+                case .today: space = .today
+                case .week:
                     openListening()
-                    store.range = consumed == .weekly ? .week : .month
+                    store.range = .week
+                case let .dates(dates):
+                    openListening()
+                    customDates = dates
+                    store.range = .custom
                 }
             }
         }
         if let dest = launchRouter.pendingIntentDestination {
             var poster: PosterPresentation?
             if dest == .poster {
-                guard let snapshot = displayedOverviewSnapshot, snapshot.key == overviewKey else { return }
+                guard !store.isFilteringSamples, let snapshot = snapshotCache[overviewKey] else { return }
                 guard let ready = posterPresentation(snapshot: snapshot, expectedKey: overviewKey) else {
                     _ = launchRouter.consumeIntentDestination()
                     return
@@ -1102,6 +1208,7 @@ struct ListeningView: View {
                 if hadBlockingSheet {
                     Task { @MainActor in
                         try? await Task.sleep(for: .milliseconds(320))
+                        guard poster?.snapshot.key == overviewKey, !store.isFilteringSamples else { return }
                         modal = .poster(poster)
                     }
                 } else { modal = .poster(poster) }
@@ -1146,17 +1253,21 @@ struct ListeningView: View {
     }
 
     private func loadDeviceReport(for targetKey: ReportKey, priority: TaskPriority, verifyCurrent: Bool) async {
-        if verifyCurrent, deviceReportCache.keys.contains(where: { $0.revision != targetKey.revision }) {
+        if deviceReportCache.keys.contains(where: { $0.revision != targetKey.revision }) {
             deviceReportCache = deviceReportCache.filter { $0.key.revision == targetKey.revision }
         }
         guard deviceReportCache[targetKey] == nil, snapshotCache[targetKey] == nil else { return }
-        let samples = store.samples
-        guard !samples.isEmpty else { return }
+        let index = store.sampleIndex
+        guard !index.samples.isEmpty else { return }
         let task = Task.detached(priority: priority) {
-            ListeningReport.make(samples, range: targetKey.range, device: targetKey.device, today: targetKey.day, calendar: targetKey.calendar, custom: targetKey.custom)
+            ListeningReport.analyze(index, range: targetKey.range, device: targetKey.device, today: targetKey.day,
+                                    calendar: targetKey.calendar, custom: targetKey.custom, includeAllDeviceSummaries: false).report
         }
         let report = await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
-        guard !Task.isCancelled, (!verifyCurrent || inspectedDeviceKey == targetKey) else { return }
+        guard !Task.isCancelled, targetKey.revision == store.revision, (!verifyCurrent || inspectedDeviceKey == targetKey) else { return }
+        if deviceReportCache.count >= 24, let victim = deviceReportCache.keys.first(where: { $0 != inspectedDeviceKey }) {
+            deviceReportCache.removeValue(forKey: victim)
+        }
         deviceReportCache[targetKey] = report
     }
 

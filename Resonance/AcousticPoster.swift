@@ -77,7 +77,7 @@ private struct PosterSnapshot: Sendable {
 
 struct PosterStudioSheet: View {
     let allHeadphones: [Headphones]
-    let samples: [ListeningSample]
+    let sampleIndex: ListeningSampleIndex
     let duration: (Double) -> String
     private let initialTopDevice: DeviceListeningTotal?
     private let fallbackDeviceLabel: String
@@ -124,13 +124,13 @@ struct PosterStudioSheet: View {
     init(
         report: ListeningReport, signature: ListeningSignature, persona: AcousticPersona,
         initialHighlights: ListeningHighlights? = nil, topDevice: DeviceListeningTotal?,
-        devices: [DeviceListeningTotal], allHeadphones: [Headphones], samples: [ListeningSample],
+        devices: [DeviceListeningTotal], allHeadphones: [Headphones], sampleIndex: ListeningSampleIndex,
         initialRange: ListeningRange, initialCustomStart: Date, initialCustomEnd: Date,
         targetDeviceID: String, periodLabel: String, deviceLabel: String,
         duration: @escaping (Double) -> String
     ) {
         self.allHeadphones = allHeadphones
-        self.samples = samples
+        self.sampleIndex = sampleIndex
         self.fallbackDeviceLabel = deviceLabel
         self.duration = duration
         self.initialTopDevice = topDevice
@@ -202,7 +202,7 @@ struct PosterStudioSheet: View {
     @ViewBuilder
     private var filterPills: some View {
         let quickRanges: [ListeningRange] = [.week, .month, .quarter, .year, .all, .custom]
-        if !samples.isEmpty {
+        if !sampleIndex.samples.isEmpty {
             AdaptiveGlassContainer(spacing: 8) {
                 HStack(spacing: 8) {
                     if !allHeadphones.isEmpty {
@@ -434,7 +434,7 @@ struct PosterStudioSheet: View {
                         ScrollView(.vertical, showsIndicators: false) {
                             VStack {
                                 SculptedBentoCard(padding: isCompactLandscape ? 14 : 22, cornerRadius: isCompactLandscape ? 24 : 28, spacing: isCompactLandscape ? 11 : 18) {
-                                    if !samples.isEmpty {
+                                    if !sampleIndex.samples.isEmpty {
                                         filterPills
                                         EditorialRule()
                                     }
@@ -459,7 +459,7 @@ struct PosterStudioSheet: View {
                     .frame(maxWidth: 1080, maxHeight: .infinity)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
-                    let scrollViewportH = max(240, geo.size.height - (samples.isEmpty ? 0 : 54) - (report.seconds > 0 ? 76 : 0))
+                    let scrollViewportH = max(240, geo.size.height - (sampleIndex.samples.isEmpty ? 0 : 54) - (report.seconds > 0 ? 76 : 0))
                     let controlsReserve: CGFloat = report.seconds > 0 ? (isCompactPortrait ? 94 : 104) : 0
                     let posterMaxW = min(390, max(250, geo.size.width - (isCompactPortrait ? 32 : 40)))
                     let posterMaxH: CGFloat = typeSize.isAccessibilitySize ? 540 : max(260, min(560, scrollViewportH - controlsReserve - 20))
@@ -517,7 +517,7 @@ struct PosterStudioSheet: View {
             saveFeedback = .idle
         }
         .onChange(of: "\(theme.rawValue)-\(showBrandFooter)-\(showScopeMeta)") { _, _ in saveFeedback = .idle }
-        .task(id: filterTaskKey) { if hasChangedFilter, !samples.isEmpty { await recomputeForSelectedFilter() } }
+        .task(id: filterTaskKey) { if hasChangedFilter, !sampleIndex.samples.isEmpty { await recomputeForSelectedFilter() } }
         .task(id: renderTaskKey) {
             if isSnapshotUpToDate && report.seconds > 0 {
                 if renderedImage != nil {
@@ -606,14 +606,14 @@ struct PosterStudioSheet: View {
         renderedImage = nil
         defer { if recomputeGeneration == gen { isRecomputing = false } }
 
-        let allSamples = samples, headphones = allHeadphones, range = posterRange
+        let index = sampleIndex, headphones = allHeadphones, range = posterRange
         let custom = range == .custom ? min(posterCustomStart, posterCustomEnd)...max(posterCustomStart, posterCustomEnd) : nil
         let target = selectedDeviceID, cal = calendar, day = cal.startOfDay(for: .now), fallbackTop = initialTopDevice
 
         let worker = Task.detached(priority: .userInitiated) {
-            let allRes = ListeningReport.analyze(allSamples, range: range, device: "all", today: day, calendar: cal, custom: custom)
-            let activeRep = target == "all" ? allRes.report : ListeningReport.make(allSamples, range: range, device: target, today: day, calendar: cal, custom: custom)
-            let totals = DeviceListeningTotal.buildAll(from: allRes.devices, allHeadphones: headphones) { allRes.report.deviceSummaries[$0] }
+            let analysis = ListeningReport.analyze(index, range: range, device: target, today: day, calendar: cal, custom: custom)
+            let activeRep = analysis.report
+            let totals = DeviceListeningTotal.buildAll(from: analysis.devices, allHeadphones: headphones) { analysis.allDeviceSummaries[$0] }
             let resolvedTop = target == "all" ? totals.first : (totals.first { $0.id == target } ?? fallbackTop)
             let periodStr: String = {
                 guard let s = activeRep.days.first?.date, let e = activeRep.days.last?.date else { return range.label }

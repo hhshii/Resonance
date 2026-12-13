@@ -6,7 +6,9 @@ cd "$ROOT"
 
 mkdir -p .build/ModuleCache.noindex
 swiftc -module-cache-path "$PWD/.build/ModuleCache.noindex" \
+  Resonance/AnnualWrapped.swift \
   Resonance/HeadphoneCatalog.swift \
+  Resonance/LaunchCache.swift \
   Resonance/ListeningBriefingCenter.swift \
   Resonance/ListeningReport.swift \
   Resonance/Localization.swift \
@@ -15,6 +17,7 @@ swiftc -module-cache-path "$PWD/.build/ModuleCache.noindex" \
   -o .build/report-tests
 .build/report-tests
 
+python3 -B -m unittest discover -s Tests -p 'test_*.py'
 python3 Scripts/ci_checks.py
 
 if [[ "${1:-}" == "--fast" ]]; then

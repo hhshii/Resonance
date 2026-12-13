@@ -565,7 +565,7 @@ struct HeadphoneDetailOverlay: View {
     let deviceReport: ListeningReport?
     let allDevices: [DeviceListeningTotal]
     let allHeadphones: [Headphones]
-    let samples: [ListeningSample]
+    let sampleIndex: ListeningSampleIndex
     let currentRange: ListeningRange
     let customStart: Date
     let customEnd: Date
@@ -731,7 +731,7 @@ struct HeadphoneDetailOverlay: View {
             if let rep = deviceReport {
                 PosterStudioSheet(
                     report: rep, signature: ListeningSignature(report: rep), persona: AcousticPersona(report: rep),
-                    topDevice: device, devices: allDevices, allHeadphones: allHeadphones, samples: samples,
+                    topDevice: device, devices: allDevices, allHeadphones: allHeadphones, sampleIndex: sampleIndex,
                     initialRange: currentRange, initialCustomStart: customStart, initialCustomEnd: customEnd,
                     targetDeviceID: device.id, periodLabel: periodLabel,
                     deviceLabel: device.headphone.disambiguatedName(among: allHeadphones), duration: duration

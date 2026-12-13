@@ -93,7 +93,7 @@ struct ChartsStudioStage: View {
                     let monthCtx = activeMonthContext, recentDays = recentCalendarDays
                     let showsHeatmap = !typeSize.isAccessibilitySize && recentDays.count >= 7
                     if showsHeatmap {
-                        GitHubListeningHeatmap(days: Array(recentDays), calendar: calendar, duration: duration, availableWidth: ctx.isWideUnfolded ? ctx.width : 0) { day in
+                        GitHubListeningHeatmap(days: recentDays, calendar: calendar, duration: duration, availableWidth: ctx.isWideUnfolded ? ctx.width : 0) { day in
                             chosenCalendarDate = day.date
                             if day.seconds > 0 { onInspectDay(day) }
                         }
@@ -164,6 +164,7 @@ struct ChartsStudioStage: View {
     }
 
     private var activeMonthContext: ActiveMonthContext {
+        let activeCalendarDate = self.activeCalendarDate
         let months = report.periods(.month)
         let monthIndex = max(0, firstIndex(in: months) { $0.date > activeCalendarDate } - 1)
         let month = months.indices.contains(monthIndex) ? months[monthIndex].date : activeCalendarDate
@@ -383,7 +384,8 @@ struct ChartsStudioStage: View {
 
     private func chooseMonth(_ month: Date) {
         let index = firstIndex(in: report.days) { $0.date >= month }
-        let end = firstIndex(in: report.days) { $0.date >= (calendar.date(byAdding: .month, value: 1, to: month) ?? month) }
+        let nextMonth = calendar.dateInterval(of: .month, for: month)?.end ?? month
+        let end = firstIndex(in: report.days) { $0.date >= nextMonth }
         let slice = report.days[index..<end]
         chosenCalendarDate = slice.last(where: { $0.seconds > 0 })?.date ?? slice.last?.date
     }
@@ -453,12 +455,12 @@ private struct LeftToRightGradientReveal: ViewModifier, Animatable {
 
 private struct HeatmapGridData {
     let activeCount, weekCount: Int
-    let padded: [ListeningDay?]
+    let leadingPad: Int
     let levels: [UInt8]
-    let dayByID: [Date: ListeningDay]
+    let cellByDate: [Date: Int]
     let monthHeaders: [(week: Int, label: String)]
 
-    init(days: [ListeningDay], calendar: Calendar) {
+    init(days: ArraySlice<ListeningDay>, calendar: Calendar) {
         let nonZero = days.lazy.map(\.seconds).filter { $0 > 0 }.sorted()
         let q1 = nonZero.isEmpty ? 900.0 : nonZero[nonZero.count / 4]
         let q2 = nonZero.isEmpty ? 2700.0 : nonZero[nonZero.count / 2]
@@ -466,28 +468,24 @@ private struct HeatmapGridData {
         activeCount = nonZero.count
 
         let leadingPad = days.first.map { (calendar.component(.weekday, from: $0.date) + 5) % 7 } ?? 0
-        var padded: [ListeningDay?] = Array(repeating: nil, count: leadingPad)
         var levels: [UInt8] = Array(repeating: 0, count: leadingPad)
-        var lookup: [Date: ListeningDay] = [:]
-        padded.reserveCapacity(leadingPad + days.count)
+        var lookup: [Date: Int] = [:]
         levels.reserveCapacity(leadingPad + days.count)
         lookup.reserveCapacity(days.count)
         for day in days {
-            padded.append(day)
-            lookup[day.id] = day
+            lookup[day.id] = levels.count
             let s = day.seconds
             levels.append(s <= 0 ? 0 : (s <= q1 ? 1 : (s <= q2 ? 2 : (s <= q3 ? 3 : 4))))
         }
-        let weeks = max(1, Int(ceil(Double(padded.count) / 7.0)))
-        (self.padded, self.levels, self.dayByID, self.weekCount) = (padded, levels, lookup, weeks)
+        let weeks = max(1, (levels.count + 6) / 7)
+        (self.leadingPad, self.levels, self.cellByDate, self.weekCount) = (leadingPad, levels, lookup, weeks)
 
         var filtered: [(Int, String)] = []
         var prevMonth: Int?
         for w in 0..<weeks {
-            guard let weekStart = padded[(w * 7)..<min(padded.count, w * 7 + 7)].compactMap({ $0?.date }).first else {
-                prevMonth = nil
-                continue
-            }
+            let index = days.startIndex + max(0, w * 7 - leadingPad)
+            guard days.indices.contains(index) else { break }
+            let weekStart = days[index].date
             let m = calendar.component(.month, from: weekStart)
             if prevMonth != m {
                 let item = (w, L10n.monthShort(weekStart))
@@ -508,7 +506,7 @@ private enum HeatmapGridCache {
     private static var entries: [Int: HeatmapGridData] = [:]
     private static var order: [Int] = []
 
-    static func resolve(signature: Int, days: [ListeningDay], calendar: Calendar) -> HeatmapGridData {
+    static func resolve(signature: Int, days: ArraySlice<ListeningDay>, calendar: Calendar) -> HeatmapGridData {
         if let hit = entries[signature] { return hit }
         let built = HeatmapGridData(days: days, calendar: calendar)
         entries[signature] = built
@@ -523,28 +521,51 @@ private enum HeatmapGridCache {
 }
 
 private struct GitHubListeningHeatmap: View {
-    let days: [ListeningDay]
+    let days: ArraySlice<ListeningDay>
     let calendar: Calendar
     let duration: (Double) -> String
     var availableWidth: CGFloat = 0
+    let onOpenDay: (ListeningDay) -> Void
+    @Environment(\.locale) private var locale
+
+    var body: some View {
+        let signature = dataSignature
+        let grid = HeatmapGridCache.resolve(signature: signature, days: days, calendar: calendar)
+        InteractiveHeatmapCard(grid: grid, signature: signature, days: days, calendar: calendar,
+                               duration: duration, availableWidth: availableWidth, onOpenDay: onOpenDay)
+    }
+
+    private var dataSignature: Int {
+        var hasher = Hasher()
+        hasher.combine(calendar)
+        hasher.combine(locale.identifier)
+        hasher.combine(L10n.effectiveLanguagePrefix)
+        for day in days {
+            hasher.combine(day.date)
+            hasher.combine(day.seconds)
+        }
+        return hasher.finalize()
+    }
+}
+
+private struct InteractiveHeatmapCard: View {
+    let grid: HeatmapGridData
+    let signature: Int
+    let days: ArraySlice<ListeningDay>
+    let calendar: Calendar
+    let duration: (Double) -> String
+    let availableWidth: CGFloat
     let onOpenDay: (ListeningDay) -> Void
 
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.appThemeColor) private var themeColor
-    @Environment(\.locale) private var locale
     @State private var selectedDate: Date?
     @State private var revealProgress: CGFloat = 0
 
-    private static func dataSignature(days: [ListeningDay], calendar: Calendar, localeID: String) -> Int {
-        var hasher = Hasher()
-        hasher.combine(days.count)
-        hasher.combine(days.first?.date)
-        hasher.combine(days.last?.date)
-        days.forEach { hasher.combine($0.seconds) }
-        hasher.combine(calendar.timeZone.identifier)
-        hasher.combine(localeID)
-        return hasher.finalize()
+    private func day(at cell: Int) -> ListeningDay? {
+        let index = days.startIndex + cell - grid.leadingPad
+        return days.indices.contains(index) ? days[index] : nil
     }
 
     private func resolvedGridMetrics(weekCount: Int) -> (cellSize: CGFloat, cellGap: CGFloat) {
@@ -556,13 +577,11 @@ private struct GitHubListeningHeatmap: View {
     }
 
     var body: some View {
-        let _ = locale
-        let signature = Self.dataSignature(days: days, calendar: calendar, localeID: L10n.effectiveLanguagePrefix)
-        let grid = HeatmapGridCache.resolve(signature: signature, days: days, calendar: calendar)
         let (cellSize, cellGap) = resolvedGridMetrics(weekCount: grid.weekCount)
         let colStep = cellSize + cellGap, gridWidth = CGFloat(grid.weekCount) * colStep - cellGap
         let paletteColors = (0..<5).map { themeColor.heatmapColor(level: $0, scheme: scheme) }
-        let picked = selectedDate.flatMap { grid.dayByID[$0] }
+        let pickedIndex = selectedDate.flatMap { grid.cellByDate[$0] }
+        let picked = pickedIndex.flatMap { day(at: $0) }
 
         SculptedBentoCard(padding: 18, cornerRadius: 28, spacing: 12) {
             HStack(alignment: .center, spacing: 8) {
@@ -610,12 +629,13 @@ private struct GitHubListeningHeatmap: View {
                     }
 
                     ZStack {
-                        HeatmapBatchedCellsCanvas(grid: grid, colStep: colStep, cellSize: cellSize, paletteColors: paletteColors, isDark: scheme == .dark)
+                        HeatmapBatchedCellsCanvas(levels: grid.levels, leadingPad: grid.leadingPad, colStep: colStep, cellSize: cellSize, paletteColors: paletteColors, isDark: scheme == .dark)
+                            .equatable()
                             .id(signature).transition(reduceMotion ? .identity : .opacity)
                     }
                     .animation(reduceMotion ? nil : .easeInOut(duration: 0.24), value: signature)
                     .overlay {
-                        if let pickedID = selectedDate, let idx = grid.padded.firstIndex(where: { $0?.id == pickedID }) {
+                        if let idx = pickedIndex {
                             RoundedRectangle(cornerRadius: 2.6, style: .continuous).strokeBorder(Color.primary, lineWidth: 1.5)
                                 .frame(width: cellSize - 1.5, height: cellSize - 1.5)
                                 .position(x: CGFloat(idx / 7) * colStep + cellSize * 0.5, y: CGFloat(idx % 7) * colStep + cellSize * 0.5)
@@ -623,10 +643,10 @@ private struct GitHubListeningHeatmap: View {
                         }
                     }
                     .frame(width: max(cellSize, gridWidth), height: 7.0 * colStep - cellGap).contentShape(Rectangle())
-                    .onTapGesture { selectHeatmapPoint($0, colStep: colStep, grid: grid) }
+                    .onTapGesture { selectHeatmapPoint($0, colStep: colStep) }
                     .gesture(
                         LongPressGesture(minimumDuration: 0.18).sequenced(before: DragGesture(minimumDistance: 0))
-                            .onChanged { if case .second(true, let drag?) = $0 { selectHeatmapPoint(drag.location, colStep: colStep, grid: grid) } }
+                            .onChanged { if case .second(true, let drag?) = $0 { selectHeatmapPoint(drag.location, colStep: colStep) } }
                     )
                 }
                 .padding(.vertical, 2)
@@ -662,18 +682,19 @@ private struct GitHubListeningHeatmap: View {
         }
     }
 
-    private func selectHeatmapPoint(_ location: CGPoint, colStep: CGFloat, grid: HeatmapGridData) {
+    private func selectHeatmapPoint(_ location: CGPoint, colStep: CGFloat) {
         let week = Int(floor(location.x / colStep)), row = Int(floor(location.y / colStep))
         guard (0..<grid.weekCount).contains(week), (0..<7).contains(row) else { return }
         let idx = week * 7 + row
-        guard grid.padded.indices.contains(idx), let day = grid.padded[idx], selectedDate != day.id else { return }
+        guard let day = day(at: idx), selectedDate != day.id else { return }
         TactileEngine.shared.dialTick(intensityNormalized: grid.levels[idx] > 0 ? 0.55 : 0.2, decibels: day.decibels)
         withAnimation(reduceMotion ? nil : Motion.snappy) { selectedDate = day.id }
     }
 }
 
-private struct HeatmapBatchedCellsCanvas: View {
-    let grid: HeatmapGridData
+private struct HeatmapBatchedCellsCanvas: View, Equatable {
+    let levels: [UInt8]
+    let leadingPad: Int
     let colStep, cellSize: CGFloat
     let paletteColors: [Color]
     let isDark: Bool
@@ -682,15 +703,10 @@ private struct HeatmapBatchedCellsCanvas: View {
         Canvas { ctx, _ in
             var bucketPaths = Array(repeating: Path(), count: 5), allBorders = Path()
             let corner = CGSize(width: 3.2, height: 3.2)
-            for week in 0..<grid.weekCount {
-                let x = CGFloat(week) * colStep
-                for row in 0..<7 {
-                    let idx = week * 7 + row
-                    guard grid.padded.indices.contains(idx), grid.padded[idx] != nil else { continue }
-                    let rect = CGRect(x: x, y: CGFloat(row) * colStep, width: cellSize, height: cellSize)
-                    bucketPaths[Int(grid.levels[idx])].addRoundedRect(in: rect, cornerSize: corner)
-                    allBorders.addRoundedRect(in: rect, cornerSize: corner)
-                }
+            for idx in leadingPad..<levels.count {
+                let rect = CGRect(x: CGFloat(idx / 7) * colStep, y: CGFloat(idx % 7) * colStep, width: cellSize, height: cellSize)
+                bucketPaths[Int(levels[idx])].addRoundedRect(in: rect, cornerSize: corner)
+                allBorders.addRoundedRect(in: rect, cornerSize: corner)
             }
             for lvl in 0..<5 where !bucketPaths[lvl].isEmpty { ctx.fill(bucketPaths[lvl], with: .color(paletteColors[lvl])) }
             ctx.stroke(allBorders, with: .color(isDark ? Color.white.opacity(0.05) : Color.black.opacity(0.04)), lineWidth: 0.5)
@@ -801,7 +817,7 @@ private struct LuminousCalendarGrid: View {
 struct TimelineDaySheet: View {
     let day: ListeningDay
     let averageDaySeconds: Double
-    let samples: [ListeningSample]
+    let sampleIndex: ListeningSampleIndex
     let samplesRevision: Int
     let scopedDeviceID: String?
     let allHeadphones: [Headphones]
@@ -842,7 +858,7 @@ struct TimelineDaySheet: View {
         let ratio = averageDaySeconds > 0 ? day.seconds / averageDaySeconds : 1.0
         let devices = breakdown?.devices ?? [], allSessions = breakdown?.sessions ?? []
         let filteredSessions = selectedDeviceID.map { id in allSessions.filter { $0.deviceID == id } } ?? allSessions
-        let taskKey = BreakdownTaskKey(day: day.date, revision: samplesRevision, sampleCount: samples.count, timeZoneID: calendar.timeZone.identifier, deviceID: scopedDeviceID)
+        let taskKey = BreakdownTaskKey(day: day.date, revision: samplesRevision, sampleCount: sampleIndex.samples.count, timeZoneID: calendar.timeZone.identifier, deviceID: scopedDeviceID)
 
         NavigationStack {
             ScrollView(showsIndicators: false) {
@@ -862,7 +878,7 @@ struct TimelineDaySheet: View {
 
                     if !devices.isEmpty, let detail = breakdown {
                         dayDevicesCard(devices: devices, dayInterval: detail.dayInterval, deviceSum: detail.deviceSumSeconds).dashboardColumn(ctx.useTwoColumns ? .leading : .fullWidth)
-                    } else if (breakdown == nil || samples.isEmpty) && day.seconds > 0 {
+                    } else if (breakdown == nil || sampleIndex.samples.isEmpty) && day.seconds > 0 {
                         SculptedBentoCard(padding: 18, cornerRadius: 24, spacing: 0) {
                             HStack(spacing: 10) {
                                 ProgressView()
@@ -883,8 +899,10 @@ struct TimelineDaySheet: View {
         }
         .presentationDetents([.large]).presentationSizing(.page).presentationDragIndicator(.hidden).presentationCornerRadius(34)
         .task(id: taskKey) {
-            let targetDate = day.date, allSamples = samples, cal = calendar, deviceID = scopedDeviceID
-            let worker = Task.detached(priority: .userInitiated) { ListeningDayBreakdown.make(for: targetDate, samples: deviceID.map { id in allSamples.filter { $0.device == id } } ?? allSamples, calendar: cal) }
+            let targetDate = day.date, index = sampleIndex, cal = calendar, deviceID = scopedDeviceID
+            let worker = Task.detached(priority: .userInitiated) {
+                ListeningDayBreakdown.make(for: targetDate, index: index, deviceID: deviceID, calendar: cal)
+            }
             let result = await withTaskCancellationHandler { await worker.value } onCancel: { worker.cancel() }
             guard !Task.isCancelled else { return }
             breakdown = result
@@ -1030,16 +1048,13 @@ struct TimelineDaySheet: View {
 }
 
 struct MonthJumpSheet: View {
-    private struct YearMonthKey: Hashable { let year, month: Int }
-
-    let months: [ListeningPeriod]
     let selectedMonth: Date
     let calendar: Calendar
     let duration: (Double) -> String
     let onSelect: (Date) -> Void
 
-    private let indexedPeriods: [YearMonthKey: ListeningPeriod]
-    private let availableYears: [Int]
+    private let indexedPeriods: [Date: ListeningPeriod]
+    private let availableYears: [Date]
     private let maxSeconds: Double
 
     @Environment(\.dismiss) private var dismiss
@@ -1048,24 +1063,15 @@ struct MonthJumpSheet: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.appThemeColor) private var themeColor
-    @State private var activeYear: Int
+    @State private var activeYear: Date
 
     init(months: [ListeningPeriod], selectedMonth: Date, calendar: Calendar, duration: @escaping (Double) -> String, onSelect: @escaping (Date) -> Void) {
-        (self.months, self.selectedMonth, self.calendar, self.duration, self.onSelect) = (months, selectedMonth, calendar, duration, onSelect)
-        _activeYear = State(initialValue: calendar.component(.year, from: selectedMonth))
-
-        var lookup: [YearMonthKey: ListeningPeriod] = [:]
-        lookup.reserveCapacity(months.count)
-        var yearSet: Set<Int> = [], peakSec = 1.0
-        for item in months {
-            let c = calendar.dateComponents([.year, .month], from: item.date)
-            if let y = c.year, let m = c.month {
-                lookup[YearMonthKey(year: y, month: m)] = item
-                yearSet.insert(y)
-            }
-            peakSec = max(peakSec, item.seconds)
-        }
-        (indexedPeriods, availableYears, maxSeconds) = (lookup, yearSet.sorted(), peakSec)
+        self.selectedMonth = calendar.dateInterval(of: .month, for: selectedMonth)?.start ?? selectedMonth
+        (self.calendar, self.duration, self.onSelect) = (calendar, duration, onSelect)
+        _activeYear = State(initialValue: calendar.dateInterval(of: .year, for: selectedMonth)?.start ?? selectedMonth)
+        indexedPeriods = Dictionary(uniqueKeysWithValues: months.map { ($0.date, $0) })
+        availableYears = Set(months.compactMap { calendar.dateInterval(of: .year, for: $0.date)?.start }).sorted()
+        maxSeconds = max(1, months.map(\.seconds).max() ?? 0)
     }
 
     var body: some View {
@@ -1079,7 +1085,8 @@ struct MonthJumpSheet: View {
                     HStack {
                         CircleNavArrowButton(systemName: "chevron.backward", label: L10n.tr("calendar.prev_year"), enabled: yearIdx > 0, accessibilityId: "month-jump-prev-year", diameter: 36, font: .subheadline.weight(.bold)) { if yearIdx > 0 { activeYear = years[yearIdx - 1] } }
                         Spacer()
-                        Text(String(currentYear)).font(.title2.weight(.bold)).monospacedDigit()
+                        Text(L10n.monthPickerYear(currentYear, calendar: calendar)).font(.title2.weight(.bold)).monospacedDigit()
+                            .multilineTextAlignment(.center).minimumScaleFactor(0.75)
                             .contentTransition(.numericText()).animation(reduceMotion ? nil : Motion.snappy, value: currentYear)
                             .accessibilityIdentifier("month-jump-year-title")
                         Spacer()
@@ -1103,13 +1110,17 @@ struct MonthJumpSheet: View {
         .presentationDetents([.medium, .large]).presentationDragIndicator(.visible).presentationCornerRadius(32)
     }
 
-    private func monthGrid(for year: Int) -> some View {
+    private func monthGrid(for yearStart: Date) -> some View {
+        let year = calendar.component(.year, from: yearStart)
+        let label = Date.FormatStyle(locale: L10n.activeLocale, calendar: calendar, timeZone: calendar.timeZone).month(.abbreviated)
         let onAccent = themeColor.onAccentInk(scheme: scheme)
         let colCount = typeSize.isAccessibilitySize ? 1 : (horizontalSizeClass == .regular ? 4 : 3)
         return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: colCount), spacing: 10) {
-            ForEach(1...12, id: \.self) { m in
-                let entry = indexedPeriods[YearMonthKey(year: year, month: m)]
-                let isSelected = entry.map { calendar.isDate($0.date, equalTo: selectedMonth, toGranularity: .month) } ?? false
+            ForEach(calendar.monthStarts(inYearContaining: yearStart), id: \.self) { date in
+                let entry = indexedPeriods[date]
+                let m = calendar.component(.month, from: date)
+                let suffix = calendar.dateComponents([.month], from: date).isLeapMonth == true ? "-leap" : ""
+                let isSelected = date == selectedMonth
                 let sec = entry?.seconds ?? 0, ratio = sec / maxSeconds
                 let fillOpacity = scheme == .dark ? (0.12 + 0.28 * ratio) : (0.07 + 0.22 * ratio)
                 let fillColor: Color = isSelected ? Palette.accent : (sec > 0 ? Palette.accent.opacity(fillOpacity) : Palette.innerWell.opacity(0.55))
@@ -1121,7 +1132,7 @@ struct MonthJumpSheet: View {
                     dismiss()
                 } label: {
                     VStack(spacing: 4) {
-                        Text(L10n.monthNumber(m, year: year, calendar: calendar)).font(.subheadline.weight(isSelected ? .bold : .semibold))
+                        Text(date.formatted(label)).font(.subheadline.weight(isSelected ? .bold : .semibold))
                             .foregroundStyle(isSelected ? onAccent : (entry != nil ? Color.primary : Palette.subtleInk.opacity(0.55)))
                         Text(sec > 0 ? duration(sec) : "—").font(.caption2.weight(.medium)).monospacedDigit()
                             .foregroundStyle(isSelected ? onAccent.opacity(0.86) : (sec > 0 ? Palette.muted : Palette.subtleInk.opacity(0.48)))
@@ -1130,7 +1141,7 @@ struct MonthJumpSheet: View {
                     .frame(maxWidth: .infinity, minHeight: 58).padding(.vertical, typeSize.isAccessibilitySize ? 6 : 0).padding(.horizontal, 6)
                     .background(fillColor, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 }
-                .buttonStyle(.plain).disabled(entry == nil).accessibilityIdentifier("month-jump-\(year)-\(m)")
+                .buttonStyle(.plain).disabled(entry == nil).accessibilityIdentifier("month-jump-\(year)-\(m)\(suffix)")
             }
         }
     }

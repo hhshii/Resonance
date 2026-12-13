@@ -198,21 +198,14 @@ def check_color_semantics() -> list[str]:
 
 
 def check_verify_script_parity() -> list[str]:
-    """Ensure Scripts/verify.sh and .github/workflows/ci.yml compile the exact same unit test sources."""
-    verify_path, ci_path = ROOT / "Scripts/verify.sh", ROOT / ".github/workflows/ci.yml"
-    if not verify_path.exists():
+    """Keep local and CI verification on one source list."""
+    workflow = ROOT / ".github/workflows/verify.yml"
+    if not (ROOT / "Scripts/verify.sh").is_file():
         return ["Missing canonical verification script Scripts/verify.sh."]
-    if not ci_path.exists():
-        return []
-
-    def extract(path: pathlib.Path) -> list[str]:
-        m = re.search(r"swiftc\b.*?-o \.build/report-tests", path.read_text(encoding="utf-8"), re.S)
-        return sorted(re.findall(r"(?:Resonance|Tests)/[A-Za-z0-9_]+\.swift", m.group(0))) if m else []
-
-    v_srcs, c_srcs = extract(verify_path), extract(ci_path)
-    errors = [] if (v_srcs and v_srcs == c_srcs) else [f"Unit test swiftc source drift between Scripts/verify.sh ({v_srcs}) and .github/workflows/ci.yml ({c_srcs})."]
-    print(f"Verification script parity verified ({len(v_srcs)} Swift test sources).")
-    return errors
+    if not workflow.is_file() or not re.search(r"^\s*run: \./Scripts/verify\.sh\s*$", workflow.read_text(encoding="utf-8"), re.M):
+        return ["The iOS CI workflow must run ./Scripts/verify.sh."]
+    print("CI uses the canonical verification script.")
+    return []
 
 
 def check_hardware_assets() -> list[str]:

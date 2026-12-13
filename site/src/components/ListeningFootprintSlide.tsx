@@ -148,7 +148,7 @@ function FootprintChart({ t, locale }: Props) {
             {detailDays.map((day, i) => <rect key={i} x={i * 20 + 4} y={barY(day.minutes)} width="12" height={70 - barY(day.minutes)} rx="4" fill={i === selectedDay ? "#60A5FA" : "#376BB5"} />)}
             <polyline fill="none" stroke="#F59E0B" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" points={meanPoints} />
           </svg>
-          <div className="absolute inset-0 grid grid-cols-12">
+          <div dir="ltr" className="absolute inset-0 grid grid-cols-12">
             {detailDays.map((day, i) => (
               <label key={i} className="relative cursor-pointer" onPointerEnter={(e) => { if (e.pointerType === "mouse") setSelectedDay(i); }}>
                 <input type="radio" name={`${id}-day`} checked={selectedDay === i} onChange={() => setSelectedDay(i)}

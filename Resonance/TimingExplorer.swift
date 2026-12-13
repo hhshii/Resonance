@@ -42,6 +42,7 @@ private struct TimingDistribution {
 
 private enum SchedulePlotMetrics {
     static let left: CGFloat = 4, right: CGFloat = 44, top: CGFloat = 8, bottom: CGFloat = 26
+    static let hourTicks = stride(from: 0, through: 24, by: 4).map { ($0, String(format: "%02d:00", $0)) }
     static func plotSize(in size: CGSize) -> (w: CGFloat, h: CGFloat) { (max(1, size.width - left - right), max(1, size.height - top - bottom)) }
     static func barWidth(colW: CGFloat) -> CGFloat { min(24.0, colW * 0.56) }
 }
@@ -183,11 +184,9 @@ struct TimingExplorer: View {
     private func verticalScheduleChart(palette: (light: Color, normal: Color, high: Color, peak: Color)) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             WeekdayScheduleCanvas(
-                hours: distribution.hours, maxHour: distribution.maxHour, capsuleThreshold: distribution.capsuleThreshold,
-                peakDay: distribution.peakDay, peakHour: distribution.peakHour,
+                columns: distribution.scheduleColumns(light: palette.light, normal: palette.normal, high: palette.high),
                 dayLabels: (0..<7).map { L10n.weekdayShort($0, calendar: calendar) },
                 selectedDay: selectedDay, selectedHour: selectedHour, isDark: scheme == .dark,
-                lightColor: palette.light, normalColor: palette.normal, highColor: palette.high,
                 peakColor: palette.peak, entranceProgress: entranceProgress, focusProgress: isInspecting ? 1.0 : 0.0
             )
             .frame(height: 268)
@@ -248,7 +247,7 @@ struct TimingExplorer: View {
                 let norm: Float = distribution.maxHour > 0 ? Float(min(max(distribution.seconds(day: day, hour: rawHour) / distribution.maxHour, 0.2), 1.0)) : 0.25
                 TactileEngine.shared.dialTick(intensityNormalized: norm)
             }
-            isScrubbing = true
+            if !isScrubbing { isScrubbing = true }
             if selectedDay != day { selectedDay = day }
             if selectedHour != rawHour { selectedHour = rawHour }
         }
@@ -350,31 +349,69 @@ struct TimingExplorer: View {
     }
 }
 
+private struct ScheduleRun {
+    enum Fill {
+        case solid(Color, isPeak: Bool)
+        case gradient(Gradient, peakHours: [Int])
+    }
+    let hours: Range<Int>
+    let fill: Fill
+}
+
+private extension TimingDistribution {
+    // The animation changes geometry and opacity. Its frames share the same runs and colors.
+    func scheduleColumns(light: Color, normal: Color, high: Color) -> [[ScheduleRun]] {
+        let threshold = capsuleThreshold, scale = max(maxHour, 1)
+        let floorRatio = maxHour > 0 ? min(threshold / maxHour, 0.40) : 0.24
+        func tone(_ ratio: Double) -> Color {
+            let norm = min(max((ratio - floorRatio) / max(0.01, 0.88 - floorRatio), 0.0), 1.0)
+            return norm < 0.5
+                ? light.mix(with: normal, by: norm * 2.0, in: .perceptual)
+                : normal.mix(with: high, by: (norm - 0.5) * 2.0, in: .perceptual)
+        }
+
+        return (0..<7).map { day in
+            func ratio(_ hour: Int) -> Double { hours[day * 24 + hour] / scale }
+            func isPeak(_ hour: Int) -> Bool { (day == peakDay && hour == peakHour) || ratio(hour) >= 0.86 }
+            var runs: [ScheduleRun] = []
+            var hour = 0
+            while hour < 24 {
+                guard hours[day * 24 + hour] >= threshold else { hour += 1; continue }
+                let start = hour
+                repeat { hour += 1 } while hour < 24 && hours[day * 24 + hour] >= threshold
+                let range = start..<hour
+                if range.count == 1 {
+                    runs.append(ScheduleRun(hours: range, fill: .solid(tone(ratio(start)), isPeak: isPeak(start))))
+                } else {
+                    var stops: [Gradient.Stop] = []
+                    stops.reserveCapacity(range.count + 2)
+                    for h in range {
+                        let value = 0.22 * ratio(max(h - 1, start)) + 0.56 * ratio(h) + 0.22 * ratio(min(h + 1, hour - 1))
+                        let color = tone(value)
+                        if h == start { stops.append(.init(color: color, location: 0)) }
+                        stops.append(.init(color: color, location: (Double(h - start) + 0.5) / Double(range.count)))
+                        if h == hour - 1 { stops.append(.init(color: color, location: 1)) }
+                    }
+                    let fill = ScheduleRun.Fill.gradient(Gradient(stops: stops), peakHours: range.filter(isPeak))
+                    runs.append(ScheduleRun(hours: range, fill: fill))
+                }
+            }
+            return runs
+        }
+    }
+}
+
 private struct WeekdayScheduleCanvas: View, Animatable {
-    let hours: [Double]
-    let maxHour, capsuleThreshold: Double
-    let peakDay, peakHour: Int
+    let columns: [[ScheduleRun]]
     let dayLabels: [String]
     let selectedDay, selectedHour: Int?
     let isDark: Bool
-    let lightColor, normalColor, highColor, peakColor: Color
+    let peakColor: Color
     var entranceProgress, focusProgress: Double
 
     var animatableData: AnimatablePair<Double, Double> {
         get { AnimatablePair(entranceProgress, focusProgress) }
         set { (entranceProgress, focusProgress) = (newValue.first, newValue.second) }
-    }
-
-    private func continuousThemeColor(for ratio: Double) -> Color {
-        let floorRatio = maxHour > 0 ? min(capsuleThreshold / maxHour, 0.40) : 0.24
-        let norm = min(max((ratio - floorRatio) / max(0.01, 0.88 - floorRatio), 0.0), 1.0)
-        return norm < 0.5
-            ? lightColor.mix(with: normalColor, by: norm * 2.0, in: .perceptual)
-            : normalColor.mix(with: highColor, by: (norm - 0.5) * 2.0, in: .perceptual)
-    }
-
-    private func isPeakHour(day: Int, hour: Int, ratio: Double) -> Bool {
-        (day == peakDay && hour == peakHour) || ratio >= 0.86
     }
 
     var body: some View {
@@ -391,10 +428,10 @@ private struct WeekdayScheduleCanvas: View, Animatable {
             }
 
             var hGrid = Path()
-            for h in stride(from: 0, through: 24, by: 4) {
+            for (h, label) in SchedulePlotMetrics.hourTicks {
                 let y = top + CGFloat(h) / 24.0 * plot.h
                 hGrid.addLines([CGPoint(x: left, y: y), CGPoint(x: left + plot.w, y: y)])
-                context.draw(context.resolve(Text(String(format: "%02d:00", h)).font(.system(size: 10.5, weight: .medium)).monospacedDigit().foregroundStyle(axisTextColor)), at: CGPoint(x: size.width - 2, y: y), anchor: .trailing)
+                context.draw(context.resolve(Text(label).font(.system(size: 10.5, weight: .medium)).monospacedDigit().foregroundStyle(axisTextColor)), at: CGPoint(x: size.width - 2, y: y), anchor: .trailing)
             }
             context.stroke(hGrid, with: .color(horizontalLineColor), lineWidth: 0.75)
 
@@ -407,59 +444,35 @@ private struct WeekdayScheduleCanvas: View, Animatable {
             context.stroke(outerV, with: .color(horizontalLineColor), lineWidth: 0.75)
             context.stroke(innerV, with: .color(gridInk.opacity(isDark ? 0.11 : 0.085)), style: StrokeStyle(lineWidth: 0.75, dash: [2.5, 3.0]))
 
-            let effectiveMax = max(maxHour, 1.0)
-            for d in 0..<7 {
+            for d in columns.indices {
                 let cx = left + (CGFloat(d) + 0.5) * colW, x0 = cx - barW / 2.0, isColSelected = selectedDay == d
                 let colOpacity = selectedDay == nil ? 1.0 : (isColSelected ? 1.0 : max(0.28, 1.0 - 0.70 * focusProgress))
                 let easedP = 1.0 - pow(1.0 - min(max((entranceProgress * 1.28) - (Double(d) / 7.0) * 0.28, 0.0), 1.0), 3.0)
 
                 let dayTxt = context.resolve(Text(dayLabels.indices.contains(d) ? dayLabels[d] : "").font(.system(size: 11, weight: isColSelected ? .semibold : .medium)).foregroundStyle((isColSelected ? peakColor : axisTextColor).opacity(selectedDay == nil || isColSelected ? 1.0 : 0.7)))
                 context.draw(dayTxt, at: CGPoint(x: cx, y: size.height - 8), anchor: .center)
-                guard maxHour > 0, easedP > 0.01 else { continue }
-
-                var coreRuns: [(Int, Int)] = []
-                var coreStart: Int?
-                for h in 0...24 {
-                    if h < 24 && hours[d * 24 + h] >= capsuleThreshold {
-                        coreStart = coreStart ?? h
-                    } else if let s = coreStart {
-                        coreRuns.append((s, h))
-                        coreStart = nil
-                    }
-                }
+                guard !columns[d].isEmpty, easedP > 0.01 else { continue }
 
                 let peakGlowStrength = (selectedDay == nil || isColSelected) ? 1.0 : max(0.0, 1.0 - focusProgress)
-                for (s, e) in coreRuns {
-                    let runTop = top + CGFloat(s) * hourH, runBottom = top + CGFloat(e) * hourH
+                for run in columns[d] {
+                    let runTop = top + CGFloat(run.hours.lowerBound) * hourH, runBottom = top + CGFloat(run.hours.upperBound) * hourH
                     let fullH = max(5.0, (runBottom - runTop) - 2.0), animH = fullH * CGFloat(easedP)
                     let midY = runTop + 1.0 + fullH * 0.5
                     let capPath = Path(roundedRect: CGRect(x: x0, y: midY - animH * 0.5, width: barW, height: animH), cornerRadius: min(5.5, animH * 0.42))
-                    let runCount = max(1, e - s)
 
                     var layer = context
                     layer.opacity = colOpacity * easedP
                     layer.clip(to: capPath)
 
-                    if runCount == 1 {
-                        let ratio = hours[d * 24 + s] / effectiveMax
-                        layer.fill(capPath, with: .color((isPeakHour(day: d, hour: s, ratio: ratio) && peakGlowStrength > 0.5) ? peakColor : continuousThemeColor(for: ratio)))
-                    } else {
-                        var stops: [Gradient.Stop] = []
-                        stops.reserveCapacity(runCount + 2)
-                        for h in s..<e {
-                            let curr = hours[d * 24 + h] / effectiveMax
-                            let prev = h > s ? hours[d * 24 + (h - 1)] / effectiveMax : curr
-                            let next = h + 1 < e ? hours[d * 24 + (h + 1)] / effectiveMax : curr
-                            let tone = continuousThemeColor(for: 0.22 * prev + 0.56 * curr + 0.22 * next)
-                            if h == s { stops.append(.init(color: tone, location: 0.0)) }
-                            stops.append(.init(color: tone, location: (Double(h - s) + 0.5) / Double(runCount)))
-                            if h == e - 1 { stops.append(.init(color: tone, location: 1.0)) }
-                        }
-                        layer.fill(capPath, with: .linearGradient(Gradient(stops: stops), startPoint: CGPoint(x: cx, y: runTop), endPoint: CGPoint(x: cx, y: runBottom)))
+                    switch run.fill {
+                    case let .solid(tone, isPeak):
+                        layer.fill(capPath, with: .color(isPeak && peakGlowStrength > 0.5 ? peakColor : tone))
+                    case let .gradient(gradient, peakHours):
+                        layer.fill(capPath, with: .linearGradient(gradient, startPoint: CGPoint(x: cx, y: runTop), endPoint: CGPoint(x: cx, y: runBottom)))
 
-                        if peakGlowStrength > 0.02 {
+                        if !peakHours.isEmpty && peakGlowStrength > 0.02 {
                             let glowStops: [Gradient.Stop] = [.init(color: peakColor.opacity(0.0), location: 0.0), .init(color: peakColor.opacity(peakGlowStrength), location: 0.14), .init(color: peakColor.opacity(peakGlowStrength), location: 0.86), .init(color: peakColor.opacity(0.0), location: 1.0)]
-                            for h in s..<e where isPeakHour(day: d, hour: h, ratio: hours[d * 24 + h] / effectiveMax) {
+                            for h in peakHours {
                                 let bandTop = top + CGFloat(h) * hourH - 1.5, bandBottom = top + CGFloat(h + 1) * hourH + 1.5
                                 layer.fill(Path(CGRect(x: x0, y: bandTop, width: barW, height: bandBottom - bandTop)), with: .linearGradient(Gradient(stops: glowStops), startPoint: CGPoint(x: cx, y: bandTop), endPoint: CGPoint(x: cx, y: bandBottom)))
                             }

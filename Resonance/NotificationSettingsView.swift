@@ -159,7 +159,7 @@ struct NotificationSettingsView: View {
     }
 
     private func syncNow() {
-        center.scheduleSync(samples: store.samples, headphones: store.headphones, calendar: calendar)
+        center.scheduleSync(index: store.sampleIndex, headphones: store.headphones, calendar: calendar)
     }
 
     private func timeBinding(hour: WritableKeyPath<BriefingPreferences, Int>, minute: WritableKeyPath<BriefingPreferences, Int>) -> Binding<Date> {

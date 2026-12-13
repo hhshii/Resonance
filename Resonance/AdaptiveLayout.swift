@@ -17,6 +17,7 @@ enum AdaptiveWidthTier: Equatable, Sendable {
 
 struct AdaptiveLayoutContext: Equatable, Sendable {
     let width: CGFloat
+    var horizontalPadding: CGFloat = 18
     let useTwoColumns, isFoldActive, isCompactHeight: Bool
     var tier: AdaptiveWidthTier { useTwoColumns ? (width >= 940 ? .expanded : .medium) : .compact }
     var isWideUnfolded: Bool { useTwoColumns && !isFoldActive }
@@ -205,7 +206,7 @@ struct AdaptiveDashboardColumns<Content: View>: View {
             isAccessibilitySize: typeSize.isAccessibilitySize, foldMinX: metrics.foldMinX, foldMaxX: metrics.foldMaxX,
             isFoldActive: metrics.isFoldActive
         )
-        let context = AdaptiveLayoutContext(width: spec.effectiveInnerWidth, useTwoColumns: spec.useTwoColumns, isFoldActive: spec.isFoldActive, isCompactHeight: spec.isCompactHeight)
+        let context = AdaptiveLayoutContext(width: spec.effectiveInnerWidth, horizontalPadding: spec.horizontalPadding, useTwoColumns: spec.useTwoColumns, isFoldActive: spec.isFoldActive, isCompactHeight: spec.isCompactHeight)
         let colGap: CGFloat = spec.isExpanded ? max(columnSpacing, 22) : (spec.isCompactHeight ? min(columnSpacing, 14) : columnSpacing)
         let rowGap: CGFloat = spec.isExpanded ? max(rowSpacing, 20) : (spec.isCompactHeight ? min(rowSpacing, 14) : rowSpacing)
         let layout: AnyLayout = spec.useTwoColumns
