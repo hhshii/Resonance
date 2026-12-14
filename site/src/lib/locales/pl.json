@@ -1,0 +1,60 @@
+{
+  "titles": ["Resonance — Zobacz rytm swojego słuchania.","Polityka prywatności — Resonance","Pomoc i FAQ — Resonance"],
+  "brand": "Resonance",
+  "nav": {
+    "menu": "Nawigacja strony",
+    "overview": "Przegląd",
+    "privacy": "Prywatność",
+    "support": "Pomoc",
+    "appStore": "Pobierz",
+    "lang": "Zmień język",
+    "toggleTheme": "Zmień motyw"
+  },
+  "hero": {
+    "lines": ["Zobacz rytm","swojego słuchania."],
+    "lead": "Dane audio Apple Zdrowie, w pełni lokalnie.",
+    "slidePrompt": "Przesuń, aby odkryć",
+    "slideSuccess": "Odblokowano",
+    "primaryCta": "Pobierz",
+    "secondaryCta": "Poznaj architekturę prywatności",
+    "compatibility": "Wymaga iOS 18 lub iPadOS 18 albo nowszego",
+    "screenAlt": "Interaktywny podgląd aplikacji Resonance",
+    "metrics": ["Profili słuchawek","Profili słuchacza","Widżetów ekranu"],
+    "mock": ["Dane demo","Zakres dat",["Wszystko","30D","7D"],"Łączne odtwarzanie","Dni z odtwarzaniem"," dni","Na aktywny dzień","Pon–ndz","Najczęstsze słuchawki"]
+  },
+  "scrubLines": ["Bez ręcznego notowania. Bez zaczynania od zera.","Apple Zdrowie po cichu zapisywało lata Twojej historii słuchania w słuchawkach.","Resonance czyta dane lokalnie i usuwa nakładające się przedziały,","oblicza prawdziwe energetycznie ważone poziomy dźwięku,","i daje każdej parze słuchawek własną trwałą historię."],
+  "highlights": {
+    "title": "Najważniejsze funkcje.",
+    "galleryHint": "Przełączaj widoki lub testuj bezpośrednio na karcie",
+    "features": ["Ślad","Godziny","Słuchawki","Plakaty"],
+    "slide1": ["Lata odtwarzania.","Jasne na pierwszy rzut oka.","Od ostatnich 7 dni po wszystkie zapisy w Apple Zdrowie — nakładające się próbki są automatycznie łączone, więc sumy, trendy i 7-dniowa średnia pozostają krystalicznie czyste."," h","Łącznie w 759-dniowym zestawie demo","Czas poniżej 80 dB(A)"],
+    "heatmap": ["Roczny ślad słuchania","Mało","Dużo"," min/dzień","Dzienne odtwarzanie · demo","Wybierz dzień","Śr. 7-dniowa"],
+    "slide2": ["Tarcza dobowa 360°.","Odkryj złote godziny.","Wszystkie 24 godziny zebrane na jednej tarczy akustycznej. Stuknij lub przesuń po dowolnej godzinie, aby zobaczyć poranne dojazdy, bloki skupienia i późne wieczory."],
+    "presets": ["Rano 08:00","Popołudnie 15:00","Wieczór 21:00"],
+    "noData": "Brak danych",
+    "ofDayTpl": "{pct}% doby",
+    "personaTab": "Profil",
+    "persona": ["Szesnaście profili.","Twój sześciowymiarowy podpis akustyczny.","Obliczany lokalnie z rytmu dobowego, równoważnych decybeli, czasu sesji i wierności sprzętowi — pokazuje, jak naprawdę słuchasz.","Szczyt aktywności"],
+    "personaAxes": ["Rytm","Umiar","Noc","Wierność","Wytrwałość","Regularność"],
+    "personas": [["Poranny słuchacz","Stałe poranne rytuały przy spokojnym, wyważonym poziomie dźwięku."],["Aksamitny strażnik","Komfortowo mieści się w bezpiecznych normach WHO przy łagodnej głośności."],["Poeta zmierzchu","Głębokie, nieprzerwane wieczorne sesje, w których dźwięk wycisza otoczenie."],["Iskra sceny","Dynamiczne, pełne energii słuchanie na zmienianych parach słuchawek."]],
+    "gear": ["Których słuchawek używasz najczęściej?","Te cztery pary są uszeregowane według udziału w czasie odtwarzania z zestawu demo. Wybierz jedną, aby zobaczyć jej historię.","Szczytowa godzina","Równoważny poziom dźwięku","Od pierwszego do ostatniego wpisu"],
+    "poster": ["Plakaty akustyczne.","Opraw swój rok w dźwięk.","Łącz 5 układów z 5 dopracowanymi paletami. Każdy plakat powstaje lokalnie w wysokiej rozdzielczości i jest udostępniany wyłącznie przez systemowy arkusz iOS.","Motyw: ","861 h 04 m","Poranny słuchacz · Szczyt 08:00"],
+    "themes": ["Obsydian","Porcelana","Szafir","Zachód","Tytan"]
+  },
+  "privacy": {
+    "title": ["Twoje dane zdrowotne","nigdy nie opuszczają urządzenia."],
+    "subtitle": "Resonance działa w 100% offline: bez konta, bez serwerów dewelopera oraz bez jakichkolwiek SDK analitycznych i reklamowych. Wszystkie obliczenia i plakaty powstają lokalnie.",
+    "cards": [["Tylko odczyt","Apple Zdrowie","Prosi wyłącznie o odczyt Poziomów dźwięku w słuchawkach — nigdy nie zapisuje, nie edytuje ani nie usuwa danych."],["0 bajtów","Wysyłki do chmury","Wszystkie sumy, poziomy równoważne i wykresy są obliczane wyłącznie na Twoim urządzeniu."],["0 SDK","Brak trackerów","Zbudowana natywnie w SwiftUI, Swift Charts i Apple Zdrowie — zero zewnętrznych zależności."],["Twoja kontrola","Cofnij w każdej chwili","Wyłącz dostęp w dowolnym momencie w Ustawieniach; usunięcie aplikacji natychmiast czyści pamięć lokalną."]],
+    "meta": ["Przeczytaj pełną politykę prywatności","Ostatnia aktualizacja: 2026-11-25 · Zgodnie z wytycznymi Apple Zdrowie","5. Charakter wyłącznie informacyjny i kontakt: Czas odtwarzania, poziomy równoważne i udział ≥80 dB(A) służą wyłącznie osobistej orientacji i nie stanowią porady medycznej. Masz pytania? Napisz na"],
+    "sheet": ["Polityka prywatności Resonance","Obowiązuje i zaktualizowano: 2026-11-25","Resonance"," to działająca w 100% offline aplikacja ze statystykami słuchania w słuchawkach. Nigdy nie gromadzimy, nie przesyłamy, nie sprzedajemy ani nie udostępniamy żadnych danych osobowych ani zdrowotnych."],
+    "clauses": [["1. Do jakich danych uzyskujemy dostęp","Za Twoją wyraźną zgodą Resonance prosi wyłącznie o dostęp do odczytu zapisów Poziomów dźwięku w słuchawkach w Apple Zdrowie oraz powiązanych metadanych urządzeń (takich jak nazwa słuchawek i identyfikator modelu). Resonance nigdy nie zapisuje, nie zmienia ani nie usuwa wpisów w Apple Zdrowie."],["2. Przetwarzanie i przechowywanie lokalne","Wszystkie sumy odtwarzania, rozkłady 24-godzinne, trendy, energetycznie ważone poziomy dźwięku i udziały słuchawek są obliczane w 100% lokalnie na Twoim iPhonie lub iPadzie. W piaskownicy aplikacji pozostają wyłącznie podręczne podsumowania i ustawienia widoku — bez kont, serwerów ani synchronizacji w chmurze. Plakaty są przekazywane do arkusza udostępniania dopiero po stuknięciu Udostępnij."],["3. Zobowiązanie wobec Apple Zdrowie","Nigdy nie wykorzystujemy danych z Apple Zdrowie do reklam, marketingu, eksploracji danych ani udostępniania podmiotom trzecim. Resonance nie zawiera żadnych zewnętrznych narzędzi analitycznych, reklamowych ani sieciowych trackerów."],["4. Twoja kontrola i usuwanie danych","Dostęp do odczytu możesz cofnąć w dowolnej chwili w Ustawienia → Zdrowie → Dostęp do danych i urządzenia → Resonance. Usunięcie aplikacji natychmiast usuwa wszystkie lokalne pamięci podręczne i ustawienia."]]
+  },
+  "support": {
+    "header": ["Pomoc i FAQ.","Praktyczne wskazówki dotyczące uprawnień Apple Zdrowie, metodologii obliczeń i rozpoznawania urządzeń.","Nie widzisz jeszcze danych? 3 szybkie kroki"],
+    "quickSteps": [["Sprawdź próbki w Apple Zdrowie","Otwórz Apple Zdrowie → Przeglądaj → Słuch → Poziomy dźwięku w słuchawkach i upewnij się, że historia istnieje."],["Sprawdź uprawnienie odczytu","Przejdź do Ustawienia → Zdrowie → Dostęp do danych i urządzenia → Resonance i włącz dostęp do odczytu."],["Włącz Zdrowie w iCloud na iPadzie","Na iPadzie upewnij się, że opcja Zdrowie jest włączona w Ustawienia → Konto Apple → iCloud."]],
+    "faqs": [["Dlaczego nie widzę żadnych zapisów słuchania?","Pusty ekran nie musi oznaczać odrzuconej zgody. Sprawdź: (1) czy w Apple Zdrowie → Przeglądaj → Słuch → Poziomy dźwięku w słuchawkach są próbki; (2) czy w Ustawienia → Zdrowie → Dostęp do danych i urządzenia → Resonance włączono odczyt; (3) na iPadzie czy działa synchronizacja Zdrowia w iCloud."],["Dlaczego iOS może pytać o dostęp do sieci bezprzewodowej?","Resonance działa całkowicie offline i nie zawiera żadnego kodu sieciowego. W niektórych regionach iOS wyświetla domyślny monit przy pierwszym uruchomieniu — odmowa nie ma żadnego wpływu na funkcje aplikacji."],["Jak obliczane są czas odtwarzania i poziomy dźwięku?","Resonance zlicza zarejestrowane próbki aktywnego odtwarzania z Apple Zdrowie (nie sam czas noszenia). Nakładające się odcinki są usuwane, przerwy do 180 sekund łączą się w jedną sesję, a średni poziom liczy się energetycznie: 10 × log₁₀(Σ(t × 10^(dB/10)) / Σt)."],["Dlaczego widzę „Nieznane słuchawki” lub połączone urządzenia?","Grupowanie opiera się wyłącznie na metadanych zapisanych w Apple Zdrowie. Akcesoria bez identyfikatora modelu trafiają do „Nieznanych słuchawek” zamiast błędnie przypisywać czas iPhone’owi lub Apple Watchowi; dwie identyczne pary o tej samej nazwie mogą zostać połączone."]],
+    "contact": ["Masz pytanie lub model słuchawek do dodania?","Napisz bezpośrednio do twórcy — odpowiedź zwykle w ciągu 48 godzin.","Napisz e-mail","Kopiuj adres e-mail","Skopiuj powyższy adres e-mail ręcznie.","Skopiowano e-mail"],
+    "footer": ["1. Resonance analizuje zapisane w Apple Zdrowie próbki aktywnego odtwarzania (nie czas biernego noszenia). Poziomy równoważne i udział ≥80 dB(A) służą wyłącznie orientacji i nie są poradą medyczną.","2. Przedstawione liczby (861 h oraz udziały słuchawek) to syntetyczne dane demonstracyjne. „Cała historia” zaczyna się od najstarszej prawidłowej próbki zachowanej i dostępnej w Apple Zdrowie. Wymaga iOS 18 lub nowszego.","© 2026 Resonance","Przegląd","Prywatność","Pomoc","Kontakt"]
+  },
+  "minFmt": ["m","h","m",true]
+}

@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { OpticalGrid } from "@/components/OpticalBackdrops";
-import { GlassCard } from "@/components/liquid-glass/glass-card";
+import { GlassCard } from "@/components/GlassUI";
 import { useMediaQuery } from "@/hooks/use-media-query";
-import type { GlassUiCopy } from "@/lib/glass-copy";
+import type { SiteStrings } from "@/lib/i18n";
 
 const CENTER = 160;
 const RADIUS = 98;
@@ -21,7 +21,8 @@ function polygonPoints(values: readonly number[]): string {
     .join(" ");
 }
 
-export function AcousticPersonaSlide({ copy }: { copy: GlassUiCopy }) {
+export function AcousticPersonaSlide({ t }: { t: SiteStrings }) {
+  const copy = t.highlights;
   const [selectedIdx, setSelectedIdx] = useState(0);
   const active = copy.personas[selectedIdx];
   const reducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");

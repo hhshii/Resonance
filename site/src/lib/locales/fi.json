@@ -1,0 +1,60 @@
+{
+  "titles": ["Resonance — Näe kuuntelusi rytmi.","Tietosuojakäytäntö — Resonance","Tuki ja UKK — Resonance"],
+  "brand": "Resonance",
+  "nav": {
+    "menu": "Sivuston valikko",
+    "overview": "Yhteenveto",
+    "privacy": "Tietosuoja",
+    "support": "Tuki",
+    "appStore": "Lataa",
+    "lang": "Vaihda kieli",
+    "toggleTheme": "Vaihda teemaa"
+  },
+  "hero": {
+    "lines": ["Näe kuuntelusi","rytmi selkeästi."],
+    "lead": "Apple Terveys -ääni, täysin paikallisesti.",
+    "slidePrompt": "Tutki liu'uttamalla",
+    "slideSuccess": "Avattu",
+    "primaryCta": "Lataa",
+    "secondaryCta": "Tutustu tietosuojaan",
+    "compatibility": "Vaatii iOS 18:n tai iPadOS 18:n tai uudemman",
+    "screenAlt": "Resonancen interaktiivinen yleisnäkymä",
+    "metrics": ["Kuulokeprofiilia","Kuuntelupersoonaa","Koti-valikon widgettiä"],
+    "mock": ["Demodata","Aikaväli",["Kaikki","30 pv","7 pv"],"Kokonaistoisto","Aktiiviset päivät"," pv","Per aktiivipäivä","Ma–su","Käytetyimmät kuulokkeet"]
+  },
+  "scrubLines": ["Ei käsin kirjaamista. Ei alusta aloittamista.","Apple Terveys on tallentanut kuulokkeidesi äänihistoriaa hiljaa jo vuosien ajan.","Resonance lukee tiedot suoraan laitteessa ja poistaa päällekkäisyydet,","laskee todelliset energiapainotetut äänitasot,","ja antaa jokaiselle kuulokeparille oman pysyvän jälkensä."],
+  "highlights": {
+    "title": "Tutustu kohokohtiin.",
+    "galleryHint": "Vaihda näkymää tai kokeile suoraan kortin sisällä",
+    "features": ["Jälki","Tunneittain","Kuulokkeet","Julisteet"],
+    "slide1": ["Vuosien kuuntelu.","Selkeänä yhdellä silmäyksellä.","Viimeisestä 7 päivästä koko Apple Terveyden historiaan: päällekkäiset näytteet poistetaan automaattisesti, jotta summat, trendit ja 7 päivän keskiarvo pysyvät tarkkoina."," t","759 päivän demoaineisto yht.","Aika alle 80 dB(A)"],
+    "heatmap": ["Vuoden kuuntelujälki","Vähän","Paljon"," min/pv","Päivittäinen toisto · demo","Valitse päivä","7 pv ka."],
+    "slide2": ["360° kellotaulu.","Löydä kultaiset tuntisi.","Kaikki 24 tuntia yhdessä akustisessa kellotaulussa. Napauta tai liu'uta minkä tahansa tunnin yli paljastaaksesi työmatkat, keskittymisjaksot ja myöhäisillat."],
+    "presets": ["Aamu 08:00","Iltapäivä 15:00","Ilta 21:00"],
+    "noData": "Ei dataa",
+    "ofDayTpl": "{pct} % päivästä",
+    "personaTab": "Profiili",
+    "persona": ["Kuusitoista persoonaa.","Kuusiulotteinen äänisormenjälkesi.","Lasketaan paikallisesti vuorokausirytmistäsi, ekvivalenteista desibeleistä, jaksojen kestosta ja laiteuskollisuudesta — paljastaen, miten todella kuuntelet.","Huippuaika"],
+    "personaAxes": ["Rytmi","Maltti","Yöllisyys","Uskollisuus","Kestävyys","Tahti"],
+    "personas": [["Aamunkuuntelija","Säännölliset aamurituaalit rauhallisella ja hallitulla äänenvoimakkuudella."],["Samettivartija","Pysyy mukavasti WHO:n turvarajoissa hienovaraisella ja lempeällä äänenvoimakkuudella."],["Hämärän runoilija","Syvät, katkeamattomat myöhäisillan jaksot, joissa ääni rauhoittaa huoneen."],["Lavan sytyttäjä","Dynaamista ja energistä kuuntelua vaihtuvalla kuulokekokoelmalla."]],
+    "gear": ["Mitä kuulokkeita käytät eniten?","Nämä neljä paria on järjestetty demoaineiston toistoajan osuuden mukaan. Valitse yksi nähdäksesi sen historian.","Vilkkain tunti","Ekvivalentti äänitaso","Ensimmäisestä viimeiseen"],
+    "poster": ["Akustiset julisteet.","Kehystä vuotesi ääninä.","Yhdistä 5 asettelua ja 5 huolella valittua väripalettia. Jokainen juliste luodaan paikallisesti korkealla tarkkuudella ja jaetaan vain iOS:n Jakovalikosta.","Teema: ","861 t 04 m","Aamunkuuntelija · Huippu 08:00"],
+    "themes": ["Obsidiaani","Posliini","Safiiri","Auringonlasku","Titaani"]
+  },
+  "privacy": {
+    "title": ["Terveystietosi","eivät poistu laitteestasi."],
+    "subtitle": "Resonance on rakennettu 100 % paikalliseksi: ei tilejä, ei kehittäjän palvelimia eikä ainuttakaan analytiikka- tai mainos-SDK:ta. Kaikki laskenta ja julisteet tehdään laitteessa.",
+    "cards": [["Vain luku","Apple Terveys","Pyytää vain lukuoikeuden Kuulokkeiden äänitasoihin — ei koskaan kirjoita, muokkaa tai poista tietoja."],["0 tavua","Pilvilataukset","Kaikki summat, ekvivalentit äänitasot ja kaaviot lasketaan täysin paikallisesti laitteessasi."],["0 SDK:ta","Ei seurantaa","Toteutettu puhtaasti natiivisti SwiftUI:lla, Swift Chartsilla ja Apple Terveydellä — nolla ulkoista riippuvuutta."],["Sinun hallinta","Peru milloin vain","Poista käyttöoikeus milloin tahansa Asetuksissa; apin poistaminen tyhjentää paikalliset välimuistit heti."]],
+    "meta": ["Lue koko tietosuojakäytäntö","Päivitetty: 2026-11-25 · Apple Terveys -ohjeistuksen mukainen","5. Vain tiedoksi ja yhteystiedot: Toistoaika, ekvivalentit äänitasot ja ≥80 dB(A) -osuudet on tarkoitettu vain omaan seurantaan eivätkä ole lääketieteellistä neuvontaa. Kysyttävää? Lähetä sähköpostia:"],
+    "sheet": ["Resonancen tietosuojakäytäntö","Voimassa ja päivitetty: 2026-11-25","Resonance"," on 100 % offline-tilassa toimiva kuulokekuuntelun tilastosovellus. Emme koskaan kerää, siirrä, myy tai jaa henkilö- tai terveystietojasi."],
+    "clauses": [["1. Mitä tietoja luemme","Nimenomaisella luvallasi Resonance pyytää vain lukuoikeuden Apple Terveyden Kuulokkeiden äänitasot -merkintöihin ja niihin liittyviin laitteen metatietoihin (kuten kuulokkeiden nimi ja mallitunniste). Resonance ei koskaan kirjoita, muokkaa tai poista tietoja Apple Terveydessä."],["2. Paikallinen käsittely ja tallennus","Kaikki toistoajat, 24 tunnin jakaumat, trendit, energiapainotetut äänitasot ja kuulokeosuudet lasketaan 100 % paikallisesti iPhonessasi tai iPadissasi. Vain yhteenvetovälimuistit ja näkymäasetukset säilytetään apin hiekkalaatikossa — ei tilejä, palvelimia tai pilvisynkronointia. Jakojulisteet välitetään järjestelmän jakovalikkoon vain, kun napautat Jaa."],["3. Apple Terveys -sitoumus","Emme koskaan käytä Apple Terveyden tietoja mainontaan, markkinointiin, tiedonlouhintaan tai jakamiseen kolmansille osapuolille. Resonance ei sisällä kolmannen osapuolen analytiikkaa, mainoskirjastoja tai seurantakoodia."],["4. Hallinta ja tietojen poisto","Voit perua lukuoikeuden milloin tahansa kohdasta Asetukset → Terveys → Tietojen käyttö ja laitteet → Resonance. Apin poistaminen poistaa heti kaikki paikalliset välimuistit ja asetukset."]]
+  },
+  "support": {
+    "header": ["Tuki ja UKK.","Käytännön ohjeet Apple Terveys -lupiin, laskentamenetelmiin ja laitetunnistukseen.","Eikö tietoja näy vielä? 3 nopeaa tarkistusta"],
+    "quickSteps": [["Varmista Apple Terveyden näytteet","Avaa Apple Terveys → Selaa → Kuulo → Kuulokkeiden äänitasot ja tarkista, että historiaa löytyy."],["Tarkista lukuoikeus","Siirry kohtaan Asetukset → Terveys → Tietojen käyttö ja laitteet → Resonance ja varmista, että lukuoikeus on päällä."],["Ota iCloud-Terveys käyttöön iPadissa","Jos käytät iPadia, varmista että Terveys on päällä kohdassa Asetukset → Apple-tili → iCloud."]],
+    "faqs": [["Miksi en näe kuuntelumerkintöjä?","Tyhjä näkymä ei välttämättä tarkoita evättyä lupaa. Tarkista: (1) Apple Terveys → Selaa → Kuulo → Kuulokkeiden äänitasot sisältää näytteitä; (2) Asetukset → Terveys → Tietojen käyttö ja laitteet → Resonance -kohdassa lukuoikeus on päällä; (3) iPadissa iCloud-terveyssynkronointi on käytössä."],["Miksi iOS saattaa kysyä langattoman datan lupaa?","Resonance toimii täysin offline-tilassa eikä sisällä verkkokoodia. Tietyillä alueilla iOS näyttää oletuksena datakyselyn ensimmäisellä käynnistyksellä — sen hylkääminen ei vaikuta mihinkään toimintoon."],["Miten toistoaika ja äänitasot lasketaan?","Resonance mittaa Apple Terveyden tallentamia aktiivisia äänentoistonäytteitä (ei passiivista pitoaikaa). Päällekkäiset jaksot poistetaan, enintään 180 sekunnin tauot yhdistetään yhdeksi jaksoksi, ja keskitaso lasketaan aikapainotetulla akustisella energialla: 10 × log₁₀(Σ(t × 10^(dB/10)) / Σt)."],["Miksi näen ”Tuntemattomat kuulokkeet” tai yhdistettyjä laitteita?","Laitteiden ryhmittely perustuu pelkästään Apple Terveyteen tallennettuihin metatietoihin. Ilman mallitunnistetta olevat kuulokkeet näytetään Tuntemattomina kuulokkeina sen sijaan, että toisto liitettäisiin iPhoneen tai Apple Watchiin; kaksi identtistä saman nimistä paria voidaan yhdistää."]],
+    "contact": ["Kysymyksiä tai lisättävä kuulokemalli?","Laita sähköpostia suoraan kehittäjälle — vastaus yleensä 48 tunnin sisällä.","Lähetä sähköpostia","Kopioi sähköpostiosoite","Kopioi yllä oleva sähköpostiosoite käsin.","Osoite kopioitu"],
+    "footer": ["1. Resonance analysoi Apple Terveyden tallentamia äänentoistonäytteitä (ei passiivista pitoaikaa). Ekvivalentit äänitasot ja ≥80 dB(A) -osuudet ovat vain omaan seurantaan eivätkä korvaa lääketieteellistä arviota.","2. Näytetyt luvut (861 t ja laiteosuudet) ovat synteettistä demodataa. ”Koko historia” alkaa vanhimmasta Apple Terveydestä luettavasta kelvollisesta näytteestä. Vaatii iOS 18:n tai uudemman.","© 2026 Resonance","Yhteenveto","Tietosuoja","Tuki","Yhteys"]
+  },
+  "minFmt": ["m","t","m",true]
+}

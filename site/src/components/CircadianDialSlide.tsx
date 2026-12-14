@@ -2,7 +2,6 @@ import { useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEven
 import { OpticalGrid } from "@/components/OpticalBackdrops";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import type { SiteStrings } from "@/lib/i18n";
-import { observeEntrance } from "@/lib/observe-entrance";
 import { formatHourRange, GEAR_PROFILES } from "@/lib/showcase-data";
 
 const hourlyMinutes = GEAR_PROFILES[0].hourlyMinutes;
@@ -132,7 +131,7 @@ export function CircadianDialSlide({ t }: { t: SiteStrings }) {
       </div>
 
       <div className="relative z-10 flex w-full min-w-0 items-center justify-center">
-        <div ref={observeEntrance} data-highlight-visual role="slider" tabIndex={0} aria-labelledby="circadian-dial-title"
+        <div role="slider" tabIndex={0} aria-labelledby="circadian-dial-title"
           aria-valuemin={0} aria-valuemax={23} aria-valuenow={hour} aria-valuetext={`${formatHourRange(hour)}, ${duration}, ${share}`}
           onKeyDown={handleKey}
           className="relative aspect-square w-full max-w-[256px] rounded-full outline-offset-4 focus-visible:outline-2 focus-visible:outline-[#0071E3] sm:max-w-[296px]">

@@ -1,0 +1,60 @@
+{
+  "titles": ["Resonance — Lásd a hallgatásod ritmusát.","Adatvédelmi tájékoztató — Resonance","Támogatás és GYIK — Resonance"],
+  "brand": "Resonance",
+  "nav": {
+    "menu": "Oldalnavigáció",
+    "overview": "Áttekintés",
+    "privacy": "Adatvédelem",
+    "support": "Támogatás",
+    "appStore": "Letöltés",
+    "lang": "Nyelvváltás",
+    "toggleTheme": "Téma váltása"
+  },
+  "hero": {
+    "lines": ["Lásd a hallgatásod","valódi ritmusát."],
+    "lead": "Apple Egészség hangadatok, 100%-ban az eszközön.",
+    "slidePrompt": "Húzd el a felfedezéshez",
+    "slideSuccess": "Feloldva",
+    "primaryCta": "Letöltés",
+    "secondaryCta": "Adatvédelmi felépítés",
+    "compatibility": "iOS 18 vagy iPadOS 18, illetve újabb szükséges",
+    "screenAlt": "Resonance interaktív áttekintő előnézet",
+    "metrics": ["Fejhallgató-profil","Hallgatási profil","Főképernyő-widget"],
+    "mock": ["Demó adatok","Időszak",["Összes","30N","7N"],"Összes lejátszás","Aktív napok"," nap","Aktív napi átlag","H–V","Legtöbbet használt fejhallgató"]
+  },
+  "scrubLines": ["Nincs kézi naplózás. Nem kell elölről kezdened.","Az Apple Egészség csendben megőrizte évekre visszamenőleg a fejhallgatós hangadataidat.","A Resonance helyben olvassa be és kiszűri az átfedő szakaszokat,","kiszámítja a valódi energia-súlyozott hangszinteket,","és minden egyes fejhallgatódnak saját, maradandó archívumot ad."],
+  "highlights": {
+    "title": "Főbb funkciók.",
+    "galleryHint": "Válts nézetet, vagy próbáld ki közvetlenül az egyes kártyákat",
+    "features": ["Lábnyom","Óránként","Fejhallgatók","Poszterek"],
+    "slide1": ["Évek hallgatása.","Átláthatóan, egy pillantásra.","Az elmúlt 7 naptól az Apple Egészség minden elérhető bejegyzéséig az átfedő minták automatikusan szűrődnek, így az összegzések, napi trendek és a 7 napos átlag is pontos marad."," óra","759 napos demó adatkészlet összesen","80 dB(A) alatti idő aránya"],
+    "heatmap": ["Éves hallgatási lábnyom","Kevés","Sok"," perc/nap","Napi lejátszás · demó","Válassz napot","7 napos átlag"],
+    "slide2": ["360°-os napszaki tárcsa.","Találd meg az aranyóráidat.","Mind a 24 óra egyetlen akusztikus tárcsán. Koppints vagy húzd végig az ujjad bármelyik órán, és fedezd fel a reggeli ingázást, fókuszblokkokat és éjszakai hallgatásokat."],
+    "presets": ["Reggel 08:00","Délután 15:00","Este 21:00"],
+    "noData": "Nincs adat",
+    "ofDayTpl": "A nap {pct}%-a",
+    "personaTab": "Profil",
+    "persona": ["Tizenhat archetípus.","Hatdimenziós akusztikus ujjlenyomatod.","Helyben számítva a napszaki ritmusod, egyenértékű decibelszinted, kitartásod és eszközhűséged alapján – megmutatva, hogyan hallgatsz valójában.","Aktív sáv"],
+    "personaAxes": ["Ritmus","Mérséklet","Éjszaka","Hűség","Kitartás","Ütem"],
+    "personas": [["Hajnali hallgató","Következetes reggeli rituálék nyugodt, kiegyensúlyozott hangerővel."],["Bársony őrző","Kényelmesen a WHO biztonságos tartományán belül marad lágy, kifinomult hangerővel."],["Alkonyati költő","Mély, megszakítás nélküli késő esti alkalmak, amikor a hang lelassítja a szobát."],["Színpadgyújtó","Dinamikus, energikus hallgatás váltogatott fejhallgató-gyűjteménnyel."]],
+    "gear": ["Melyik fejhallgatót használod a legtöbbet?","Ez a négy fejhallgató a demó lejátszási időaránya szerint rangsorolva szerepel. Válassz egyet a részletes előzményeihez.","Legaktívabb óra","Egyenértékű hangszint","Első és utolsó adat"],
+    "poster": ["Akusztikus poszterek.","Keretezd be az éved hangját.","Kombinálj 5 elrendezést 5 válogatott színpalettával. Minden poszter helyben, nagy felbontásban készül el, és csak akkor osztódik meg, amikor megnyitod az iOS megosztási lapját.","Téma: ","861ó 04p","Reggeli hallgató · 08:00 csúcs"],
+    "themes": ["Obszidián","Porcelán","Zafír","Naplemente","Titán"]
+  },
+  "privacy": {
+    "title": ["Az egészségügyi adataid","soha nem hagyják el az eszközödet."],
+    "subtitle": "A Resonance 100%-ban offline működik: nincs fiók, nincsenek fejlesztői szerverek, és nulla elemző vagy hirdetési SDK. Minden számítás és poszterkészítés helyben történik.",
+    "cards": [["Csak olvasás","Apple Egészség","Kizárólag olvasási engedélyt kér a Fejhallgató hangszintjei adathoz — soha nem ír, nem módosít és nem töröl."],["0 bájt","Felhőfeltöltés","Minden összegzés, egyenértékű hangszint és diagram kizárólag az eszközödön számolódik ki."],["0 SDK","Külső követők","Natív módon, SwiftUI-val, Swift Charts-szal és az Apple Egészség felületével építve — külső csomagok nélkül."],["A tiéd","Bármikor visszavonható","A hozzáférést bármikor kikapcsolhatod a Beállításokban; az app törlése azonnal eltávolítja a helyi gyorsítótárat."]],
+    "meta": ["Teljes adatvédelmi tájékoztató","Utolsó frissítés: 2026-11-25 · Az Apple Egészség irányelveivel összhangban","5. Kizárólag tájékoztató jellegű adatok és kapcsolat: A lejátszási idő, az egyenértékű hangszint és a ≥80 dB(A) arány csak személyes tájékozódásra szolgál, és nem minősül orvosi tanácsnak. Kérdés esetén írj ide:"],
+    "sheet": ["Resonance adatvédelmi tájékoztató","Hatálybalépés és frissítés: 2026-11-25","A Resonance"," egy 100%-ban offline fejhallgatós hallgatásstatisztikai alkalmazás. Soha nem gyűjtjük, nem továbbítjuk, nem értékesítjük és nem osztjuk meg személyes vagy egészségügyi adataidat."],
+    "clauses": [["1. Milyen adatokat olvasunk","Kifejezett engedélyeddel a Resonance csak olvasási hozzáférést kér az Apple Egészség Fejhallgató hangszintjei adataihoz és a hozzájuk tartozó eszköz-metaadatokhoz (például fejhallgató neve és modellazonosítója). A Resonance soha nem ír, nem módosít és nem töröl bejegyzéseket az Apple Egészségben."],["2. Helyi feldolgozás és tárolás","Minden lejátszási összesítés, 24 órás eloszlás, trend, energia-súlyozott hangszint és eszközarány 100%-ban helyben, az iPhone-odon vagy iPadeden számítódik ki. Csak összefoglaló gyorsítótárak és beállítások maradnak az app homokozójában — nincs fiók, szerver vagy felhőszinkron. A poszterek csak akkor kerülnek a rendszer megosztási lapjára, ha a Megosztás gombra koppintasz."],["3. Apple Egészség adatvédelmi vállalás","Az Apple Egészségből származó adatokat soha nem használjuk hirdetésre, marketingre, adatbányászatra vagy harmadik féllel való megosztásra. A Resonance nem tartalmaz külső elemző-, hirdetési vagy hálózati követőkódot."],["4. Ellenőrzés és törlés","Az olvasási hozzáférést bármikor visszavonhatod a Beállítások → Egészség → Adathozzáférés és eszközök → Resonance menüpontban. Az alkalmazás törlése azonnal eltávolítja az összes helyi gyorsítótárat és beállítást."]]
+  },
+  "support": {
+    "header": ["Támogatás és GYIK.","Gyakorlati tudnivalók az Apple Egészség engedélyeiről, a számítási módszerről és az eszközfelismerésről.","Még nem látszanak adatok? 3 gyors ellenőrzés"],
+    "quickSteps": [["Ellenőrizd az Apple Egészség mintáit","Nyisd meg az Apple Egészség → Böngészés → Hallás → Fejhallgató hangszintjei részt, és ellenőrizd, vannak-e rögzített előzmények."],["Ellenőrizd az olvasási engedélyt","Lépj a Beállítások → Egészség → Adathozzáférés és eszközök → Resonance menüpontba, és ellenőrizd, hogy az olvasási hozzáférés aktív."],["Engedélyezd az iCloud Egészséget iPaden","Ha iPaden nézed, a Beállítások → Apple-fiók → iCloud alatt kapcsold be az Egészség szinkronizálást."]],
+    "faqs": [["Miért nem látok hallgatási adatokat?","Az üres nézet nem feltétlenül jelent megtagadott engedélyt. Ellenőrizd: (1) az Apple Egészség → Böngészés → Hallás → Fejhallgató hangszintjei tartalmaz-e mintákat; (2) a Beállítások → Egészség → Adathozzáférés és eszközök → Resonance alatt be van-e kapcsolva az olvasás; (3) iPaden aktív-e az iCloud Egészség-szinkron."],["Miért kérhet az iOS vezeték nélküli adathozzáférést?","A Resonance teljesen offline működik, és nem tartalmaz hálózati kódot. Egyes régiókban az iOS első indításkor alapértelmezett hálózati engedélykérést jelenít meg — elutasítása semmilyen funkciót nem befolyásol."],["Hogyan számítódik a lejátszási idő és a hangszint?","A Resonance az Apple Egészségben rögzített aktív hanglejátszási mintákat méri (nem a passzív viselési időt). Az átfedő szakaszokat kiszűri, a legfeljebb 180 másodperces szüneteket egy alkalommá vonja össze, az átlagos hangszintet pedig idővel súlyozott akusztikus energiával számolja: 10 × log₁₀(Σ(t × 10^(dB/10)) / Σt)."],["Miért jelenik meg „Ismeretlen fejhallgató” vagy összevont eszköz?","Az eszközök csoportosítása kizárólag az Apple Egészségbe írt metaadatokon alapul. Modellazonosító nélküli kiegészítők Ismeretlen fejhallgatóként jelennek meg ahelyett, hogy az iPhone-hoz vagy Apple Watch-hoz sorolnánk őket; két azonos nevű, egyforma modell összevonódhat."]],
+    "contact": ["Kérdésed van, vagy hiányzik egy fejhallgató-modell?","Írj közvetlenül a fejlesztőnek — általában 48 órán belül válaszol.","E-mail a fejlesztőnek","E-mail cím másolása","Másold ki kézzel a fenti e-mail címet.","E-mail cím másolva"],
+    "footer": ["1. A Resonance az Apple Egészségben rögzített aktív hanglejátszási mintákat elemzi (nem a passzív viselési időt). Az egyenértékű hangszintek és a ≥80 dB(A) arányok csak személyes tájékoztatásra szolgálnak, és nem helyettesítik az orvosi tanácsadást.","2. A bemutatott számok (861 óra és fejhallgató-arányok) szintetikus demó adatok. A „Teljes előzmény” az Apple Egészségben jelenleg megőrzött és olvasható legkorábbi érvényes mintától indul. iOS 18 vagy újabb szükséges.","© 2026 Resonance","Áttekintés","Adatvédelem","Támogatás","Kapcsolat"]
+  },
+  "minFmt": ["p","ó","p",true]
+}

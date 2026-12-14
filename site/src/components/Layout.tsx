@@ -1,33 +1,20 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { flushSync } from "react-dom";
 import { Check, Globe, Menu, Moon, Sun } from "lucide-react";
 import { Link, Outlet, useLocation, useNavigate, useNavigationType } from "react-router";
+import { transitionPage } from "@/components/GlassUI";
 import { RailRivet } from "@/components/OpticalBackdrops";
-import { isSweepPlaying, sweepFrom, sweepPage, type SweepOptions } from "@/components/liquid-glass/glass-sweep";
-import { GLASS_COPY } from "@/lib/glass-copy";
-import { LOCALE_OPTIONS, STRINGS, type LocaleCode } from "@/lib/i18n";
+import { LOCALE_OPTIONS, type LocaleCode, type SiteStrings } from "@/lib/i18n";
 import { APP_STORE_URL, CONTACT_EMAIL } from "@/lib/showcase-data";
 import { useSiteTheme } from "@/lib/theme";
 
-// Liquid Glass UI's theme sweep (MIT), with its destination palettes.
-const themeTurn = {
-  look: "band", gather: 620, hold: 1, strike: 1, snap: 440, release: 220,
-  run: 2700, tight: 28, curve: 0.12, alpha: 1.1, brightness: 1.15, dim: 1.15,
-  swell: 0.15, tones: 0, soft: 1.2, dusk: 0.09,
-} satisfies NonNullable<SweepOptions["tune"]>;
-
-const themePalettes = {
-  dark: { a: [0.6845, 0.4668, 0.5485], b: [0.3523, 0.3275, 0.4449], c: [0.5, 0.5, 0.5], d: [0.8777, 0.2144, 0.525] },
-  light: { a: [0.2145, 0.5587, 0.8347], b: [0.258, 0.2285, 0.173], c: [0.5, 0.5, 0.5], d: [0.3511, 0.9302, 0.6401] },
-} satisfies Record<"dark" | "light", NonNullable<NonNullable<SweepOptions["tune"]>["palette"]>>;
-
 interface SiteLayoutProps {
   locale: LocaleCode;
+  t: SiteStrings;
   onSelectLocale: (code: LocaleCode) => void;
   unlocked: boolean;
 }
 
-export function SiteLayout({ locale, onSelectLocale, unlocked }: SiteLayoutProps) {
+export function SiteLayout({ locale, t, onSelectLocale, unlocked }: SiteLayoutProps) {
   const { pathname, hash, key } = useLocation();
   const navigate = useNavigate();
   const navigationType = useNavigationType();
@@ -35,8 +22,6 @@ export function SiteLayout({ locale, onSelectLocale, unlocked }: SiteLayoutProps
   const positions = useRef(new Map<string, number>());
   const contentRef = useRef<HTMLDivElement>(null);
   const mainRef = useRef<HTMLElement>(null);
-  const t = STRINGS[locale];
-  const glassCopy = GLASS_COPY[locale];
   const { theme, toggleTheme } = useSiteTheme();
   const currentLocaleOpt = LOCALE_OPTIONS.find((o) => o.code === locale) ?? LOCALE_OPTIONS[0];
 
@@ -46,29 +31,7 @@ export function SiteLayout({ locale, onSelectLocale, unlocked }: SiteLayoutProps
   const langMenuRef = useRef<HTMLDivElement>(null);
   const mobileMenuRef = useRef<HTMLDivElement>(null);
 
-  function turnTheme(button: HTMLButtonElement) {
-    if (isSweepPlaying()) return;
-    const next = theme === "dark" ? "light" : "dark";
-    const { at, keep, above } = sweepFrom(button, "center");
-    const change = () => {
-      flushSync(toggleTheme);
-      const settleColors = new ResizeObserver(() => {
-        settleColors.disconnect();
-        for (const animation of document.getAnimations()) {
-          if (animation instanceof CSSTransition && animation.playState === "running" && animation.transitionProperty.endsWith("color")) {
-            animation.finish();
-          }
-        }
-      });
-      settleColors.observe(document.documentElement);
-    };
-    const played = sweepPage({
-      at, keep, above, from: "top", colors: null,
-      tune: { ...themeTurn, palette: themePalettes[next] },
-      work: Promise.resolve(), change,
-    });
-    if (!played) change();
-  }
+  const turnTheme = (button: HTMLButtonElement) => transitionPage(button, toggleTheme);
 
   useLayoutEffect(() => {
     const previous = history.scrollRestoration;
@@ -217,7 +180,7 @@ export function SiteLayout({ locale, onSelectLocale, unlocked }: SiteLayoutProps
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <button
               type="button"
-              aria-label={glassCopy.toggleTheme}
+              aria-label={t.nav.toggleTheme}
               onClick={(event) => turnTheme(event.currentTarget)}
               className={`inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full border transition-colors ${iconBtnClass}`}
             >

@@ -2,12 +2,11 @@ import { useEffect } from "react";
 import { Lock } from "lucide-react";
 import { PrivacyCardsGrid } from "@/components/AppleEffects";
 import { AcousticAtmosphere, OpticalGrid, RailRivet } from "@/components/OpticalBackdrops";
-import { GlassCard } from "@/components/liquid-glass/glass-card";
-import { STRINGS, type LocaleCode } from "@/lib/i18n";
+import { GlassCard } from "@/components/GlassUI";
+import type { SiteStrings } from "@/lib/i18n";
 import { CONTACT_EMAIL } from "@/lib/showcase-data";
 
-export function PrivacyPage({ locale }: { locale: LocaleCode }) {
-  const t = STRINGS[locale];
+export function PrivacyPage({ t }: { t: SiteStrings }) {
   useEffect(() => { document.title = t.privacyPageTitle; }, [t.privacyPageTitle]);
 
   return (

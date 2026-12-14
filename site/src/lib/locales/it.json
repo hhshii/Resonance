@@ -1,0 +1,60 @@
+{
+  "titles": ["Resonance — Osserva il ritmo del tuo ascolto.","Informativa sulla privacy — Resonance","Supporto e FAQ — Resonance"],
+  "brand": "Resonance",
+  "nav": {
+    "menu": "Navigazione del sito",
+    "overview": "Panoramica",
+    "privacy": "Privacy",
+    "support": "Supporto",
+    "appStore": "Scarica",
+    "lang": "Cambia lingua",
+    "toggleTheme": "Cambia tema"
+  },
+  "hero": {
+    "lines": ["Osserva il ritmo","del tuo ascolto."],
+    "lead": "Audio di Apple Salute, solo sul dispositivo.",
+    "slidePrompt": "Scorri per esplorare",
+    "slideSuccess": "Sbloccato",
+    "primaryCta": "Scarica",
+    "secondaryCta": "Scopri l’architettura privacy",
+    "compatibility": "Richiede iOS 18 o iPadOS 18 o versioni successive",
+    "screenAlt": "Anteprima interattiva della panoramica di Resonance",
+    "metrics": ["Profili cuffie","Profili d’ascolto","Widget Home"],
+    "mock": ["Dati demo","Intervallo",["Tutto","30G","7G"],"Ascolto totale","Giorni con ascolto"," giorni","Per giorno attivo","Lun–Dom","Cuffie più usate"]
+  },
+  "scrubLines": ["Nessuna registrazione manuale. Non si riparte da zero.","Apple Salute custodisce in silenzio anni di cronologia audio delle tue cuffie.","Resonance legge tutto in locale sul dispositivo ed elimina gli intervalli sovrapposti,","calcola livelli sonori equivalenti ponderati sull’energia","e dedica a ogni paio di cuffie il suo archivio personale."],
+  "highlights": {
+    "title": "In evidenza.",
+    "galleryHint": "Cambia vista o interagisci direttamente in ogni scheda",
+    "features": ["Impronta","Per ora","Cuffie","Poster"],
+    "slide1": ["Anni di ascolto.","Chiari a colpo d’occhio.","Dagli ultimi 7 giorni a tutta la cronologia disponibile in Apple Salute: i campioni sovrapposti vengono deduplicati automaticamente per mantenere precisi totali, andamenti e media a 7 giorni."," h","Totale dataset demo di 759 giorni","Tempo sotto gli 80 dB(A)"],
+    "heatmap": ["Impronta annuale di ascolto","Poco","Molto"," min/g","Ascolto giornaliero · demo","Scegli un giorno","Media 7 giorni"],
+    "slide2": ["Quadrante circadiano 360°.","Trova le tue ore d’oro.","Tutte le 24 ore racchiuse in un unico quadrante acustico. Tocca o scorri qualsiasi tacca oraria per scoprire spostamenti mattutini, blocchi di concentrazione e sessioni notturne."],
+    "presets": ["Mattina 08:00","Pomeriggio 15:00","Sera 21:00"],
+    "noData": "Nessun dato",
+    "ofDayTpl": "{pct}% del giorno",
+    "personaTab": "Profilo",
+    "persona": ["Sedici profili.","La tua firma acustica su sei assi.","Calcolata in locale dal ritmo circadiano, dai decibel equivalenti, dalla durata delle sessioni e dalla fedeltà alle tue cuffie — per raccontare come ascolti davvero.","Fascia di picco"],
+    "personaAxes": ["Ritmo","Misura","Notte","Fedeltà","Durata","Costanza"],
+    "personas": [["Voce dell’Alba","Rituali mattutini costanti con livelli acustici calmi e misurati."],["Custode di Velluto","Resta entro le soglie sicure OMS con un volume garbato e raffinato."],["Poeta del Crepuscolo","Sessioni serali profonde e continue in cui il suono rallenta la stanza."],["Scintilla da Palco","Ascolto dinamico ed energico alternando una collezione di cuffie diverse."]],
+    "gear": ["Quali cuffie usi di più?","Questi quattro modelli sono ordinati per quota di riproduzione nei dati demo. Selezionane uno per esplorarne la cronologia.","Ora più attiva","Livello sonoro equivalente","Dal primo all’ultimo dato"],
+    "poster": ["Poster acustici.","Incornicia il tuo anno in musica.","Combina 5 layout con 5 palette curate. Ogni poster è generato in locale ad alta risoluzione e condiviso solo quando apri il menu di condivisione di iOS.","Tema: ","861h 04m","Ascoltatore mattutino · Picco 08:00"],
+    "themes": ["Ossidiana","Porcellana","Zaffiro","Tramonto","Titanio"]
+  },
+  "privacy": {
+    "title": ["I tuoi dati sanitari","non lasciano mai il dispositivo."],
+    "subtitle": "Resonance funziona al 100% offline: nessun account, nessun server dello sviluppatore e zero SDK di analisi o pubblicità. Ogni calcolo e ogni poster vengono elaborati in locale.",
+    "cards": [["Sola lettura","Apple Salute","Richiede solo l’accesso in lettura ai Livelli audio cuffie: non scrive, modifica né elimina mai i dati di Salute."],["0 Byte","Invii sul cloud","Totali, livelli sonori equivalenti e grafici sono calcolati esclusivamente sul tuo dispositivo."],["0 SDK","Tracker di terze parti","Sviluppata in modo nativo con SwiftUI, Swift Charts e le API Apple Salute — zero dipendenze esterne."],["Tuo controllo","Revoca quando vuoi","Disattiva l’accesso in qualsiasi momento da Impostazioni; eliminare l’app cancella subito la cache locale."]],
+    "meta": ["Leggi l’informativa completa","Ultimo aggiornamento: 2026-11-25 · Conforme alle linee guida di Apple Salute","5. Solo a scopo informativo e contatti: durata di riproduzione, livelli sonori equivalenti e quote ≥80 dB(A) sono forniti esclusivamente a titolo informativo personale e non costituiscono consulenza medica. Domande? Scrivi a"],
+    "sheet": ["Informativa sulla privacy di Resonance","In vigore e aggiornata al: 2026-11-25","Resonance"," è un’app di statistiche d’ascolto in cuffia 100% offline. Non raccogliamo, trasmettiamo, vendiamo né condividiamo alcun dato personale o sanitario."],
+    "clauses": [["1. Dati a cui accediamo","Con la tua autorizzazione esplicita, Resonance richiede l’accesso in sola lettura ai dati Livelli audio cuffie di Apple Salute e ai relativi metadati del dispositivo (nome e codice modello). Resonance non scrive, modifica né elimina mai alcun dato in Apple Salute."],["2. Elaborazione e archiviazione sul dispositivo","Tutti i totali, le distribuzioni 24 ore, gli andamenti, i livelli sonori ponderati sull’energia e le quote per cuffia sono calcolati al 100% localmente su iPhone o iPad. Solo cache riassuntive e preferenze restano nella sandbox dell’app: nessun account, server o sincronizzazione cloud. I poster vengono passati al menu Condividi di sistema solo quando tocchi Condividi."],["3. Impegno verso Apple Salute","Non utilizziamo mai i dati di Apple Salute per pubblicità, marketing, data mining o condivisione con terze parti. Resonance non contiene SDK di analisi, framework pubblicitari né tracker di rete."],["4. Controllo ed eliminazione","Puoi revocare l’accesso in lettura in qualsiasi momento da Impostazioni → Salute → Accesso dati e dispositivi → Resonance. L’eliminazione dell’app rimuove immediatamente tutte le cache e preferenze locali."]]
+  },
+  "support": {
+    "header": ["Supporto e FAQ.","Indicazioni pratiche sui permessi di Apple Salute, sulla metodologia di calcolo e sul riconoscimento delle cuffie.","Nessun dato visibile? 3 controlli rapidi"],
+    "quickSteps": [["Verifica i dati in Apple Salute","Apri Apple Salute → Sfoglia → Udito → Livelli audio cuffie per assicurarti che esistano registrazioni."],["Controlla l’accesso in lettura","Vai in Impostazioni → Salute → Accesso dati e dispositivi → Resonance e verifica che la lettura sia attiva."],["Attiva Salute su iCloud su iPad","Se usi iPad, verifica che Salute sia attivo in Impostazioni → Account Apple → iCloud."]],
+    "faqs": [["Perché non vedo alcuna registrazione di ascolto?","Una schermata vuota non indica necessariamente un permesso negato. Verifica che: (1) Apple Salute → Sfoglia → Udito → Livelli audio cuffie contenga campioni; (2) Impostazioni → Salute → Accesso dati e dispositivi → Resonance abbia l’accesso in lettura attivo; (3) su iPad sia attiva la sincronizzazione iCloud di Salute."],["Perché iOS può chiedere l’accesso ai dati wireless?","Resonance funziona completamente offline e non include codice di rete. In alcune aree geografiche iOS mostra un avviso predefinito al primo avvio: rifiutarlo non influisce su alcuna funzione."],["Come vengono calcolati durata di riproduzione e livelli sonori?","Resonance misura i campioni di riproduzione audio registrati in Apple Salute (non il tempo di indossamento passivo). Gli intervalli sovrapposti vengono deduplicati, le pause fino a 180 secondi si uniscono in un’unica sessione e il volume medio usa l’energia acustica ponderata nel tempo: 10 × log₁₀(Σ(t × 10^(dB/10)) / Σt)."],["Perché vedo «Cuffie sconosciute» o dispositivi accorpati?","Il raggruppamento si basa esclusivamente sui metadati salvati in Apple Salute. Gli accessori privi di identificativo modello appaiono come Cuffie sconosciute anziché attribuire l’ascolto ad iPhone o Apple Watch; due paia identiche con lo stesso nome possono essere unite."]],
+    "contact": ["Domande o un modello di cuffie da aggiungere?","Scrivi direttamente allo sviluppatore — di solito risponde entro 48 ore.","Scrivi allo sviluppatore","Copia indirizzo email","Copia manualmente l’indirizzo email qui sopra.","Email copiata"],
+    "footer": ["1. Resonance analizza i campioni di riproduzione audio registrati in Apple Salute (non il tempo di indossamento passivo). Livelli sonori equivalenti e quote ≥80 dB(A) sono solo un riferimento personale e non costituiscono consulenza medica.","2. I valori mostrati (861 h e quote per cuffia) sono dati demo sintetici. «Tutta la cronologia» parte dal primo campione valido attualmente conservato e leggibile in Apple Salute. Richiede iOS 18 o versioni successive.","© 2026 Resonance","Panoramica","Privacy","Supporto","Contatti"]
+  },
+  "minFmt": ["m","h","m",true]
+}

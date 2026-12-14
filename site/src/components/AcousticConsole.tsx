@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { AcousticAtmosphere, OpticalGrid } from "@/components/OpticalBackdrops";
-import { GlassCard } from "@/components/liquid-glass/glass-card";
-import { GlassTabs } from "@/components/liquid-glass/glass-tabs";
+import { GlassCard, GlassTabs } from "@/components/GlassUI";
 import type { SiteStrings } from "@/lib/i18n";
 import { ALL_HISTORY_DEMO, GEAR_PROFILES } from "@/lib/showcase-data";
 
@@ -78,7 +77,7 @@ export function AcousticConsole({ t }: { t: SiteStrings }) {
           />
         </div>
 
-        <GlassCard refract={false} tint={0.76} blur={4} className="rounded-[28px] p-5 sm:p-6">
+        <GlassCard tint={0.76} blur={4} className="rounded-[28px] p-5 sm:p-6">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div aria-live="polite" aria-atomic="true">
               <p className="text-[12px] font-medium text-(--fg-muted)">{labels.totalLabel}</p>
@@ -121,7 +120,7 @@ export function AcousticConsole({ t }: { t: SiteStrings }) {
           </dl>
         </GlassCard>
 
-        <GlassCard refract={false} tint={0.74} blur={4} className="flex items-center gap-4 rounded-[24px] p-4 sm:p-5">
+        <GlassCard tint={0.74} blur={4} className="flex items-center gap-4 rounded-[24px] p-4 sm:p-5">
           <img src={topGear.image} alt="" className="size-16 shrink-0 object-contain sm:size-[72px]" />
           <div className="min-w-0 flex-1">
             <div className="flex items-baseline justify-between gap-2">

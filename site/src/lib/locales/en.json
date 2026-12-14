@@ -1,0 +1,60 @@
+{
+  "titles": ["Resonance — See the rhythm of your listening.","Privacy Policy — Resonance","Support & FAQ — Resonance"],
+  "brand": "Resonance",
+  "nav": {
+    "menu": "Site navigation",
+    "overview": "Overview",
+    "privacy": "Privacy",
+    "support": "Support",
+    "appStore": "Download",
+    "lang": "Switch language",
+    "toggleTheme": "Toggle theme"
+  },
+  "hero": {
+    "lines": ["See the rhythm","of your listening."],
+    "lead": "Apple Health audio, all on-device.",
+    "slidePrompt": "Slide to explore",
+    "slideSuccess": "Unlocked",
+    "primaryCta": "Download",
+    "secondaryCta": "Explore privacy architecture",
+    "compatibility": "Requires iOS 18 or iPadOS 18 or later",
+    "screenAlt": "Resonance interactive overview preview",
+    "metrics": ["Headphone profiles","Listening personas","Home Screen widgets"],
+    "mock": ["Demo data","Date range",["All","30D","7D"],"Total Playback","Days with playback"," days","Per active day","Mon–Sun","Most-used headphones"]
+  },
+  "scrubLines": ["No manual logging. No starting from scratch.","Apple Health has quietly kept years of your headphone audio history.","Resonance reads directly on-device and deduplicates overlapping intervals,","computes true energy-weighted sound levels,","and gives every pair of headphones its own lasting record."],
+  "highlights": {
+    "title": "Get the highlights.",
+    "galleryHint": "Switch instruments or interact directly inside each stage",
+    "features": ["Footprint","By hour","Headphones","Posters"],
+    "slide1": ["Years of playback.","Clear at a glance.","From the past 7 days to every available record in Apple Health, overlapping samples are deduplicated automatically so totals, daily trends, and your 7-day average stay crisp."," hrs","759-day demo dataset total","Time below 80 dB(A)"],
+    "heatmap": ["Annual Listening Footprint","Low","High"," min/day","Daily playback · demo","Select a day","7-day avg"],
+    "slide2": ["360° circadian dial.","Find your golden hours.","All 24 hours distilled into a single acoustic dial. Tap or glide across any hour tick to reveal morning commutes, focus blocks, and late-night sessions."],
+    "presets": ["Morning 08:00","Afternoon 15:00","Evening 21:00"],
+    "noData": "No records",
+    "ofDayTpl": "{pct}% of day",
+    "personaTab": "Signature",
+    "persona": ["Sixteen personas.","Your six-axis acoustic signature.","Computed locally from your circadian rhythm, equivalent decibels, session endurance, and hardware loyalty — revealing how you truly listen.","Peak window"],
+    "personaAxes": ["Rhythm","Restraint","Nocturne","Loyalty","Endurance","Cadence"],
+    "personas": [["Dawn Listener","Consistent morning rituals with calm, measured acoustic levels."],["Velvet Guardian","Stays comfortably within WHO safe exposure with refined, gentle volume."],["Dusk Poet","Deep, uninterrupted late-evening sessions where sound slows the room."],["Stage Igniter","Dynamic, high-energy listening across a rotating collection of headphones."]],
+    "gear": ["Which headphones do you use most?","These four pairs are ranked by their share of playback time in the demo. Choose one to see its listening history.","Busiest hour","Equivalent sound level","First to last record"],
+    "poster": ["Acoustic posters.","Frame your year in sound.","Mix 5 layouts with 5 curated palettes. Every poster is rendered locally in high resolution and shared only when you open the iOS Share Sheet.","Theme: ","861h 04m","Morning Listener · 08:00 Peak"],
+    "themes": ["Obsidian","Porcelain","Sapphire","Sunset","Titanium"]
+  },
+  "privacy": {
+    "title": ["Your health data","never leaves your device."],
+    "subtitle": "Resonance is built 100% offline: no accounts, no developer servers, and zero analytics or advertising SDKs. Every calculation and poster render happens locally.",
+    "cards": [["Read-Only","Apple HealthKit","Requests read-only Headphone Audio Exposure access — never writes, edits, or deletes Health data."],["0 Bytes","Cloud uploads","All totals, equivalent sound levels, and charts are computed strictly on your device."],["0 SDKs","Third-party trackers","Built natively with SwiftUI, Swift Charts, and HealthKit — zero external dependencies."],["Yours","Revoke anytime","Turn off access anytime in Settings; deleting the app immediately clears local caches."]],
+    "meta": ["Read the full privacy policy","Last updated: 2026-11-25 · Aligned with Apple HealthKit guidelines","5. Informational Reference Only & Contact: Playback duration, equivalent sound levels, and ≥80 dB(A) shares are provided for personal awareness only and do not constitute medical advice. Questions? Email"],
+    "sheet": ["Resonance Privacy Policy","Effective & Last Updated: 2026-11-25","Resonance"," is a 100% offline headphone listening statistics app. We never collect, transmit, sell, or share any of your personal or health data."],
+    "clauses": [["1. Data We Access","With your explicit permission, Resonance requests read-only access to Apple Health's Headphone Audio Exposure records and their associated device metadata (such as headphone name and model identifier). Resonance never writes, modifies, or deletes any records in Apple Health."],["2. On-Device Processing & Storage","All playback totals, 24-hour distributions, trends, energy-weighted sound levels, and headphone shares are computed 100% locally on your iPhone or iPad. Only summary caches and UI preferences stay inside your device's app sandbox — no accounts, developer servers, or cloud sync. Share posters are passed to the system Share Sheet only when you tap Share."],["3. Apple HealthKit Commitment","We never use HealthKit data for advertising, marketing, data mining, or sharing with third parties. Resonance contains zero third-party analytics, ad frameworks, or network trackers."],["4. Your Control & Deletion","Revoke read access anytime in Settings → Health → Data Access & Devices → Resonance. Deleting the app immediately removes all local caches and preferences."]]
+  },
+  "support": {
+    "header": ["Support & FAQ.","Practical notes on Apple Health permissions, methodology, and device recognition.","No records showing yet? 3 quick checks"],
+    "quickSteps": [["Confirm Apple Health has samples","Open Apple Health → Browse → Hearing → Headphone Audio Levels to verify recorded history exists."],["Check read-only permission","Go to Settings → Health → Data Access & Devices → Resonance and confirm read access is enabled."],["Enable iCloud Health on iPad","If viewing on iPad, make sure Health is enabled under Settings → Apple Account → iCloud."]],
+    "faqs": [["Why do I see no listening records?","Empty results do not necessarily mean permission was denied. Check: (1) Apple Health → Browse → Hearing → Headphone Audio Levels contains samples; (2) Settings → Health → Data Access & Devices → Resonance has read access turned on; (3) On iPad, iCloud Health sync is enabled."],["Why might iOS ask about wireless data access?","Resonance runs completely offline and includes no networking code. In certain regions iOS shows a default wireless data prompt on first launch — declining it has zero effect on any feature."],["How are playback duration and sound levels calculated?","Resonance measures recorded audio playback samples from Apple Health (not passive wear time). Overlapping intervals are deduplicated, gaps up to 180 seconds merge into one session, and average sound levels use time-weighted acoustic energy: 10 × log₁₀(Σ(t × 10^(dB/10)) / Σt)."],["Why do I see 'Unknown Headphones' or merged devices?","Device grouping relies strictly on metadata written to Apple Health. Accessories without model identifiers appear as Unknown Headphones rather than attributing playback to your iPhone or Apple Watch; two identical pairs with the same name may be combined."]],
+    "contact": ["Questions or a headphone model to add?","Email the developer directly — usually replies within 48 hours.","Email Developer","Copy email address","Copy the email address above manually.","Email Copied"],
+    "footer": ["1. Resonance analyzes recorded audio playback samples from Apple Health (not passive wear time). Equivalent sound levels and ≥80 dB(A) shares are for personal reference only and are not medical advice.","2. Shown figures (861 hrs and headphone shares) are synthetic demo data. “All History” starts from the earliest valid sample currently retained and readable in Apple Health. Requires iOS 18 or later.","© 2026 Resonance","Overview","Privacy Policy","Support","Contact"]
+  },
+  "minFmt": ["m","h","m",true]
+}

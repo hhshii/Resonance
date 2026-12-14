@@ -1,0 +1,60 @@
+{
+  "titles": ["Resonance — Sieh den Rhythmus deines Hörens.","Datenschutz — Resonance","Support & FAQ — Resonance"],
+  "brand": "Resonance",
+  "nav": {
+    "menu": "Website-Navigation",
+    "overview": "Überblick",
+    "privacy": "Datenschutz",
+    "support": "Support",
+    "appStore": "Laden",
+    "lang": "Sprache wählen",
+    "toggleTheme": "Erscheinungsbild wechseln"
+  },
+  "hero": {
+    "lines": ["Sieh den Rhythmus","deines Hörens."],
+    "lead": "Apple Health Audio, 100 % lokal.",
+    "slidePrompt": "Zum Entdecken schieben",
+    "slideSuccess": "Geöffnet",
+    "primaryCta": "Laden",
+    "secondaryCta": "Lokale Datenschutz-Architektur",
+    "compatibility": "Ab iOS 18 oder iPadOS 18",
+    "screenAlt": "Interaktive Übersicht von Resonance",
+    "metrics": ["Kopfhörer-Profile","Hör-Personas","Native Widgets"],
+    "mock": ["Demodaten","Zeitraum",["Alle","30 T.","7 T."],"Wiedergabezeit","Tage mit Wiedergabe"," T.","Pro aktivem Tag","Mo–So","Meistgenutzter Kopfhörer"]
+  },
+  "scrubLines": ["Kein manuelles Protokollieren. Kein Neustart.","Apple Health bewahrt seit Jahren deine Kopfhörer-Wiedergabehistorie auf.","Resonance liest direkt lokal auf deinem Gerät und bereinigt Überschneidungen,","berechnet energiegewichtete Schallpegel präzise","und gibt jedem deiner Kopfhörer eine eigene Geschichte."],
+  "highlights": {
+    "title": "Die Highlights.",
+    "galleryHint": "Ansicht wechseln oder direkt in der Bühne interagieren",
+    "features": ["Hörprofil","Tageszeiten","Kopfhörer","Poster"],
+    "slide1": ["Jahre voller Klang.","Sofort im Blick.","Von den letzten 7 Tagen bis zu allen in Apple Health gespeicherten Einträgen: Überschneidungen werden automatisch bereinigt, Trends und 7-Tage-Schnitt bleiben klar."," Std.","Demo-Datensatz über 759 Tage","Zeit unter 80 dB(A)"],
+    "heatmap": ["Jahres-Hörprofil","Wenig","Viel"," Min./Tag","Tägliche Hörzeit · Demo","Tag auswählen","7-Tage-Mittel"],
+    "slide2": ["360°-Tagesring.","Deine besten Hörstunden.","Alle 24 Stunden in einem akustischen Zifferblatt. Tippe oder streiche über jede Stunde, um Pendelzeiten, Fokusphasen und späte Sessions zu entdecken."],
+    "presets": ["Morgens 08:00","Nachmittags 15:00","Abends 21:00"],
+    "noData": "Keine Daten",
+    "ofDayTpl": "{pct} % des Tages",
+    "personaTab": "Signatur",
+    "persona": ["Sechzehn Hör-Personas,","sechs akustische Dimensionen.","Lokal berechnet aus Tagesrhythmus, äquivalentem Schallpegel, Ausdauer und Gerätefokus — für dein persönliches Hörprofil.","Kernzeit"],
+    "personaAxes": ["Rhythmus","Pegelruhe","Nachtfokus","Gerätetreue","Ausdauer","Frequenz"],
+    "personas": [["Morgenhörer","Verlässliche Morgenroutinen bei angenehm ruhiger Lautstärke."],["Samtwächter","Nahezu durchgehend im sicheren WHO-Pegelbereich mit feiner Zurückhaltung."],["Abendpoet","Lange, ungestörte Abend- und Nachtsessions voller Fokus."],["Bühnenfunke","Kraftvoller Pegel und wechselnde Kopfhörer für maximale Präsenz."]],
+    "gear": ["Welchen Kopfhörer nutzt du am meisten?","Die vier Modelle sind nach ihrem Anteil an der Wiedergabezeit in den Demodaten sortiert. Wähle eines, um seinen Hörverlauf zu sehen.","Meistgehörte Stunde","Äquivalenter Schallpegel","Erster bis letzter Eintrag"],
+    "poster": ["Klangposter.","Dein Jahr im Bild.","Kombiniere 5 Layouts mit 5 abgestimmten Farbthemen. Jedes Poster entsteht lokal auf dem Gerät und wird nur über das iOS-Teilen-Menü exportiert.","Thema: ","861 Std. 4 Min.","Morgenhörer · 08:00 Peak"],
+    "themes": ["Obsidian","Porzellan","Saphir","Sonnenuntergang","Titan"]
+  },
+  "privacy": {
+    "title": ["Deine Gesundheitsdaten","verlassen nie dein Gerät."],
+    "subtitle": "Resonance arbeitet zu 100 % offline: kein Konto, keine Entwickler-Server und keinerlei Analyse- oder Werbe-SDKs. Alle Berechnungen bleiben auf deinem Gerät.",
+    "cards": [["Nur Lesen","Apple HealthKit","Fordert ausschließlich Lesezugriff auf Kopfhörergeräuschpegel an — ändert oder löscht nie Daten."],["0 Bytes","Cloud-Uploads","Summen, äquivalente Pegel und Diagramme werden ausschließlich lokal berechnet."],["0 SDKs","Keine Tracker","Rein nativ mit SwiftUI, Swift Charts und HealthKit gebaut — null Fremdbibliotheken."],["Jederzeit","Volle Kontrolle","Zugriff jederzeit in den Einstellungen widerrufbar; Löschen der App entfernt alle Caches."]],
+    "meta": ["Datenschutzerklärung lesen","Stand: 2026-11-25 · Gemäß Apple HealthKit-Richtlinien","5. Kein medizinisches Produkt & Kontakt: Dauer, äquivalente Pegel und Anteile ≥80 dB(A) dienen nur zur persönlichen Orientierung und ersetzen keine medizinische Beratung. Fragen an"],
+    "sheet": ["Resonance Datenschutzerklärung","Stand & Aktualisierung: 2026-11-25","Resonance"," ist eine 100 % lokal arbeitende App für Kopfhörer-Hörstatistiken. Wir erheben, übertragen, verkaufen oder teilen keinerlei persönliche oder gesundheitsbezogene Daten."],
+    "clauses": [["1. Welche Daten wir lesen","Mit deiner ausdrücklichen Zustimmung liest Resonance über Apple HealthKit ausschließlich Einträge zu „Kopfhörergeräuschpegel“ sowie zugehörige Gerätemetadaten (Name, Modellkennung). Es werden niemals Daten geschrieben, verändert oder gelöscht."],["2. Lokale Verarbeitung & Speicherung","Alle Wiedergabezeiten, 24-Stunden-Profile, Trends, energiegewichteten Lautstärken und Geräteanteile werden ausschließlich lokal auf deinem iPhone oder iPad berechnet. Nur Zusammenfassungs-Caches und Anzeigeoptionen bleiben in der App-Sandbox."],["3. Apple HealthKit-Verpflichtung","HealthKit-Daten werden niemals für Werbung, Marketing, Data Mining oder Analysen durch Dritte verwendet."],["4. Kontrolle & Löschung","Du kannst den Zugriff jederzeit unter „Einstellungen → Health → Datenzugriff & Geräte → Resonance“ widerrufen. Beim Löschen der App werden alle lokalen Daten entfernt."]]
+  },
+  "support": {
+    "header": ["Support & FAQ.","Hinweise zu Apple Health-Berechtigungen, Berechnungsmethodik und Geräteerkennung.","Noch keine Daten sichtbar? 3 schnelle Checks"],
+    "quickSteps": [["Apple Health-Daten prüfen","Öffne Apple Health → Entdecken → Hören → Kopfhörergeräuschpegel und prüfe vorhandene Einträge."],["Lesezugriff aktivieren","Gehe zu Einstellungen → Health → Datenzugriff & Geräte → Resonance und aktiviere den Lesezugriff."],["iPad iCloud-Health-Sync","Auf dem iPad unter Einstellungen → Apple Account → iCloud sicherstellen, dass Health aktiv ist."]],
+    "faqs": [["Warum werden beim Öffnen keine Aufzeichnungen angezeigt?","Leere Ansichten bedeuten nicht automatisch eine abgelehnte Berechtigung. Prüfe bitte: (1) ob in Apple Health unter „Hören → Kopfhörergeräuschpegel“ Samples vorhanden sind, (2) ob Resonance Lesezugriff hat und (3) auf dem iPad iCloud-Health-Sync aktiv ist."],["Warum fragt iOS eventuell nach drahtlosen Daten?","Resonance enthält keinerlei Netzwerkcode und arbeitet komplett offline. Auch wenn du den Zugriff ablehnst, funktionieren alle Funktionen uneingeschränkt."],["Wie werden Wiedergabezeit und äquivalenter Pegel berechnet?","Gezählt wird ausschließlich die von Apple Health erfasste aktive Audiowiedergabe (nicht reine Tragezeit). Überlappungen werden bereinigt, Pausen bis 180 Sekunden als eine Session zusammengefasst und Pegel zeitgewichtet per 10 × log₁₀(Σ(t × 10^(dB/10)) / Σt) berechnet."],["Warum erscheint „Unbekannte Kopfhörer“ oder werden gleiche Modelle zusammengefasst?","Die Zuordnung basiert ausschließlich auf den in Apple Health gespeicherten Metadaten. Fehlt eine Modellkennung, nutzt Resonance „Unbekannte Kopfhörer“ statt fälschlich dein iPhone oder deine Apple Watch anzuzeigen."]],
+    "contact": ["Fragen oder ein fehlendes Kopfhörermodell?","Schreib dem Entwickler per E-Mail — Antwort meist innerhalb von 48 Stunden.","E-Mail senden","E-Mail-Adresse kopieren","Bitte kopiere die oben stehende E-Mail-Adresse manuell.","Kopiert"],
+    "footer": ["1. Resonance wertet ausschließlich aktive Audiowiedergabe-Samples aus Apple Health aus (keine reine Tragezeit). Äquivalente Pegel und Anteile ≥80 dB(A) sind keine medizinische Diagnose.","2. Gezeigte Zahlen (861 Std. und Geräteverteilung) sind synthetische Demodaten. „Gesamter Verlauf“ beginnt beim ältesten in Apple Health lesbaren Eintrag. Erfordert iOS 18 oder neuer.","© 2026 Resonance","Überblick","Datenschutz","Support","Kontakt"]
+  },
+  "minFmt": [" Min."," Std."]
+}

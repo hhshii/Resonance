@@ -1,77 +1,17 @@
-const topInset = 49;
-const bottomInset = 24;
-const visibleFraction = 0.7;
-
-type Subject = { width: number; height: number; threshold?: number; observer?: IntersectionObserver };
-
-const subjects = new Map<HTMLElement, Subject>();
-let standardObserver: IntersectionObserver | undefined;
-let resizeObserver: ResizeObserver | undefined;
-
-function createObserver(threshold: number) {
-  return new IntersectionObserver((entries, observer) => {
-    for (const entry of entries) {
-      const node = entry.target as HTMLElement;
-      if (subjects.get(node)?.observer !== observer) continue;
-      if (!entry.isIntersecting) {
-        if (node.dataset.entry !== "waiting") node.dataset.entry = "waiting";
-      } else if (entry.intersectionRatio >= observer.thresholds[1] && node.dataset.entry !== "visible") {
-        node.dataset.entry = "visible";
-      }
-    }
-  }, { rootMargin: `-${topInset}px 0px -${bottomInset}px`, threshold: [0, threshold] });
-}
-
-function updateThreshold(node: HTMLElement, subject: Subject) {
-  const { clientHeight, clientWidth } = document.documentElement;
-  const availableHeight = Math.max(0, clientHeight - topInset - bottomInset);
-  if (!subject.width || !subject.height || !availableHeight) return;
-  // At large type sizes and in landscape, 70% of a tall box may never fit.
-  const threshold = visibleFraction * Math.min(1, availableHeight / subject.height) * Math.min(1, clientWidth / subject.width);
-  if (subject.threshold === threshold) return;
-
-  subject.observer?.unobserve(node);
-  subject.threshold = threshold;
-  subject.observer = threshold === visibleFraction
-    ? (standardObserver ??= createObserver(threshold))
-    : createObserver(threshold);
-  subject.observer.observe(node);
-}
-
-const updateViewport = () => subjects.forEach((subject, node) => updateThreshold(node, subject));
-
 export function observeEntrance(node: HTMLElement | null) {
-  if (!node || !("IntersectionObserver" in window) || !("ResizeObserver" in window)) return;
-
-  if (!resizeObserver) {
-    resizeObserver = new ResizeObserver((entries) => {
-      for (const entry of entries) {
-        const target = entry.target as HTMLElement;
-        const subject = subjects.get(target);
-        if (!subject) continue;
-        const { inlineSize, blockSize } = entry.borderBoxSize[0];
-        subject.width = inlineSize;
-        subject.height = blockSize;
-        updateThreshold(target, subject);
-      }
-    });
-    window.addEventListener("resize", updateViewport);
-  }
-
+  if (!node || !("IntersectionObserver" in window)) return;
   node.dataset.entry = "waiting";
-  subjects.set(node, { width: 0, height: 0 });
-  resizeObserver.observe(node, { box: "border-box" });
-
+  const observer = new IntersectionObserver(
+    ([entry]) => {
+      if (!entry) return;
+      if (!entry.isIntersecting) node.dataset.entry = "waiting";
+      else if (entry.intersectionRatio >= 0.35) node.dataset.entry = "visible";
+    },
+    { rootMargin: "-49px 0px -24px", threshold: [0, 0.35] },
+  );
+  observer.observe(node);
   return () => {
-    subjects.get(node)?.observer?.unobserve(node);
-    subjects.delete(node);
-    resizeObserver?.unobserve(node);
+    observer.disconnect();
     delete node.dataset.entry;
-    if (!subjects.size) {
-      resizeObserver?.disconnect();
-      standardObserver?.disconnect();
-      resizeObserver = standardObserver = undefined;
-      window.removeEventListener("resize", updateViewport);
-    }
   };
 }

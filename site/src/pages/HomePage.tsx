@@ -1,5 +1,4 @@
 import { Activity, useEffect, useRef, useState } from "react";
-import { flushSync } from "react-dom";
 import { ArrowDownRight, ChevronRight, Lock } from "lucide-react";
 import { Link, useLocation } from "react-router";
 import { AcousticConsole } from "@/components/AcousticConsole";
@@ -7,15 +6,11 @@ import { AcousticPersonaSlide } from "@/components/AcousticPersonaSlide";
 import { GearArtwork, PrivacyCardsGrid } from "@/components/AppleEffects";
 import { CircadianDialSlide } from "@/components/CircadianDialSlide";
 import { FaqList } from "@/components/FaqList";
+import { GlassCard, GlassSlideToConfirm, GlassTabs, transitionPage } from "@/components/GlassUI";
 import { ListeningFootprintSlide } from "@/components/ListeningFootprintSlide";
 import { AcousticAtmosphere, OpticalGrid, RailRivet } from "@/components/OpticalBackdrops";
 import { SupportContact } from "@/components/SupportContact";
-import { GlassCard } from "@/components/liquid-glass/glass-card";
-import { GlassSlideToConfirm } from "@/components/liquid-glass/glass-slide-to-confirm";
-import { isSweepPlaying, pullPage, SWEEP, sweepFrom, sweepPage, whenSweepFinishes } from "@/components/liquid-glass/glass-sweep";
-import { GlassTabs } from "@/components/liquid-glass/glass-tabs";
-import { GLASS_COPY } from "@/lib/glass-copy";
-import { STRINGS, type LocaleCode } from "@/lib/i18n";
+import type { LocaleCode, SiteStrings } from "@/lib/i18n";
 import { observeEntrance } from "@/lib/observe-entrance";
 import { APP_STORE_URL, formatHourRange, GEAR_PROFILES } from "@/lib/showcase-data";
 
@@ -47,13 +42,12 @@ function hangEndPunctuation(text: string) {
 
 interface HomePageProps {
   locale: LocaleCode;
+  t: SiteStrings;
   unlocked: boolean;
   onUnlock: () => void;
 }
 
-export function HomePage({ locale, unlocked, onUnlock }: HomePageProps) {
-  const t = STRINGS[locale];
-  const glassCopy = GLASS_COPY[locale];
+export function HomePage({ locale, t, unlocked, onUnlock }: HomePageProps) {
   const { hash } = useLocation();
   const isUnlocked = unlocked || Boolean(hash);
   useEffect(() => { document.title = t.pageTitle; }, [t.pageTitle]);
@@ -80,35 +74,9 @@ export function HomePage({ locale, unlocked, onUnlock }: HomePageProps) {
     }
   }
 
-  async function confirmUnlock() {
-    const slider = sliderRef.current?.querySelector('[role="slider"]');
-    if (!slider) {
-      onUnlock();
-      return;
-    }
-    if (isSweepPlaying()) await whenSweepFinishes();
-    if (!slider.isConnected) return;
-    const change = () => {
-      if (slider.isConnected) flushSync(onUnlock);
-    };
-    const work = new Promise<void>((resolve) => window.setTimeout(resolve, SWEEP.gather));
-    const played = sweepPage({
-      ...sweepFrom(slider, "center"),
-      under: null,
-      colors: null,
-      tune: { edge: 30, tones: 0.15, linger: 0.3, sink: 1, beat: 380 },
-      work,
-      change,
-    });
-    if (played) return work;
-    window.setTimeout(change, 520);
+  function confirmUnlock() {
+    transitionPage(sliderRef.current, onUnlock);
   }
-
-  useEffect(() => {
-    if (isUnlocked) return;
-    const slider = sliderRef.current?.querySelector('[role="slider"]');
-    if (slider) return pullPage(slider, "center");
-  }, [isUnlocked]);
 
   const activeGear = GEAR_PROFILES[gearIdx];
   const peakHour = activeGear.hourlyMinutes.indexOf(Math.max(...activeGear.hourlyMinutes));
@@ -123,7 +91,7 @@ export function HomePage({ locale, unlocked, onUnlock }: HomePageProps) {
   const instrumentOptions: { value: InstrumentTab; label: string }[] = [
     { value: "footprint", label: t.highlights.features[0] },
     { value: "rhythm", label: t.highlights.features[1] },
-    { value: "persona", label: glassCopy.personaTabLabel },
+    { value: "persona", label: t.highlights.personaTabLabel },
     { value: "gear", label: t.highlights.features[2] },
     { value: "poster", label: t.highlights.features[3] },
   ];
@@ -143,7 +111,7 @@ export function HomePage({ locale, unlocked, onUnlock }: HomePageProps) {
           </h1>
 
           <p className="landing-lead relative z-10 mt-5 w-full max-w-2xl px-2 text-[15px] leading-relaxed text-balance text-(--fg-muted) sm:mt-6 sm:text-[19px]">
-            {hangEndPunctuation(glassCopy.heroLead)}
+            {hangEndPunctuation(t.hero.lead)}
           </p>
 
           <div className="landing-slider relative z-10 mt-12 flex w-full justify-center">
@@ -152,14 +120,8 @@ export function HomePage({ locale, unlocked, onUnlock }: HomePageProps) {
               data-sweep-keep=""
               className="-mx-20 -mt-8 -mb-28 box-content w-full max-w-sm rounded-[80px] px-20 pt-8 pb-28"
             >
-              <GlassSlideToConfirm
-                size="xl"
-                fill={false}
-                pendingLabel={glassCopy.slideSuccess}
-                successLabel={glassCopy.slideSuccess}
-                onConfirm={confirmUnlock}
-              >
-                {glassCopy.slidePrompt}
+              <GlassSlideToConfirm successLabel={t.hero.slideSuccess} onConfirm={confirmUnlock}>
+                {t.hero.slidePrompt}
               </GlassSlideToConfirm>
             </div>
           </div>
@@ -229,7 +191,7 @@ export function HomePage({ locale, unlocked, onUnlock }: HomePageProps) {
               </div>
 
               <dl className="grid grid-cols-3 gap-4 border-t border-rail pt-6">
-                {glassCopy.metrics.map((item) => (
+                {t.hero.metrics.map((item) => (
                   <div key={item.label} className="flex flex-col gap-1">
                     <dt className="text-[12px] leading-snug text-(--fg-muted)">{item.label}</dt>
                     <dd className="font-num order-first text-[26px] leading-none font-semibold tracking-[-0.03em] text-(--fg) sm:text-[32px]">
@@ -254,7 +216,7 @@ export function HomePage({ locale, unlocked, onUnlock }: HomePageProps) {
           <div className="flex flex-col items-start justify-between gap-6 lg:flex-row lg:items-end">
             <div className="min-w-0 max-w-xl">
               <h2 id="highlights-heading" className="glass-h2 text-(--fg)">{t.highlights.title}</h2>
-              <p className="mt-3 text-[15px] text-(--fg-muted) sm:text-[16px]">{glassCopy.galleryHint}</p>
+              <p className="mt-3 text-[15px] text-(--fg-muted) sm:text-[16px]">{t.highlights.galleryHint}</p>
             </div>
 
             <div className="max-w-full overflow-x-auto py-1 xl:overflow-visible">
@@ -274,7 +236,7 @@ export function HomePage({ locale, unlocked, onUnlock }: HomePageProps) {
 
             {activeInstrument === "rhythm" && <CircadianDialSlide t={t} />}
 
-            {activeInstrument === "persona" && <AcousticPersonaSlide copy={glassCopy} />}
+            {activeInstrument === "persona" && <AcousticPersonaSlide t={t} />}
 
             {activeInstrument === "gear" && (
               <article
@@ -317,7 +279,7 @@ export function HomePage({ locale, unlocked, onUnlock }: HomePageProps) {
                 </div>
 
                 <div className="relative z-10 flex w-full min-w-0 flex-col items-center justify-center">
-                  <div ref={observeEntrance} data-highlight-visual aria-hidden="true">
+                  <div aria-hidden="true">
                     <GearArtwork gear={activeGear} className="size-40 sm:size-52" />
                   </div>
                   <GlassCard
@@ -388,8 +350,6 @@ export function HomePage({ locale, unlocked, onUnlock }: HomePageProps) {
                 <div className="relative z-10 flex w-full min-w-0 items-center justify-center">
                   <div
                     id="poster-preview"
-                    ref={observeEntrance}
-                    data-highlight-visual
                     className="w-full max-w-[300px] rounded-[26px] p-5 shadow-[0_28px_68px_rgba(0,0,0,0.6)] ring-1 ring-white/15"
                     style={{ background: activePosterTheme.bg, color: activePosterTheme.text }}
                   >

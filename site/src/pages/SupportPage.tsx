@@ -2,11 +2,10 @@ import { useEffect } from "react";
 import { FaqList } from "@/components/FaqList";
 import { AcousticAtmosphere, OpticalGrid } from "@/components/OpticalBackdrops";
 import { SupportContact } from "@/components/SupportContact";
-import { GlassCard } from "@/components/liquid-glass/glass-card";
-import { STRINGS, type LocaleCode } from "@/lib/i18n";
+import { GlassCard } from "@/components/GlassUI";
+import type { SiteStrings } from "@/lib/i18n";
 
-export function SupportPage({ locale }: { locale: LocaleCode }) {
-  const t = STRINGS[locale];
+export function SupportPage({ t }: { t: SiteStrings }) {
   useEffect(() => { document.title = t.supportPageTitle; }, [t.supportPageTitle]);
 
   return (

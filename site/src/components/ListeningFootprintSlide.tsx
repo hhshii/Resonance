@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { AcousticAtmosphere, OpticalGrid } from "@/components/OpticalBackdrops";
-import { GlassCard } from "@/components/liquid-glass/glass-card";
+import { GlassCard } from "@/components/GlassUI";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import type { LocaleCode, SiteStrings } from "@/lib/i18n";
 import { ALL_HISTORY_DEMO } from "@/lib/showcase-data";
@@ -106,7 +106,7 @@ function FootprintChart({ t, locale }: Props) {
   const active = detailDays[selectedDay];
 
   return (
-    <GlassCard tint={0.54} blur={4} className="w-full max-w-[324px] rounded-[24px] p-4">
+    <GlassCard tone="dark" tint={0.54} blur={4} className="w-full max-w-[324px] rounded-[24px] p-4">
       <figure className="m-0">
       <figcaption className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[11px]">
         <span id={`${id}-year`} className="font-medium text-white/90">{labels.heatmapTitle}</span>
