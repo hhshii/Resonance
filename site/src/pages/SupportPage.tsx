@@ -18,7 +18,7 @@ export function SupportPage({ t }: { t: SiteStrings }) {
 
           <div className="mt-10">
             <h2 className="text-[15px] font-semibold text-(--fg)">{t.support.quickStepsTitle}</h2>
-            <div className="relative isolate mt-4 overflow-hidden rounded-[28px] py-2">
+            <div className="relative isolate mt-4 rounded-[28px] py-2">
               <OpticalGrid cols={17} rows={7} cellSize={42} tone="auto" />
               <ol role="list" className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
                 {t.support.quickSteps.map((item) => (

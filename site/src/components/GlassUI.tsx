@@ -11,8 +11,6 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 
-const CARD_SHADOW = "0 16.5px 36px rgba(0, 0, 0, 0.08), 0 26.4px 55.9px rgba(0, 0, 0, 0.08)";
-
 export function transitionPage(origin: Element | null, change: () => void) {
   const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   const start = document.startViewTransition?.bind(document);
@@ -47,13 +45,12 @@ export function GlassCard({ children, tint, blur = 3, tone = "auto", className =
   const corners = /(^|\s)!?rounded-/.test(className) ? "" : "rounded-[28px]";
   const surface =
     tone === "dark"
-      ? "border border-white/25 bg-[#182235]/(--glass-card-tint-dark) text-white"
-      : "border border-black/[0.06] bg-white/(--glass-card-tint) text-neutral-900 dark:border-white/30 dark:bg-[#282828]/(--glass-card-tint-dark) dark:text-white";
+      ? "border border-white/20 bg-[#182235]/(--glass-card-tint-dark) text-white shadow-[0_12px_32px_rgba(0,0,0,0.35)]"
+      : "border border-black/[0.07] bg-white/(--glass-card-tint) text-neutral-900 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_8px_24px_rgba(15,23,42,0.05)] dark:border-white/[0.18] dark:bg-[#282828]/(--glass-card-tint-dark) dark:text-white dark:shadow-[0_1px_2px_rgba(0,0,0,0.28),0_12px_32px_rgba(0,0,0,0.36)]";
   const look = {
     "--glass-card-tint": `${Math.min(1, Math.max(0, tint ?? 0.85)) * 100}%`,
     "--glass-card-tint-dark": `${Math.min(1, Math.max(0, tint ?? 0.62)) * 100}%`,
     "--glass-card-blur": `${Math.max(0, blur)}px`,
-    boxShadow: CARD_SHADOW,
     ...style,
   } as CSSProperties;
 

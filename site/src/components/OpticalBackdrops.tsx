@@ -17,30 +17,31 @@ export function OpticalGrid({
   const width = cols * cellSize;
   const height = rows * cellSize;
   const colorClass =
-    tone === "dark" ? "text-white/[0.14]" : tone === "light" ? "text-black/[0.1]" : "text-black/[0.1] dark:text-white/[0.13]";
+    tone === "dark" ? "text-white/[0.14]" : tone === "light" ? "text-black/[0.065]" : "text-black/[0.065] dark:text-white/[0.12]";
 
   const segments: string[] = [];
   for (let c = 1; c < cols; c++) segments.push(`M${c * cellSize} 0V${height}`);
   for (let r = 1; r < rows; r++) segments.push(`M0 ${r * cellSize}H${width}`);
 
   return (
-    <svg
-      aria-hidden="true"
-      width={width}
-      height={height}
-      viewBox={`0 0 ${width} ${height}`}
-      fill="none"
-      className={`pointer-events-none absolute top-1/2 left-1/2 -z-10 -translate-x-1/2 -translate-y-1/2 select-none ${colorClass} ${className}`}
-    >
-      <defs>
-        <radialGradient id={gradId} cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor="currentColor" stopOpacity="1" />
-          <stop offset="62%" stopColor="currentColor" stopOpacity="0.65" />
-          <stop offset="100%" stopColor="currentColor" stopOpacity="0" />
-        </radialGradient>
-      </defs>
-      <path d={segments.join(" ")} stroke={`url(#${gradId})`} strokeWidth="1" />
-    </svg>
+    <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-hidden rounded-[inherit] select-none">
+      <svg
+        width={width}
+        height={height}
+        viewBox={`0 0 ${width} ${height}`}
+        fill="none"
+        className={`absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 ${colorClass} ${className}`}
+      >
+        <defs>
+          <radialGradient id={gradId} cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stopColor="currentColor" stopOpacity="1" />
+            <stop offset="62%" stopColor="currentColor" stopOpacity="0.65" />
+            <stop offset="100%" stopColor="currentColor" stopOpacity="0" />
+          </radialGradient>
+        </defs>
+        <path d={segments.join(" ")} stroke={`url(#${gradId})`} strokeWidth="1" />
+      </svg>
+    </div>
   );
 }
 
