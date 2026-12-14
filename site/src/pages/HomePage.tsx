@@ -74,8 +74,8 @@ export function HomePage({ locale, t, unlocked, onUnlock }: HomePageProps) {
     }
   }
 
-  function confirmUnlock() {
-    transitionPage(sliderRef.current, onUnlock);
+  function confirmUnlock(origin: HTMLElement | null) {
+    transitionPage(origin ?? sliderRef.current, onUnlock, "unlock");
   }
 
   const activeGear = GEAR_PROFILES[gearIdx];

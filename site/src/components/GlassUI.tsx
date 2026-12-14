@@ -11,28 +11,68 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 
-export function transitionPage(origin: Element | null, change: () => void) {
+let sweeping = false;
+
+export function transitionPage(origin: Element | null, change: () => void, accent: "theme" | "unlock" = "theme") {
+  if (sweeping) return;
   const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-  const start = document.startViewTransition?.bind(document);
-  if (!start || reduced) {
+  if (reduced) {
     change();
     return;
   }
+
   const rect = origin?.getBoundingClientRect();
   const x = rect ? rect.left + rect.width / 2 : window.innerWidth / 2;
   const y = rect ? rect.top + rect.height / 2 : window.innerHeight / 2;
-  const radius = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y));
+  const radius = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y)) + 24;
+  const duration = accent === "unlock" ? 680 : 620;
+
+  const root = document.documentElement;
+  root.style.setProperty("--vt-x", `${x}px`);
+  root.style.setProperty("--vt-y", `${y}px`);
+  root.style.setProperty("--vt-r", `${radius}px`);
+  root.style.setProperty("--vt-duration", `${duration}ms`);
+
+  const spawnWaveRing = (fallback = false) => {
+    const ring = document.createElement("div");
+    ring.className = `glass-sweep-ring glass-sweep-ring--${accent}${fallback ? " glass-sweep-ring--fallback" : ""}`;
+    document.body.appendChild(ring);
+    return ring;
+  };
+
+  const start = document.startViewTransition?.bind(document);
+  if (!start) {
+    sweeping = true;
+    const ring = spawnWaveRing(true);
+    change();
+    window.setTimeout(() => {
+      ring.remove();
+      sweeping = false;
+    }, duration + 60);
+    return;
+  }
+
+  sweeping = true;
+  root.dataset.vtSwitching = "";
+  let ring: HTMLDivElement | null = null;
   const vt = start(() => {
     flushSync(change);
+    ring = spawnWaveRing();
   });
   vt.ready
     .then(() => {
-      document.documentElement.animate(
-        { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${radius}px at ${x}px ${y}px)`] },
-        { duration: 480, easing: "cubic-bezier(0.22, 1, 0.36, 1)", pseudoElement: "::view-transition-new(root)" },
-      );
+      delete root.dataset.vtSwitching;
     })
-    .catch(() => {});
+    .catch(() => {
+      delete root.dataset.vtSwitching;
+    });
+  vt.finished
+    .catch(() => {})
+    .finally(() => {
+      ring?.remove();
+      delete root.dataset.vtSwitching;
+      sweeping = false;
+    });
 }
 
 export interface GlassCardProps extends HTMLAttributes<HTMLDivElement> {
@@ -230,16 +270,17 @@ export interface GlassSlideToConfirmProps {
   children: string;
   successLabel?: string;
   threshold?: number;
-  onConfirm: () => void | Promise<void>;
+  onConfirm: (origin: HTMLElement | null) => void | Promise<void>;
 }
 
 export function GlassSlideToConfirm({
   children,
   successLabel = "",
-  threshold = 0.85,
+  threshold = 0.78,
   onConfirm,
 }: GlassSlideToConfirmProps) {
   const trackRef = useRef<HTMLDivElement>(null);
+  const thumbRef = useRef<HTMLSpanElement>(null);
   const dragRef = useRef<{ id: number; startX: number; max: number; rtl: boolean; current: number } | null>(null);
   const [offset, setOffset] = useState(0);
   const [dragging, setDragging] = useState(false);
@@ -255,8 +296,8 @@ export function GlassSlideToConfirm({
     const interval = window.setInterval(() => {
       if (interacted.current || document.hidden) return;
       setNudge(true);
-      timer = window.setTimeout(() => setNudge(false), 620);
-    }, 4200);
+      timer = window.setTimeout(() => setNudge(false), 750);
+    }, 3800);
     return () => {
       window.clearInterval(interval);
       window.clearTimeout(timer);
@@ -269,7 +310,11 @@ export function GlassSlideToConfirm({
     setConfirmed(true);
     setDragging(false);
     setOffset(getMax());
-    void onConfirm();
+    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    const delay = reduced ? 0 : 320;
+    window.setTimeout(() => {
+      void onConfirm(thumbRef.current ?? trackRef.current);
+    }, delay);
   }
 
   function onPointerDown(event: PointerEvent<HTMLDivElement>) {
@@ -286,7 +331,13 @@ export function GlassSlideToConfirm({
   function onPointerMove(event: PointerEvent<HTMLDivElement>) {
     const drag = dragRef.current;
     if (!drag || drag.id !== event.pointerId) return;
-    const clamped = Math.max(0, Math.min(drag.max, (event.clientX - drag.startX) * (drag.rtl ? -1 : 1)));
+    const raw = (event.clientX - drag.startX) * (drag.rtl ? -1 : 1);
+    const clamped =
+      raw < 0
+        ? -Math.min(10, Math.abs(raw) * 0.18)
+        : raw > drag.max
+          ? drag.max + Math.min(10, (raw - drag.max) * 0.18)
+          : raw;
     drag.current = clamped;
     setOffset(clamped);
   }
@@ -310,7 +361,8 @@ export function GlassSlideToConfirm({
   }
 
   const max = trackRef.current ? getMax() : 280;
-  const progress = confirmed ? 1 : Math.min(1, offset / max);
+  const clampedOffset = Math.max(0, Math.min(max, offset));
+  const progress = confirmed ? 1 : Math.min(1, clampedOffset / max);
   const rtl = typeof document !== "undefined" && document.documentElement.dir === "rtl";
   const tx = (confirmed ? max : offset) * (rtl ? -1 : 1);
 
@@ -330,22 +382,50 @@ export function GlassSlideToConfirm({
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerUp}
       onKeyDown={onKeyDown}
-      className="relative isolate flex h-24 w-full cursor-grab touch-pan-y items-center rounded-full border border-black/[0.06] bg-black/[0.06] text-[20px] font-medium whitespace-nowrap text-neutral-600 shadow-[inset_0_1px_2px_rgba(0,0,0,0.06)] backdrop-blur-md outline-none select-none active:cursor-grabbing focus-visible:ring-2 focus-visible:ring-[#3291FF] focus-visible:ring-offset-2 aria-disabled:cursor-default dark:border-white/[0.1] dark:bg-white/[0.1] dark:text-neutral-300"
+      className={`relative isolate flex h-24 w-full cursor-grab touch-pan-y items-center overflow-hidden rounded-full border border-black/[0.07] bg-black/[0.055] text-[20px] font-medium whitespace-nowrap text-neutral-600 shadow-[inset_0_1px_2px_rgba(0,0,0,0.06)] backdrop-blur-md outline-none select-none transition-transform duration-300 ease-(--apple-ease) active:cursor-grabbing focus-visible:ring-2 focus-visible:ring-[#3291FF] focus-visible:ring-offset-2 aria-disabled:cursor-default dark:border-white/[0.12] dark:bg-white/[0.1] dark:text-neutral-300 ${
+        dragging ? "scale-[1.015]" : ""
+      }`}
     >
       <span
         aria-hidden="true"
+        className={`pointer-events-none absolute inset-y-1 left-1 rounded-full rtl:right-1 rtl:left-auto ${
+          dragging ? "" : "transition-[width,opacity] duration-500 ease-[cubic-bezier(0.34,1.35,0.64,1)]"
+        }`}
+        style={{
+          width: `${88 + clampedOffset}px`,
+          opacity: confirmed ? 0.24 : progress * 0.22,
+          background: "linear-gradient(90deg, rgba(50,145,255,0.18), rgba(50,145,255,0.85))",
+        }}
+      />
+
+      <span
+        aria-hidden="true"
         className="pointer-events-none absolute inset-y-0 right-0 left-24 flex items-center justify-center overflow-hidden px-3 transition-opacity duration-200 rtl:right-24 rtl:left-0"
-        style={{ opacity: Math.max(0, 1 - progress * 1.8) }}
+        style={{ opacity: confirmed ? 0 : Math.max(0, 1 - progress * 1.7) }}
       >
         <span className="glass-shimmer-text">{children}</span>
       </span>
 
       <span
         aria-hidden="true"
-        className={`absolute top-1 left-1 z-10 flex size-[88px] touch-none items-center justify-center rounded-full border border-white/80 bg-white/95 text-neutral-900 shadow-[0_2px_6px_rgba(0,0,0,0.14),0_6px_18px_rgba(0,0,0,0.1)] backdrop-blur-md rtl:right-1 rtl:left-auto ${
-          dragging ? "" : "transition-transform duration-400 ease-(--apple-ease)"
-        } ${confirmed ? "!border-[#3291FF] !bg-[#3291FF] !text-white" : ""}`}
-        style={{ transform: `translateX(${nudge && !dragging && !confirmed ? (rtl ? -14 : 14) : tx}px)` }}
+        className={`pointer-events-none absolute inset-y-0 right-24 left-6 flex items-center justify-center font-semibold text-(--fg) transition-all duration-300 ease-(--apple-ease) rtl:right-6 rtl:left-24 ${
+          confirmed ? "translate-x-0 opacity-100" : "-translate-x-3 opacity-0"
+        }`}
+      >
+        {successLabel}
+      </span>
+
+      <span
+        ref={thumbRef}
+        aria-hidden="true"
+        className={`absolute top-1 left-1 z-10 flex size-[88px] touch-none items-center justify-center rounded-full border border-white/85 bg-white/95 text-neutral-900 shadow-[0_2px_6px_rgba(0,0,0,0.14),0_8px_20px_rgba(0,0,0,0.1)] backdrop-blur-md rtl:right-1 rtl:left-auto ${
+          dragging
+            ? "scale-[1.06] shadow-[0_4px_14px_rgba(0,113,227,0.22),0_10px_28px_rgba(0,0,0,0.14)]"
+            : "transition-[transform,background-color,border-color,color,box-shadow] duration-500 ease-[cubic-bezier(0.34,1.35,0.64,1)]"
+        } ${confirmed ? "glass-thumb-pop !border-[#3291FF] !bg-[#3291FF] !text-white !shadow-[0_6px_24px_rgba(50,145,255,0.45)]" : ""} ${
+          nudge && !dragging && !confirmed ? "glass-thumb-nudge" : ""
+        }`}
+        style={{ transform: `translateX(${tx}px)${dragging ? " scale(1.06)" : ""}` }}
       >
         <svg
           viewBox="0 0 24 24"
@@ -354,7 +434,9 @@ export function GlassSlideToConfirm({
           strokeWidth={2.25}
           strokeLinecap="round"
           strokeLinejoin="round"
-          className={`size-8 ${rtl && !confirmed ? "rotate-180" : ""}`}
+          className={`size-8 transition-transform duration-300 ease-(--apple-ease) ${rtl && !confirmed ? "rotate-180" : ""} ${
+            confirmed ? "scale-105" : ""
+          }`}
         >
           <path d={confirmed ? "M4.5 12.75L10.5 18.75L19.5 5.25" : "M9.5 5.5L16 12L9.5 18.5"} />
         </svg>
