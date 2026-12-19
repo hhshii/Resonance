@@ -6,6 +6,19 @@
 	<array>
 		<string>app.fawen.resonance.refresh</string>
 	</array>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>CFBundleURLName</key>
+			<string>app.fawen.resonance</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>resonance</string>
+			</array>
+		</dict>
+	</array>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>fetch</string>

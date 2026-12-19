@@ -192,8 +192,8 @@ struct ListeningView: View {
     @State private var todayStart = Calendar.current.startOfDay(for: .now)
     @State private var space: ResonanceSpace = {
         switch launchArg("-ResonanceStartTab") {
-        case "listening", "overview", "trend", "clock", "exposure", "calendar": .listening
-        case "gear", "headphones", "compare": .headphones
+        case "listening", "overview", "milestones", "trend", "clock", "exposure", "calendar": .listening
+        case "gear", "headphones": .headphones
         default: .today
         }
     }()
@@ -205,7 +205,6 @@ struct ListeningView: View {
         default: []
         }
     }()
-    @State private var hardwareMode: HardwareStageMode = launchArg("-ResonanceStartTab") == "compare" ? .compare : .gallery
     @State private var chosenCalendarDate: Date?
     @State private var monthJumpAnchor: Date?
     @State private var modal: AppModal? = {
@@ -228,6 +227,8 @@ struct ListeningView: View {
     @State private var inspectedPresentation: InspectedDevicePresentation?
     @State private var annualWrappedReport: AnnualWrappedReport?
     @State private var presentedAnnualWrapped: AnnualWrappedPresentation?
+    @State private var milestonesSnapshot: ListeningMilestonesSnapshot?
+    @State private var showMilestones = launchArg("-ResonanceStartTab") == "milestones"
     @State private var deviceReportCache: [ReportKey: ListeningReport] = [:]
     @State private var lastBriefingSyncKey: String?
     @State private var connectionState: HealthConnectionState = .idle
@@ -330,10 +331,10 @@ struct ListeningView: View {
                     Tab(ResonanceSpace.listening.title, systemImage: "waveform", value: ResonanceSpace.listening) { listeningNavigation }
 
                     Tab(L10n.tr("tab.headphones"), systemImage: "airpodspro", value: ResonanceSpace.headphones) {
-                        tabCanvas(for: .headphones, expectedKey: allKey, snapshot: displayedAllSnapshot, spotlight: nil, allowEmptyDeviceReport: true) { snapshot, isWideHeader in
+                        tabCanvas(for: .headphones, expectedKey: allKey, snapshot: displayedAllSnapshot, spotlight: nil, allowEmptyDeviceReport: true) { snapshot, _ in
                             HeadphonesStudioStage(
-                                mode: $hardwareMode, devices: snapshot.devices, awards: snapshot.highlights.awards,
-                                allHeadphones: store.headphones, showsModeInHeader: isWideHeader, deviceZoomNamespace: deviceZoomNS,
+                                devices: snapshot.devices, awards: snapshot.highlights.awards,
+                                allHeadphones: store.headphones, deviceZoomNamespace: deviceZoomNS,
                                 duration: L10n.duration, onInspectDevice: { openDeviceDetail($0, origin: $1) },
                                 onRefresh: { await store.pullToRefresh() }
                             )
@@ -425,6 +426,7 @@ struct ListeningView: View {
         }
         .task(id: "\(store.revision)-\(todayStart.timeIntervalSince1970)") {
             await refreshAnnualWrapped()
+            await refreshMilestones()
         }
         .sheet(item: $modal) { modalSheet(for: $0) }
     }
@@ -529,6 +531,36 @@ struct ListeningView: View {
         }
     }
 
+    private func refreshMilestones() async {
+        guard !store.samples.isEmpty else {
+            milestonesSnapshot = nil
+            return
+        }
+        let index = store.sampleIndex
+        let headphones = store.headphones
+        let cal = calendar
+        let fullKey = makeReportKey(range: .all, device: "all", custom: nil)
+        let preReport = snapshotCache[fullKey]?.report
+        let worker = Task.detached(priority: .userInitiated) {
+            ListeningMilestonesSnapshot.evaluate(
+                index: index, headphones: headphones, now: .now, calendar: cal,
+                precomputedAllReport: preReport
+            )
+        }
+        let built = await withTaskCancellationHandler { await worker.value } onCancel: { worker.cancel() }
+        guard !Task.isCancelled else { return }
+        let ordered = built.unlocked + built.locked
+        await Medal3DThumbnailCache.shared.prewarm(Array(ordered.prefix(4)))
+        guard !Task.isCancelled else { return }
+        milestonesSnapshot = built
+        let rest = Array(ordered.dropFirst(4))
+        if !rest.isEmpty {
+            Task.detached(priority: .userInitiated) {
+                await Medal3DThumbnailCache.shared.prewarm(rest)
+            }
+        }
+    }
+
     private func applyFilterDraft(_ draft: ListeningFilterDraft) {
         if draft.showsRange {
             if customDates != draft.dates { customDates = draft.dates }
@@ -549,6 +581,7 @@ struct ListeningView: View {
                     report: snapshot.report, signature: snapshot.signature, persona: snapshot.persona,
                     devices: snapshot.devices, selectedHeadphone: activeHeadphone,
                     annualWrapped: dismissedAnnualWrappedYear == AnnualWrappedConfig.targetYear ? nil : annualWrappedReport,
+                    milestones: milestonesSnapshot,
                     deviceZoomNamespace: deviceZoomNS, chartZoomNamespace: chartZoomNS, duration: L10n.duration,
                     onInspectDevice: { openDeviceDetail($0, origin: $1) },
                     onOpenAnnualWrapped: {
@@ -565,10 +598,19 @@ struct ListeningView: View {
                             }
                         }
                     },
+                    onOpenMilestones: { showMilestones = true },
                     onRefresh: { await store.pullToRefresh() }
                 )
             }
             .toolbar(.hidden, for: .navigationBar)
+            .navigationDestination(isPresented: $showMilestones) {
+                MilestonesStudioStage(
+                    snapshot: milestonesSnapshot ?? .empty,
+                    onBack: { showMilestones = false }
+                )
+                .toolbar(.hidden, for: .navigationBar)
+                .modifier(DetailZoomModifier(sourceID: "milestones-card", namespace: chartZoomNS, reduceMotion: reduceMotion))
+            }
             .navigationDestination(for: ChartStudioSection.self) { section in
                 ListeningChartDestinationView(
                     section: section, reduceMotion: reduceMotion,
@@ -875,15 +917,6 @@ struct ListeningView: View {
                     }
                 }
                 .frame(maxWidth: typeSize.isAccessibilitySize ? .infinity : nil, alignment: .trailing)
-            }
-
-            if isWideHeader, targetSpace == .headphones, (snapshot?.devices.count ?? 0) >= 2 {
-                TactileSegmentedBar(
-                    title: L10n.tr("tab.headphones"), options: HardwareStageMode.allCases, selection: $hardwareMode,
-                    usesGlass: true, compactHeight: true, accessibilityId: "hardware-mode-picker",
-                    label: \.localizedTitle, optionId: { "hardware-mode-\($0.rawValue)" }
-                )
-                .frame(maxWidth: 230)
             }
         }
     }
@@ -1242,12 +1275,13 @@ struct ListeningView: View {
         inspectedPresentation = nil
         withFluidAnimation {
             switch target {
-            case "overview": openListening()
-            case "trend", "exposure": openListening(.trend)
-            case "clock": openListening(.clock)
-            case "calendar": openListening(.calendar)
-            case "headphones": space = .headphones
-            default: space = .today
+            case "overview": showMilestones = false; openListening()
+            case "milestones": openListening(); showMilestones = true
+            case "trend", "exposure": showMilestones = false; openListening(.trend)
+            case "clock": showMilestones = false; openListening(.clock)
+            case "calendar": showMilestones = false; openListening(.calendar)
+            case "headphones": showMilestones = false; space = .headphones
+            default: showMilestones = false; space = .today
             }
         }
     }

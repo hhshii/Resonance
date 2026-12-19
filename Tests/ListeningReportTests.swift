@@ -771,6 +771,230 @@ import Foundation
             let generic = item.route == .weekly ? "notifications.weekly.generic_body" : "notifications.monthly.generic_body"
             precondition(item.body == L10n.tr(generic), "A future period must not contain today's metrics")
         }
+
+        // Notification live preview: real data vs sample fallback, quiet-mode flag, and detail toggles.
+        let previewHeadphones = [Headphones(id: "devA", name: "AirPods Pro 2")]
+        let liveMonthlySource = ListeningBriefingComposer.previewSource(
+            for: .monthly, index: ListeningSampleIndex(aprilSamples), headphones: previewHeadphones,
+            now: may1Morning, calendar: calendar
+        )
+        precondition(!liveMonthlySource.usesSampleData && close(liveMonthlySource.metrics.seconds, 3600, 0.01))
+        let liveMonthlyPreview = ListeningBriefingComposer.makePreview(
+            route: .monthly, preferences: quiet, source: liveMonthlySource
+        )
+        precondition(!liveMonthlyPreview.usesSampleData && !liveMonthlyPreview.wouldBeSilent)
+        precondition(liveMonthlyPreview.body == ListeningBriefingComposer.formatBody(leadFormatKey: BriefingNotificationRoute.monthly.leadFormatKey, metrics: liveMonthlySource.metrics, preferences: quiet))
+
+        let sampleDailySource = ListeningBriefingComposer.previewSource(
+            for: .daily, index: ListeningSampleIndex(aprilSamples), headphones: previewHeadphones,
+            now: may1Morning, calendar: calendar
+        )
+        precondition(sampleDailySource.usesSampleData && sampleDailySource.metrics.topDeviceName == "AirPods Pro 2")
+        let silentSample = ListeningBriefingComposer.makePreview(route: .daily, preferences: quiet, source: sampleDailySource)
+        let activeSample = ListeningBriefingComposer.makePreview(route: .daily, preferences: briefingPrefs, source: sampleDailySource)
+        precondition(silentSample.usesSampleData && silentSample.wouldBeSilent && !activeSample.wouldBeSilent)
+        var minimalPrefs = briefingPrefs
+        minimalPrefs.includeDecibels = false
+        minimalPrefs.includeTopHeadphone = false
+        minimalPrefs.includeLoudShare = false
+        let minimalSample = ListeningBriefingComposer.makePreview(route: .daily, preferences: minimalPrefs, source: sampleDailySource)
+        precondition(minimalSample.body != activeSample.body && minimalSample.body.count < activeSample.body.count)
+
+        // Milestones engine: duration, streak, hearing health, gear/brand, late-night, early-bird, weekend & marathon.
+        let milestoneStart = parse("2025-01-01 10:00")
+        let milestoneHeadphones = [
+            Headphones(id: "hp1", name: "AirPods Pro 2", manufacturer: "Apple Inc."),
+            Headphones(id: "hp2", name: "AirPods Max", manufacturer: "Apple"),
+            Headphones(id: "hp3", name: "AirPods 4", manufacturer: "Apple"),
+            Headphones(id: "hp4", name: "WH-1000XM5", manufacturer: "Sony"),
+            Headphones(id: "hp5", name: "QC Ultra", manufacturer: "Bose"),
+        ]
+        var milestoneRows: [ListeningSample] = []
+        // 8 consecutive safe (<70 dB) days, 1.5h each on hp1 => 12h total (unlocks hours10, streak7, gentleWeek, zeroLoudWeek)
+        for d in 0..<8 {
+            milestoneRows.append(row(day(d, from: milestoneStart, h: 10), 5400, 66, "hp1", "AirPods Pro 2"))
+        }
+        // Weekend wave: 2025-01-04 (Sat) + 2025-01-05 (Sun) => add 3.5h on Sat (total Sat+Sun = 6.5h)
+        milestoneRows.append(row(day(3, from: milestoneStart, h: 14), 12600, 68, "hp2", "AirPods Max"))
+        // 3rd Apple headphone + 25-min 05:30 early bird + 35-min 02:30 night owl
+        milestoneRows.append(row(day(10, from: milestoneStart, h: 2) + 1800, 2100, 62, "hp3", "AirPods 4"))
+        milestoneRows.append(row(day(10, from: milestoneStart, h: 5) + 1800, 1500, 64, "hp3", "AirPods 4"))
+        milestoneRows.append(row(day(11, from: milestoneStart, h: 12), 600, 65, "hp4", "WH-1000XM5"))
+        milestoneRows.append(row(day(12, from: milestoneStart, h: 12), 600, 65, "hp5", "QC Ultra"))
+        // 365-day span on hp1
+        milestoneRows.append(row(day(365, from: milestoneStart, h: 10), 600, 66, "hp1", "AirPods Pro 2"))
+        let ms = ListeningMilestonesSnapshot.evaluate(
+            index: ListeningSampleIndex(milestoneRows),
+            headphones: milestoneHeadphones,
+            now: day(366, from: milestoneStart, h: 12),
+            calendar: calendar
+        )
+        let byMilestoneID = Dictionary(uniqueKeysWithValues: ms.items.map { ($0.id, $0) })
+        precondition(ms.totalCount == 42 && Set(ms.items.map(\.id)).count == 42)
+        precondition(Set(ms.items.map(\.category)) == Set(MilestoneCategory.allCases))
+        precondition(ms.totalActiveDays == 12)
+        precondition(ms.distinctBrandCount == 3)
+        precondition(ms.soundAgeDays == 366)
+        precondition(ms.litHours.count == 24 && ms.litHoursCount > 0)
+        precondition(ms.inEarSeconds > 0 && ms.overEarSeconds > 0 && ms.openEarSeconds == 0)
+        precondition(byMilestoneID["hours10"]?.unlocked == true && byMilestoneID["hours100"]?.unlocked == false)
+        precondition(byMilestoneID["streak7"]?.unlocked == true && byMilestoneID["streak30"]?.unlocked == false)
+        precondition(byMilestoneID["gentleWeek"]?.unlocked == true && byMilestoneID["zeroLoudWeek"]?.unlocked == true)
+        precondition(byMilestoneID["gentleMonth"]?.unlocked == false && byMilestoneID["velvetEar"]?.unlocked == false)
+        precondition(byMilestoneID["gear365d"]?.unlocked == true && byMilestoneID["gear5"]?.unlocked == true)
+        precondition(byMilestoneID["crossBrand3"]?.unlocked == true && byMilestoneID["oldFriend"]?.unlocked == true)
+        precondition(byMilestoneID["earHoliday"]?.unlocked == true)
+        precondition(byMilestoneID["brandTrio"]?.unlocked == true && byMilestoneID["brandTrio"]?.badgeUnit == "APPLE")
+        precondition(byMilestoneID["brandLoyalist"]?.unlocked == false && close(byMilestoneID["brandLoyalist"]?.progress ?? 0, 0.6, 0.01))
+        precondition(byMilestoneID["brandMaster"]?.unlocked == false && close(byMilestoneID["brandMaster"]?.progress ?? 0, 0.375, 0.01))
+        precondition(byMilestoneID["nightOwl"]?.unlocked == true && byMilestoneID["earlyBird"]?.unlocked == true)
+        precondition(byMilestoneID["marathon3h"]?.unlocked == true && byMilestoneID["weekendWave"]?.unlocked == true)
+
+        // Expanded 42 milestones & acoustic dimension stats: empty, 24h dial, dualForm, dailySwitcher,
+        // whisper20h, quietMidnight, steadyEar, whoGreenMonth, earHoliday guard, perfectMonth, peakWeek40h,
+        // day8h, commutePulse, newYearEcho, midnightCross, fourSeasons, soundRings, oldFriend.
+        do {
+            let emptySnap = ListeningMilestonesSnapshot.evaluate(index: ListeningSampleIndex([]), headphones: [], now: milestoneStart, calendar: calendar)
+            precondition(emptySnap.totalCount == 42 && emptySnap.unlockedCount == 0 && emptySnap.litHours.count == 24)
+            precondition(emptySnap.litHoursCount == 0 && emptySnap.soundAgeDays == 0 && emptySnap.totalActiveDays == 0)
+            precondition(emptySnap.distinctBrandCount == 0 && emptySnap.inEarSeconds == 0 && emptySnap.overEarSeconds == 0 && emptySnap.openEarSeconds == 0)
+
+            let extHeadphones = [
+                Headphones(id: "inEar1", name: "AirPods Pro 2", manufacturer: "Apple Inc.", visualKind: .airPodsProCase),
+                Headphones(id: "overEar1", name: "WH-1000XM5", manufacturer: "Sony", visualKind: .studioOverEar),
+                Headphones(id: "openEar1", name: "FreeClip", manufacturer: "HUAWEI", visualKind: .genericEarClip),
+            ]
+
+            // 1. All 24 clock hours lit + dualForm + dailySwitcher + crossBrand3 + openEarSeconds + day8h
+            let dialBase = parse("2025-02-01 00:00")
+            var dialRows: [ListeningSample] = []
+            for h in 0..<24 {
+                let dev = h < 12 ? "inEar1" : (h < 22 ? "overEar1" : "openEar1")
+                dialRows.append(row(dialBase.addingTimeInterval(Double(h) * 3600 + 300), 1800, 56, dev))
+            }
+            let dialSnap = ListeningMilestonesSnapshot.evaluate(
+                index: ListeningSampleIndex(dialRows), headphones: extHeadphones,
+                now: parse("2025-02-02 12:00"), calendar: calendar
+            )
+            let dialByID = Dictionary(uniqueKeysWithValues: dialSnap.items.map { ($0.id, $0) })
+            precondition(dialSnap.litHoursCount == 24 && dialSnap.litHours.allSatisfy { $0 })
+            precondition(dialSnap.totalActiveDays == 1 && dialSnap.soundAgeDays == 1 && dialSnap.distinctBrandCount == 3)
+            precondition(close(dialSnap.inEarSeconds, 6 * 3600, 1.0) && close(dialSnap.overEarSeconds, 5 * 3600, 1.0) && close(dialSnap.openEarSeconds, 1 * 3600, 1.0))
+            precondition(dialByID["all24Hours"]?.unlocked == true && dialByID["dualForm"]?.unlocked == true)
+            precondition(dialByID["dailySwitcher"]?.unlocked == true && dialByID["crossBrand3"]?.unlocked == true)
+            precondition(dialByID["day8h"]?.unlocked == true && dialByID["earHoliday"]?.unlocked == false)
+
+            // 2. Ear holiday boundary: 6 prior active days + 4 zero days + return must NOT unlock;
+            //    7 prior active days + 2 zero days + return must NOT unlock;
+            //    7 prior active days + 3 zero days + return MUST unlock.
+            let ehStart = parse("2025-03-01 10:00")
+            let tooFewPrior = (0..<6).map { row(day($0, from: ehStart, h: 10), 1800, 65, "inEar1") }
+                + [row(day(10, from: ehStart, h: 10), 1800, 65, "inEar1")]
+            let tooFewSnap = ListeningMilestonesSnapshot.evaluate(index: ListeningSampleIndex(tooFewPrior), headphones: extHeadphones, now: day(11, from: ehStart), calendar: calendar)
+            precondition(tooFewSnap.items.first { $0.id == "earHoliday" }?.unlocked == false)
+
+            let shortGap = (0..<7).map { row(day($0, from: ehStart, h: 10), 1800, 65, "inEar1") }
+                + [row(day(9, from: ehStart, h: 10), 1800, 65, "inEar1")]
+            let shortGapSnap = ListeningMilestonesSnapshot.evaluate(index: ListeningSampleIndex(shortGap), headphones: extHeadphones, now: day(10, from: ehStart), calendar: calendar)
+            precondition(shortGapSnap.items.first { $0.id == "earHoliday" }?.unlocked == false)
+
+            let exactHoliday = (0..<7).map { row(day($0, from: ehStart, h: 10), 1800, 65, "inEar1") }
+                + [row(day(10, from: ehStart, h: 10), 1800, 65, "inEar1")]
+            let exactHolidaySnap = ListeningMilestonesSnapshot.evaluate(index: ListeningSampleIndex(exactHoliday), headphones: extHeadphones, now: day(11, from: ehStart), calendar: calendar)
+            precondition(exactHolidaySnap.items.first { $0.id == "earHoliday" }?.unlocked == true)
+
+            // 3. New Year Echo (both direct crossing & 2-sample continuous session) + Midnight Crossing
+            let nyeDirect = [row(parse("2025-12-31 23:20"), 4200, 64, "inEar1")] // 70m across 00:00 NYE
+            let nyeDirectSnap = ListeningMilestonesSnapshot.evaluate(index: ListeningSampleIndex(nyeDirect), headphones: extHeadphones, now: parse("2026-01-01 12:00"), calendar: calendar)
+            precondition(nyeDirectSnap.items.first { $0.id == "newYearEcho" }?.unlocked == true)
+            precondition(nyeDirectSnap.items.first { $0.id == "midnightCross" }?.unlocked == true)
+
+            let nyeTwoSample = [
+                row(parse("2025-12-31 23:52"), 360, 64, "inEar1"), // 23:52–23:58
+                row(parse("2026-01-01 00:02"), 360, 64, "inEar1"), // 00:02–00:08 (gap 4m <= 20m, total 12m < 1h)
+            ]
+            let nyeTwoSnap = ListeningMilestonesSnapshot.evaluate(index: ListeningSampleIndex(nyeTwoSample), headphones: extHeadphones, now: parse("2026-01-01 12:00"), calendar: calendar)
+            precondition(nyeTwoSnap.items.first { $0.id == "newYearEcho" }?.unlocked == true)
+            precondition(nyeTwoSnap.items.first { $0.id == "midnightCross" }?.unlocked == false)
+
+            let nonMidnightEnd = [row(parse("2025-05-10 22:30"), 5400, 64, "inEar1")] // 22:30–00:00 exact
+            let nonMidnightSnap = ListeningMilestonesSnapshot.evaluate(index: ListeningSampleIndex(nonMidnightEnd), headphones: extHeadphones, now: parse("2025-05-11 12:00"), calendar: calendar)
+            precondition(nonMidnightSnap.items.first { $0.id == "midnightCross" }?.unlocked == false)
+
+            // 4. Whisper 20h, Quiet Midnight 10h, Perfect Month (Feb 2025 = 28 days), Steady Ear (14d ±3dB),
+            //    WHO Green Month (30d <= 100% dose), Peak Week 40h, Commute Pulse (20h AM + 20h PM)
+            let febStart = parse("2025-02-01 08:00")
+            var richRows: [ListeningSample] = []
+            for d in 0..<30 {
+                let db = 55.0 + Double(d % 5) // 55..59 dB (<60 dB, range 4 dB <= 6 dB)
+                // AM commute 07:30–09:00 (1.5h * 15d = 22.5h), PM commute 17:30–19:00 (1.5h * 15d = 22.5h)
+                if d < 15 {
+                    richRows.append(row(day(d, from: febStart, h: 7, m: 30), 5400, db, "inEar1"))
+                    richRows.append(row(day(d, from: febStart, h: 17, m: 30), 5400, db, "inEar1"))
+                } else {
+                    richRows.append(row(day(d, from: febStart, h: 10), 3600, db, "inEar1"))
+                }
+                // Quiet midnight 23:00–00:00 (1h * 12d = 12h < 70 dB)
+                if d < 12 {
+                    richRows.append(row(day(d, from: febStart, h: 23), 3600, 58, "inEar1"))
+                }
+                // Peak week: days 2..8 (Mon Feb 3..Sun Feb 9) add extra 3h/day -> 7 * (3+1+3) = 49h >= 40h
+                if (2...8).contains(d) {
+                    richRows.append(row(day(d, from: febStart, h: 13), 10800, 57, "inEar1"))
+                }
+            }
+            let richSnap = ListeningMilestonesSnapshot.evaluate(
+                index: ListeningSampleIndex(richRows), headphones: extHeadphones,
+                now: day(30, from: febStart, h: 12), calendar: calendar
+            )
+            let richByID = Dictionary(uniqueKeysWithValues: richSnap.items.map { ($0.id, $0) })
+            precondition(richByID["whisper20h"]?.unlocked == true)
+            precondition(richByID["quietMidnight"]?.unlocked == true)
+            precondition(richByID["perfectMonth"]?.unlocked == true)
+            precondition(richByID["steadyEar"]?.unlocked == true)
+            precondition(richByID["whoGreenMonth"]?.unlocked == true)
+            precondition(richByID["peakWeek40h"]?.unlocked == true)
+            precondition(richByID["commutePulse"]?.unlocked == true)
+
+            // 5. Four Seasons (30h each) + Sound Rings (3Y) + Old Friend (180d gap vs 179d gap)
+            let gap179 = [row(parse("2025-01-01 10:00"), 600, 65, "inEar1"), row(day(179, from: parse("2025-01-01 10:00"), h: 10), 600, 65, "inEar1")]
+            precondition(ListeningMilestonesSnapshot.evaluate(index: ListeningSampleIndex(gap179), headphones: extHeadphones, now: parse("2025-07-05 12:00"), calendar: calendar).items.first { $0.id == "oldFriend" }?.unlocked == false)
+
+            let longSpanRows: [ListeningSample] = [
+                row(parse("2022-01-01 10:00"), 1800, 65, "inEar1"),
+                // Spring (Apr), Summer (Jul), Autumn (Oct), Winter (Jan): 30h each (5 days * 6h)
+                row(parse("2025-01-05 10:00"), 6 * 3600, 65, "inEar1"),
+                row(parse("2025-01-06 10:00"), 6 * 3600, 65, "inEar1"),
+                row(parse("2025-01-07 10:00"), 6 * 3600, 65, "inEar1"),
+                row(parse("2025-01-08 10:00"), 6 * 3600, 65, "inEar1"),
+                row(parse("2025-01-09 10:00"), 6 * 3600, 65, "inEar1"),
+                row(parse("2025-04-05 10:00"), 6 * 3600, 65, "inEar1"),
+                row(parse("2025-04-06 10:00"), 6 * 3600, 65, "inEar1"),
+                row(parse("2025-04-07 10:00"), 6 * 3600, 65, "inEar1"),
+                row(parse("2025-04-08 10:00"), 6 * 3600, 65, "inEar1"),
+                row(parse("2025-04-09 10:00"), 6 * 3600, 65, "inEar1"),
+                row(parse("2025-07-05 10:00"), 6 * 3600, 65, "inEar1"),
+                row(parse("2025-07-06 10:00"), 6 * 3600, 65, "inEar1"),
+                row(parse("2025-07-07 10:00"), 6 * 3600, 65, "inEar1"),
+                row(parse("2025-07-08 10:00"), 6 * 3600, 65, "inEar1"),
+                row(parse("2025-07-09 10:00"), 6 * 3600, 65, "inEar1"),
+                row(parse("2025-10-05 10:00"), 6 * 3600, 65, "inEar1"),
+                row(parse("2025-10-06 10:00"), 6 * 3600, 65, "inEar1"),
+                row(parse("2025-10-07 10:00"), 6 * 3600, 65, "inEar1"),
+                row(parse("2025-10-08 10:00"), 6 * 3600, 65, "inEar1"),
+                row(parse("2025-10-09 10:00"), 6 * 3600, 65, "inEar1"),
+            ]
+            let longSnap = ListeningMilestonesSnapshot.evaluate(
+                index: ListeningSampleIndex(longSpanRows), headphones: extHeadphones,
+                now: parse("2025-10-15 12:00"), calendar: calendar
+            )
+            let longByID = Dictionary(uniqueKeysWithValues: longSnap.items.map { ($0.id, $0) })
+            precondition(longSnap.soundAgeDays >= 365 * 3)
+            precondition(longByID["fourSeasons"]?.unlocked == true && longByID["soundRings"]?.unlocked == true && longByID["oldFriend"]?.unlocked == true)
+            // Sparse long span with mostly empty months must NOT unlock whoGreenMonth
+            precondition(longByID["whoGreenMonth"]?.unlocked == false)
+        }
+
         let scopedRows = (0..<12).flatMap { offset in
             ["a", "b", "c"].map { row(day(-offset, h: 9), 1800, 68, $0) }
         }

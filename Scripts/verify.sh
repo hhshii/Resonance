@@ -10,6 +10,7 @@ swiftc -module-cache-path "$PWD/.build/ModuleCache.noindex" \
   Resonance/HeadphoneCatalog.swift \
   Resonance/LaunchCache.swift \
   Resonance/ListeningBriefingCenter.swift \
+  Resonance/ListeningMilestones.swift \
   Resonance/ListeningReport.swift \
   Resonance/Localization.swift \
   Resonance/WidgetSnapshot.swift \

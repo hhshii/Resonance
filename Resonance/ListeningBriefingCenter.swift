@@ -2,8 +2,42 @@ import Foundation
 import Observation
 import UserNotifications
 
-enum BriefingNotificationRoute: String, Sendable {
+enum BriefingNotificationRoute: String, CaseIterable, Identifiable, Sendable {
     case daily, weekly, monthly
+
+    var id: String { rawValue }
+
+    var titleKey: String {
+        switch self {
+        case .daily: "notifications.daily.title"
+        case .weekly: "notifications.weekly.title"
+        case .monthly: "notifications.monthly.title"
+        }
+    }
+
+    var toggleTitleKey: String {
+        switch self {
+        case .daily: "notifications.daily.toggle"
+        case .weekly: "notifications.weekly.toggle"
+        case .monthly: "notifications.monthly.toggle"
+        }
+    }
+
+    var leadFormatKey: String {
+        switch self {
+        case .daily: "notifications.lead.today_fmt"
+        case .weekly: "notifications.lead.week_fmt"
+        case .monthly: "notifications.lead.month_fmt"
+        }
+    }
+
+    func isEnabled(in preferences: BriefingPreferences) -> Bool {
+        switch self {
+        case .daily: preferences.dailyEnabled
+        case .weekly: preferences.weeklyEnabled
+        case .monthly: preferences.monthlyEnabled
+        }
+    }
 
     // Use the scheduled day for both the notification and its destination, even on a late tap.
     func interval(for fireDate: Date, calendar: Calendar) -> DateInterval? {
@@ -60,6 +94,19 @@ struct BriefingPeriodMetrics: Equatable, Sendable {
     var hasRecord: Bool { seconds > 0 }
 }
 
+struct BriefingPreviewSource: Equatable, Sendable {
+    let metrics: BriefingPeriodMetrics
+    let usesSampleData: Bool
+}
+
+struct BriefingPreviewSnapshot: Equatable, Sendable {
+    let route: BriefingNotificationRoute
+    let title: String
+    let body: String
+    let usesSampleData: Bool
+    let wouldBeSilent: Bool
+}
+
 struct PlannedBriefingRequest: Equatable, Sendable {
     let identifier: String
     let title: String
@@ -97,6 +144,55 @@ enum ListeningBriefingComposer {
         return BriefingPeriodMetrics(
             seconds: analyzed.report.seconds, equivalentDB: analyzed.report.decibels, loudShare: analyzed.report.loudShare,
             topDeviceName: topName, activeDays: analyzed.report.days.filter { $0.seconds > 0 }.count
+        )
+    }
+
+    static func sampleMetrics(for route: BriefingNotificationRoute, headphones: [Headphones]) -> BriefingPeriodMetrics {
+        let deviceName = headphones.first?.disambiguatedName(among: headphones) ?? "AirPods Pro"
+        switch route {
+        case .daily:
+            return BriefingPeriodMetrics(seconds: 2 * 3600 + 18 * 60, equivalentDB: 72, loudShare: 0.12, topDeviceName: deviceName, activeDays: 1)
+        case .weekly:
+            return BriefingPeriodMetrics(seconds: 14 * 3600 + 35 * 60, equivalentDB: 73, loudShare: 0.15, topDeviceName: deviceName, activeDays: 6)
+        case .monthly:
+            return BriefingPeriodMetrics(seconds: 58 * 3600 + 20 * 60, equivalentDB: 71, loudShare: 0.11, topDeviceName: deviceName, activeDays: 24)
+        }
+    }
+
+    static func previewSource(
+        for route: BriefingNotificationRoute,
+        index: ListeningSampleIndex,
+        headphones: [Headphones],
+        now: Date,
+        calendar: Calendar
+    ) -> BriefingPreviewSource {
+        if let period = route.interval(for: now, calendar: calendar) {
+            let live = metrics(index: index, headphones: headphones, period: period, now: now, calendar: calendar)
+            if live.hasRecord {
+                return BriefingPreviewSource(metrics: live, usesSampleData: false)
+            }
+        }
+        return BriefingPreviewSource(metrics: sampleMetrics(for: route, headphones: headphones), usesSampleData: true)
+    }
+
+    static func makePreview(
+        route: BriefingNotificationRoute,
+        preferences: BriefingPreferences,
+        source: BriefingPreviewSource,
+        duration: (Double) -> String = L10n.duration
+    ) -> BriefingPreviewSnapshot {
+        let body = formatBody(
+            leadFormatKey: route.leadFormatKey,
+            metrics: source.metrics,
+            preferences: preferences,
+            duration: duration
+        ) ?? L10n.tr("notifications.body.no_record")
+        return BriefingPreviewSnapshot(
+            route: route,
+            title: L10n.tr(route.titleKey),
+            body: body,
+            usesSampleData: source.usesSampleData,
+            wouldBeSilent: source.usesSampleData && preferences.quietWhenNoRecord
         )
     }
 }
@@ -356,6 +452,27 @@ enum ListeningBriefingPlanner {
         }
         scheduleCommitTask = commitTask
         await commitTask.value
+    }
+
+    func sendTestNotification(title: String, body: String) async -> Bool {
+        let granted = await requestAuthorizationIfNeeded()
+        guard granted else { return false }
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
+        content.sound = .default
+        content.userInfo = ["resonanceBriefingPreview": true]
+        let request = UNNotificationRequest(
+            identifier: "resonance.briefing.preview.test",
+            content: content,
+            trigger: UNTimeIntervalNotificationTrigger(timeInterval: 1, repeats: false)
+        )
+        do {
+            try await UNUserNotificationCenter.current().add(request)
+            return true
+        } catch {
+            return false
+        }
     }
 
     private func makeRequest(_ item: PlannedBriefingRequest) -> UNNotificationRequest {

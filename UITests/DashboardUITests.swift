@@ -301,12 +301,6 @@ import XCTest
             app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.90)))
             tapIfExists(btn("detail-dismiss-button"), 1.5)
         }
-        for _ in 0..<2 { app.swipeDown() }
-        btn("hardware-mode-对比").tap()
-        screenshot("11-耳机-100%占比对比")
-        let swapButton = tapBtn("compare-swap-button", 3, "双机对比页应提供一键互换按钮")
-        pause(0.35)
-        XCTAssertTrue(swapButton.exists)
     }
 
     func testResonance82DarkAndEnglish() {
@@ -680,11 +674,6 @@ import XCTest
         XCTAssertTrue(require(card).label.contains(longName))
         XCTAssertTrue(card.frame.minX >= app.frame.minX && card.frame.maxX <= app.frame.maxX)
         screenshot("LongName-Gallery")
-        btn("hardware-mode-对比").tap()
-        let swap = require(btn("compare-swap-button"))
-        XCTAssertTrue(swap.isHittable)
-        swap.tap()
-        screenshot("LongName-Compare")
     }
 
     func testEarClipCalibrationUsesSelectedForm() {
