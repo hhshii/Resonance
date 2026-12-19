@@ -1,5 +1,9 @@
 {
-  "titles": ["Resonance — Voyez le rythme de votre écoute.","Confidentialité — Resonance","Assistance & FAQ — Resonance"],
+  "titles": [
+    "Resonance — Voyez le rythme de votre écoute.",
+    "Confidentialité — Resonance",
+    "Assistance & FAQ — Resonance"
+  ],
   "brand": "Resonance",
   "nav": {
     "menu": "Navigation du site",
@@ -11,7 +15,10 @@
     "toggleTheme": "Changer le thème"
   },
   "hero": {
-    "lines": ["Voyez le rythme","de votre écoute."],
+    "lines": [
+      "Voyez le rythme",
+      "de votre écoute."
+    ],
     "lead": "Vos écoutes Apple Santé, en local.",
     "slidePrompt": "Glisser pour explorer",
     "slideSuccess": "Ouvert",
@@ -19,42 +26,281 @@
     "secondaryCta": "Architecture de confidentialité",
     "compatibility": "Nécessite iOS 18 ou iPadOS 18, ou une version ultérieure",
     "screenAlt": "Aperçu interactif de Resonance",
-    "metrics": ["Casques reconnus","Profils d’écoute","Widgets natifs"],
-    "mock": ["Données fictives","Période",["Tout","30 j","7 j"],"Lecture totale","Jours d’écoute"," j","Par jour d’écoute","Lun–dim","Casque le plus utilisé"]
+    "metrics": [
+      "Casques reconnus",
+      "Badges d’écoute",
+      "Profils d’écoute",
+      "Widgets natifs"
+    ],
+    "mock": [
+      "Données fictives",
+      "Période",
+      [
+        "Tout",
+        "30 j",
+        "7 j"
+      ],
+      "Lecture totale",
+      "Jours d’écoute",
+      " j",
+      "Par jour d’écoute",
+      "Lun–dim",
+      "Casque le plus utilisé"
+    ]
   },
-  "scrubLines": ["Aucune saisie manuelle. Rien à recommencer.","Apple Santé conserve déjà des années de votre historique d’écoute.","Resonance lit localement et déduplique chaque intervalle superposé,","calcule un niveau sonore pondéré par l’énergie acoustique","et offre à chacun de vos casques sa propre mémoire."],
+  "scrubLines": [
+    "Aucune saisie manuelle. Rien à recommencer.",
+    "Apple Santé conserve déjà des années de votre historique d’écoute.",
+    "Resonance lit localement et déduplique chaque intervalle superposé,",
+    "calcule un niveau sonore pondéré par l’énergie acoustique",
+    "et offre à chacun de vos casques sa propre mémoire."
+  ],
   "highlights": {
     "title": "Les points forts.",
     "galleryHint": "Changez d’instrument ou interagissez directement dans la scène",
-    "features": ["Empreinte","Horaires","Casques","Affiches"],
-    "slide1": ["Des années d’écoute.","Claires en un clin d’œil.","Des 7 derniers jours à l’ensemble des données conservées dans Apple Santé, les chevauchements sont éliminés automatiquement pour des totaux et tendances impeccables."," h","Total de démonstration sur 759 jours","Temps sous 80 dB(A)"],
-    "heatmap": ["Empreinte annuelle","Faible","Élevé"," min/j","Écoute quotidienne · démo","Choisir un jour","Moy. sur 7 jours"],
-    "slide2": ["Cadran 24 heures.","Vos heures privilégiées.","Toute une journée d’écoute réunie sur un seul cadran. Touchez ou glissez sur chaque heure pour révéler vos trajets, moments de concentration et écoutes nocturnes."],
-    "presets": ["Matin 08:00","Après-midi 15:00","Soir 21:00"],
+    "features": [
+      "Empreinte",
+      "Horaires",
+      "Casques",
+      "Affiches"
+    ],
+    "slide1": [
+      "Des années d’écoute.",
+      "Claires en un clin d’œil.",
+      "Des 7 derniers jours à l’ensemble des données conservées dans Apple Santé, les chevauchements sont éliminés automatiquement pour des totaux et tendances impeccables.",
+      " h",
+      "Total de démonstration sur 759 jours",
+      "Temps sous 80 dB(A)"
+    ],
+    "heatmap": [
+      "Empreinte annuelle",
+      "Faible",
+      "Élevé",
+      " min/j",
+      "Écoute quotidienne · démo",
+      "Choisir un jour",
+      "Moy. sur 7 jours"
+    ],
+    "slide2": [
+      "Cadran 24 heures.",
+      "Vos heures privilégiées.",
+      "Toute une journée d’écoute réunie sur un seul cadran. Touchez ou glissez sur chaque heure pour révéler vos trajets, moments de concentration et écoutes nocturnes."
+    ],
+    "presets": [
+      "Matin 08:00",
+      "Après-midi 15:00",
+      "Soir 21:00"
+    ],
     "noData": "Aucune donnée",
     "ofDayTpl": "{pct} % du jour",
     "personaTab": "Signature",
-    "persona": ["Seize profils d’écoute,","six dimensions acoustiques.","Calculé localement selon votre rythme circadien, le niveau sonore équivalent, l’endurance et votre fidélité matérielle.","Pic d’écoute"],
-    "personaAxes": ["Rythme","Maîtrise","Nocturne","Fidélité","Endurance","Cadence"],
-    "personas": [["Écouteur d’Aube","Des rituels matinaux réguliers à un volume doux et équilibré."],["Gardien Velours","Toujours dans la zone sûre de l’OMS, privilégiant la clarté en douceur."],["Poète du Crépuscule","De longues sessions nocturnes immersives quand tout s’apaise."],["Étincelle de Scène","Écoute énergique et riche en alternant plusieurs casques."]],
-    "gear": ["Quel casque utilisez-vous le plus ?","Ces quatre modèles sont classés par part du temps d’écoute dans la démo. Choisissez-en un pour consulter son historique.","Heure la plus écoutée","Niveau sonore équivalent","Du premier au dernier relevé"],
-    "poster": ["Affiches sonores.","Votre année en image.","Associez 5 mises en page et 5 thèmes soignés. Rendu haute définition 100 % local, partagé uniquement via la feuille de partage iOS.","Thème : ","861 h 04","Écoute matinale · Pic 08:00"],
-    "themes": ["Obsidienne","Porcelaine","Saphir","Coucher de soleil","Titane"]
+    "persona": [
+      "Seize profils d’écoute,",
+      "six dimensions acoustiques.",
+      "Calculé localement selon votre rythme circadien, le niveau sonore équivalent, l’endurance et votre fidélité matérielle.",
+      "Pic d’écoute"
+    ],
+    "personaAxes": [
+      "Rythme",
+      "Maîtrise",
+      "Nocturne",
+      "Fidélité",
+      "Endurance",
+      "Cadence"
+    ],
+    "personas": [
+      [
+        "Écouteur d’Aube",
+        "Des rituels matinaux réguliers à un volume doux et équilibré."
+      ],
+      [
+        "Gardien Velours",
+        "Toujours dans la zone sûre de l’OMS, privilégiant la clarté en douceur."
+      ],
+      [
+        "Poète du Crépuscule",
+        "De longues sessions nocturnes immersives quand tout s’apaise."
+      ],
+      [
+        "Étincelle de Scène",
+        "Écoute énergique et riche en alternant plusieurs casques."
+      ]
+    ],
+    "gear": [
+      "Quel casque utilisez-vous le plus ?",
+      "Ces quatre modèles sont classés par part du temps d’écoute dans la démo. Choisissez-en un pour consulter son historique.",
+      "Heure la plus écoutée",
+      "Niveau sonore équivalent",
+      "Du premier au dernier relevé"
+    ],
+    "poster": [
+      "Affiches sonores.",
+      "Votre année en image.",
+      "Associez 5 mises en page et 5 thèmes soignés. Rendu haute définition 100 % local, partagé uniquement via la feuille de partage iOS.",
+      "Thème : ",
+      "861 h 04",
+      "Écoute matinale · Pic 08:00"
+    ],
+    "themes": [
+      "Obsidienne",
+      "Porcelaine",
+      "Saphir",
+      "Coucher de soleil",
+      "Titane"
+    ],
+    "milestonesTab": "Badges",
+    "milestones": [
+      "Quarante-deux badges.",
+      "Chaque étape gravée.",
+      "Six univers : durée, séries, audition, casques, habitudes et moments clés. Glissez ou touchez pour retourner chaque badge métallique 3D et lire sa date gravée — votre historique Apple Santé compte aussi.",
+      "Retourner",
+      "Obtenu le"
+    ],
+    "milestoneItems": [
+      [
+        "500 heures",
+        "Atteignez 500 heures d’écoute cumulées.",
+        "Durée"
+      ],
+      [
+        "Série de 30 jours",
+        "Écoutez 30 jours consécutifs.",
+        "Séries"
+      ],
+      [
+        "Semaine douce",
+        "Maintenez le volume moyen sous 80 dB pendant 7 jours d’écoute consécutifs.",
+        "Audition"
+      ],
+      [
+        "Oiseau de nuit",
+        "Écoutez 30 minutes entre 2 h et 5 h du matin.",
+        "Habitudes"
+      ]
+    ]
   },
   "privacy": {
-    "title": ["Vos données de santé","ne quittent jamais votre appareil."],
+    "title": [
+      "Vos données de santé",
+      "ne quittent jamais votre appareil."
+    ],
     "subtitle": "Resonance fonctionne 100 % hors ligne : aucun compte, aucun serveur développeur, aucun SDK d’analyse ou de publicité.",
-    "cards": [["Lecture seule","Apple HealthKit","Accède uniquement en lecture au niveau sonore des écouteurs — sans jamais écrire ni modifier Santé."],["0 octet","Envoi vers le cloud","Tous les totaux, niveaux équivalents et graphiques sont calculés strictement en local."],["0 SDK","Aucun traceur tiers","Conçu nativement avec SwiftUI, Swift Charts et HealthKit, sans dépendance externe."],["Réversible","Contrôle total","Révoquez l’accès à tout moment dans Réglages ; supprimer l’app efface les caches locaux."]],
-    "meta": ["Lire la politique de confidentialité","Mise à jour : 2026-11-25 · Conforme aux règles Apple HealthKit","5. Mention non médicale et contact : Les durées, niveaux équivalents et parts ≥80 dB(A) sont fournis à titre informatif uniquement et ne constituent pas un avis médical. Contact :"],
-    "sheet": ["Politique de confidentialité — Resonance","Entrée en vigueur : 2026-11-25","Resonance"," est une application 100 % hors ligne dédiée aux statistiques d’écoute au casque. Nous ne collectons, ne transmettons, ne vendons ni ne partageons aucune donnée personnelle ou de santé."],
-    "clauses": [["1. Données consultées","Avec votre autorisation explicite, Resonance consulte en lecture seule les enregistrements « Niveau sonore des écouteurs » d’Apple HealthKit ainsi que leurs métadonnées matérielles. Aucune donnée n’est écrite, modifiée ni supprimée dans Santé."],["2. Traitement local sur l’appareil","Tous les calculs de durée, profils sur 24 heures, tendances, niveaux sonores et parts par casque s’effectuent localement sur votre iPhone ou iPad. Seuls les résumés en cache et préférences d’affichage restent dans le bac à sable local."],["3. Engagement Apple HealthKit","Les données HealthKit ne sont jamais utilisées à des fins publicitaires, marketing, d’exploration de données ou d’analyse tierce."],["4. Contrôle et suppression","Révoquez l’autorisation à tout moment dans Réglages → Santé → Accès aux données et appareils → Resonance. La suppression de l’app efface immédiatement tous les caches locaux."]]
+    "cards": [
+      [
+        "Lecture seule",
+        "Apple HealthKit",
+        "Accède uniquement en lecture au niveau sonore des écouteurs — sans jamais écrire ni modifier Santé."
+      ],
+      [
+        "0 octet",
+        "Envoi vers le cloud",
+        "Tous les totaux, niveaux équivalents et graphiques sont calculés strictement en local."
+      ],
+      [
+        "0 SDK",
+        "Aucun traceur tiers",
+        "Conçu nativement avec SwiftUI, Swift Charts et HealthKit, sans dépendance externe."
+      ],
+      [
+        "Réversible",
+        "Contrôle total",
+        "Révoquez l’accès à tout moment dans Réglages ; supprimer l’app efface les caches locaux."
+      ]
+    ],
+    "meta": [
+      "Lire la politique de confidentialité",
+      "Mise à jour : 2026-11-25 · Conforme aux règles Apple HealthKit",
+      "5. Mention non médicale et contact : Les durées, niveaux équivalents et parts ≥80 dB(A) sont fournis à titre informatif uniquement et ne constituent pas un avis médical. Contact :"
+    ],
+    "sheet": [
+      "Politique de confidentialité — Resonance",
+      "Entrée en vigueur : 2026-11-25",
+      "Resonance",
+      " est une application 100 % hors ligne dédiée aux statistiques d’écoute au casque. Nous ne collectons, ne transmettons, ne vendons ni ne partageons aucune donnée personnelle ou de santé."
+    ],
+    "clauses": [
+      [
+        "1. Données consultées",
+        "Avec votre autorisation explicite, Resonance consulte en lecture seule les enregistrements « Niveau sonore des écouteurs » d’Apple HealthKit ainsi que leurs métadonnées matérielles. Aucune donnée n’est écrite, modifiée ni supprimée dans Santé."
+      ],
+      [
+        "2. Traitement local sur l’appareil",
+        "Tous les calculs de durée, profils sur 24 heures, tendances, niveaux sonores et parts par casque s’effectuent localement sur votre iPhone ou iPad. Seuls les résumés en cache et préférences d’affichage restent dans le bac à sable local."
+      ],
+      [
+        "3. Engagement Apple HealthKit",
+        "Les données HealthKit ne sont jamais utilisées à des fins publicitaires, marketing, d’exploration de données ou d’analyse tierce."
+      ],
+      [
+        "4. Contrôle et suppression",
+        "Révoquez l’autorisation à tout moment dans Réglages → Santé → Accès aux données et appareils → Resonance. La suppression de l’app efface immédiatement tous les caches locaux."
+      ]
+    ]
   },
   "support": {
-    "header": ["Assistance & FAQ.","Réponses sur les autorisations Apple Santé, la méthodologie et la détection des casques.","Aucune donnée affichée ? 3 vérifications rapides"],
-    "quickSteps": [["Vérifier Apple Santé","Ouvrez Santé → Parcourir → Audition → Niveau sonore des écouteurs pour confirmer la présence d’historique."],["Activer la lecture seule","Allez dans Réglages → Santé → Accès aux données et appareils → Resonance et activez la lecture."],["Synchronisation iCloud sur iPad","Sur iPad, vérifiez que Santé est activé dans Réglages → Compte Apple → iCloud."]],
-    "faqs": [["Pourquoi aucune donnée ne s’affiche-t-elle à l’ouverture ?","L’absence de données ne signifie pas forcément un refus d’autorisation. Vérifiez qu’Apple Santé contient des échantillons sous « Niveau sonore des écouteurs », que l’accès en lecture est activé et, sur iPad, que la synchronisation Santé via iCloud est active."],["Pourquoi iOS peut-il demander l’accès aux données sans fil ?","Resonance ne contient aucun code réseau et fonctionne entièrement hors ligne. Même si vous refusez l’accès réseau, toutes les fonctionnalités restent identiques."],["Comment sont calculés le temps d’écoute et le niveau moyen ?","Seule la lecture audio effectivement enregistrée par Apple Santé est comptée (et non le port silencieux). Les chevauchements sont supprimés, les pauses jusqu’à 180 s forment une même session et la moyenne suit la formule énergétique 10 × log₁₀(Σ(t × 10^(dB/10)) / Σt)."],["Pourquoi « Casque inconnu » apparaît-il parfois ?","Le regroupement dépend uniquement des métadonnées inscrites dans Apple Santé. Sans identifiant matériel, Resonance affiche « Casque inconnu » au lieu d’attribuer l’écoute à votre iPhone ou Apple Watch."]],
-    "contact": ["Une question ou un modèle de casque à ajouter ?","Écrivez au développeur par e-mail — réponse habituelle sous 48 h.","Envoyer un e-mail","Copier l’adresse e-mail","Copiez manuellement l’adresse e-mail ci-dessus.","Copié"],
-    "footer": ["1. Resonance mesure la lecture audio enregistrée dans Apple Santé (non le simple port). Les niveaux équivalents et parts ≥80 dB(A) ne constituent pas un diagnostic médical.","2. Les valeurs affichées (861 h et répartition) sont des données de démonstration. « Tout l’historique » démarre au plus ancien échantillon disponible dans Apple Santé. Nécessite iOS 18 ou ultérieur.","© 2026 Resonance","Aperçu","Confidentialité","Assistance","Contact"]
+    "header": [
+      "Assistance & FAQ.",
+      "Réponses sur les autorisations Apple Santé, la méthodologie et la détection des casques.",
+      "Aucune donnée affichée ? 3 vérifications rapides"
+    ],
+    "quickSteps": [
+      [
+        "Vérifier Apple Santé",
+        "Ouvrez Santé → Parcourir → Audition → Niveau sonore des écouteurs pour confirmer la présence d’historique."
+      ],
+      [
+        "Activer la lecture seule",
+        "Allez dans Réglages → Santé → Accès aux données et appareils → Resonance et activez la lecture."
+      ],
+      [
+        "Synchronisation iCloud sur iPad",
+        "Sur iPad, vérifiez que Santé est activé dans Réglages → Compte Apple → iCloud."
+      ]
+    ],
+    "faqs": [
+      [
+        "Pourquoi aucune donnée ne s’affiche-t-elle à l’ouverture ?",
+        "L’absence de données ne signifie pas forcément un refus d’autorisation. Vérifiez qu’Apple Santé contient des échantillons sous « Niveau sonore des écouteurs », que l’accès en lecture est activé et, sur iPad, que la synchronisation Santé via iCloud est active."
+      ],
+      [
+        "Pourquoi iOS peut-il demander l’accès aux données sans fil ?",
+        "Resonance ne contient aucun code réseau et fonctionne entièrement hors ligne. Même si vous refusez l’accès réseau, toutes les fonctionnalités restent identiques."
+      ],
+      [
+        "Comment sont calculés le temps d’écoute et le niveau moyen ?",
+        "Seule la lecture audio effectivement enregistrée par Apple Santé est comptée (et non le port silencieux). Les chevauchements sont supprimés, les pauses jusqu’à 180 s forment une même session et la moyenne suit la formule énergétique 10 × log₁₀(Σ(t × 10^(dB/10)) / Σt)."
+      ],
+      [
+        "Pourquoi « Casque inconnu » apparaît-il parfois ?",
+        "Le regroupement dépend uniquement des métadonnées inscrites dans Apple Santé. Sans identifiant matériel, Resonance affiche « Casque inconnu » au lieu d’attribuer l’écoute à votre iPhone ou Apple Watch."
+      ],
+      [
+        "L’historique Apple Santé existant compte-t-il pour les 42 badges ?",
+        "Oui. Resonance analyse localement tout votre historique audio Apple Santé déjà disponible, débloque automatiquement les badges déjà atteints avec leur date et permet d’en créer une affiche souvenir."
+      ]
+    ],
+    "contact": [
+      "Une question ou un modèle de casque à ajouter ?",
+      "Écrivez au développeur par e-mail — réponse habituelle sous 48 h.",
+      "Envoyer un e-mail",
+      "Copier l’adresse e-mail",
+      "Copiez manuellement l’adresse e-mail ci-dessus.",
+      "Copié"
+    ],
+    "footer": [
+      "1. Resonance mesure la lecture audio enregistrée dans Apple Santé (non le simple port). Les niveaux équivalents et parts ≥80 dB(A) ne constituent pas un diagnostic médical.",
+      "2. Les valeurs affichées (861 h et répartition) sont des données de démonstration. « Tout l’historique » démarre au plus ancien échantillon disponible dans Apple Santé. Nécessite iOS 18 ou ultérieur.",
+      "© 2026 Resonance",
+      "Aperçu",
+      "Confidentialité",
+      "Assistance",
+      "Contact"
+    ]
   },
-  "minFmt": [" min"," h","",true]
+  "minFmt": [
+    " min",
+    " h",
+    "",
+    true
+  ]
 }

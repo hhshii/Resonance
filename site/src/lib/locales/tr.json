@@ -1,5 +1,9 @@
 {
-  "titles": ["Resonance — Dinleme ritmini gör.","Gizlilik Politikası — Resonance","Destek ve SSS — Resonance"],
+  "titles": [
+    "Resonance — Dinleme ritmini gör.",
+    "Gizlilik Politikası — Resonance",
+    "Destek ve SSS — Resonance"
+  ],
   "brand": "Resonance",
   "nav": {
     "menu": "Site gezintisi",
@@ -11,7 +15,10 @@
     "toggleTheme": "Temayı değiştir"
   },
   "hero": {
-    "lines": ["Dinleme alışkanlığının","ritmini gör."],
+    "lines": [
+      "Dinleme alışkanlığının",
+      "ritmini gör."
+    ],
     "lead": "Apple Sağlık ses verileri, tamamen aygıtında.",
     "slidePrompt": "Keşfetmek için kaydır",
     "slideSuccess": "Açıldı",
@@ -19,42 +26,281 @@
     "secondaryCta": "Gizlilik mimarisini incele",
     "compatibility": "iOS 18 veya iPadOS 18 ya da sonrası gerekir",
     "screenAlt": "Resonance etkileşimli genel bakış önizlemesi",
-    "metrics": ["Kulaklık profili","Dinleme kişiliği","Ana Ekran aracı"],
-    "mock": ["Demo verisi","Tarih aralığı",["Tümü","30G","7G"],"Toplam oynatma","Oynatma olan gün"," gün","Aktif gün başı","Pzt–Paz","En çok kullanılan kulaklık"]
+    "metrics": [
+      "Kulaklık profili",
+      "Dinleme rozeti",
+      "Dinleme kişiliği",
+      "Ana Ekran aracı"
+    ],
+    "mock": [
+      "Demo verisi",
+      "Tarih aralığı",
+      [
+        "Tümü",
+        "30G",
+        "7G"
+      ],
+      "Toplam oynatma",
+      "Oynatma olan gün",
+      " gün",
+      "Aktif gün başı",
+      "Pzt–Paz",
+      "En çok kullanılan kulaklık"
+    ]
   },
-  "scrubLines": ["Elle kayıt tutmak yok. Sıfırdan başlamak yok.","Apple Sağlık, yıllardır kulaklık ses geçmişini sessizce saklıyor.","Resonance verileri doğrudan aygıtında okur ve çakışan aralıkları temizler,","gerçek enerji ağırlıklı ses düzeylerini hesaplar,","ve her kulaklığına kendine ait kalıcı bir arşiv kazandırır."],
+  "scrubLines": [
+    "Elle kayıt tutmak yok. Sıfırdan başlamak yok.",
+    "Apple Sağlık, yıllardır kulaklık ses geçmişini sessizce saklıyor.",
+    "Resonance verileri doğrudan aygıtında okur ve çakışan aralıkları temizler,",
+    "gerçek enerji ağırlıklı ses düzeylerini hesaplar,",
+    "ve her kulaklığına kendine ait kalıcı bir arşiv kazandırır."
+  ],
   "highlights": {
     "title": "Öne çıkanlar.",
     "galleryHint": "Görünüm değiştir veya her kartın içinde doğrudan etkileşime geç",
-    "features": ["Ayak izi","Saatlik","Kulaklıklar","Posterler"],
-    "slide1": ["Yılların dinlemesi.","Tek bakışta net.","Son 7 günden Apple Sağlık'taki tüm mevcut kayıtlara kadar çakışan örnekler otomatik olarak tekilleştirilir; böylece toplamlar, günlük trendler ve 7 günlük ortalaman her zaman net kalır."," sa","759 günlük demo veri kümesi toplamı","80 dB(A) altı süre oranı"],
-    "heatmap": ["Yıllık dinleme ayak izi","Az","Çok"," dk/gün","Günlük oynatma · demo","Bir gün seç","7 günlük ort."],
-    "slide2": ["360° sirkadiyen kadran.","Altın saatlerini keşfet.","Tüm 24 saat tek bir akustik kadranda. Sabah yolculuklarını, odak bloklarını ve gece geç saat oturumlarını görmek için herhangi bir saate dokun veya parmağını kaydır."],
-    "presets": ["Sabah 08:00","Öğleden sonra 15:00","Akşam 21:00"],
+    "features": [
+      "Ayak izi",
+      "Saatlik",
+      "Kulaklıklar",
+      "Posterler"
+    ],
+    "slide1": [
+      "Yılların dinlemesi.",
+      "Tek bakışta net.",
+      "Son 7 günden Apple Sağlık'taki tüm mevcut kayıtlara kadar çakışan örnekler otomatik olarak tekilleştirilir; böylece toplamlar, günlük trendler ve 7 günlük ortalaman her zaman net kalır.",
+      " sa",
+      "759 günlük demo veri kümesi toplamı",
+      "80 dB(A) altı süre oranı"
+    ],
+    "heatmap": [
+      "Yıllık dinleme ayak izi",
+      "Az",
+      "Çok",
+      " dk/gün",
+      "Günlük oynatma · demo",
+      "Bir gün seç",
+      "7 günlük ort."
+    ],
+    "slide2": [
+      "360° sirkadiyen kadran.",
+      "Altın saatlerini keşfet.",
+      "Tüm 24 saat tek bir akustik kadranda. Sabah yolculuklarını, odak bloklarını ve gece geç saat oturumlarını görmek için herhangi bir saate dokun veya parmağını kaydır."
+    ],
+    "presets": [
+      "Sabah 08:00",
+      "Öğleden sonra 15:00",
+      "Akşam 21:00"
+    ],
     "noData": "Kayıt yok",
     "ofDayTpl": "Günün %{pct}'i",
     "personaTab": "İmza",
-    "persona": ["On altı kişilik.","Altı eksenli akustik imzan.","Sirkadiyen ritmin, eşdeğer desibel düzeyin, oturum dayanıklılığın ve donanım sadakatin üzerinden yerel olarak hesaplanır — gerçekten nasıl dinlediğini ortaya çıkarır.","Zirve aralığı"],
-    "personaAxes": ["Ritim","Ölçü","Gece","Sadakat","Direnç","Tempo"],
-    "personas": [["Şafak dinleyicisi","Sakin ve dengeli ses düzeyleriyle düzenli sabah ritüelleri."],["Kadife koruyucu","Yumuşak ve özenli ses düzeyiyle WHO güvenli aralığında rahatça kalır."],["Alacakaranlık şairi","Sesin odayı yavaşlattığı derin, kesintisiz geç akşam oturumları."],["Sahne ateşleyici","Dönüşümlü kulaklık koleksiyonuyla dinamik ve yüksek enerjili dinleme."]],
-    "gear": ["En çok hangi kulaklığı kullanıyorsun?","Bu dört kulaklık, demodaki oynatma süresi payına göre sıralanmıştır. Dinleme geçmişini görmek için birini seç.","En yoğun saat","Eşdeğer ses düzeyi","İlk ve son kayıt"],
-    "poster": ["Akustik posterler.","Yılını sesle çerçevele.","5 düzeni 5 özenle seçilmiş renk paletiyle birleştir. Her poster aygıtında yüksek çözünürlükte oluşturulur ve yalnızca sen iOS Paylaşım Sayfası'nı açtığında paylaşılır.","Tema: ","861sa 04dk","Sabah Dinleyicisi · 08:00 Zirvesi"],
-    "themes": ["Obsidiyen","Porselen","Safir","Gün Batımı","Titanyum"]
+    "persona": [
+      "On altı kişilik.",
+      "Altı eksenli akustik imzan.",
+      "Sirkadiyen ritmin, eşdeğer desibel düzeyin, oturum dayanıklılığın ve donanım sadakatin üzerinden yerel olarak hesaplanır — gerçekten nasıl dinlediğini ortaya çıkarır.",
+      "Zirve aralığı"
+    ],
+    "personaAxes": [
+      "Ritim",
+      "Ölçü",
+      "Gece",
+      "Sadakat",
+      "Direnç",
+      "Tempo"
+    ],
+    "personas": [
+      [
+        "Şafak dinleyicisi",
+        "Sakin ve dengeli ses düzeyleriyle düzenli sabah ritüelleri."
+      ],
+      [
+        "Kadife koruyucu",
+        "Yumuşak ve özenli ses düzeyiyle WHO güvenli aralığında rahatça kalır."
+      ],
+      [
+        "Alacakaranlık şairi",
+        "Sesin odayı yavaşlattığı derin, kesintisiz geç akşam oturumları."
+      ],
+      [
+        "Sahne ateşleyici",
+        "Dönüşümlü kulaklık koleksiyonuyla dinamik ve yüksek enerjili dinleme."
+      ]
+    ],
+    "gear": [
+      "En çok hangi kulaklığı kullanıyorsun?",
+      "Bu dört kulaklık, demodaki oynatma süresi payına göre sıralanmıştır. Dinleme geçmişini görmek için birini seç.",
+      "En yoğun saat",
+      "Eşdeğer ses düzeyi",
+      "İlk ve son kayıt"
+    ],
+    "poster": [
+      "Akustik posterler.",
+      "Yılını sesle çerçevele.",
+      "5 düzeni 5 özenle seçilmiş renk paletiyle birleştir. Her poster aygıtında yüksek çözünürlükte oluşturulur ve yalnızca sen iOS Paylaşım Sayfası'nı açtığında paylaşılır.",
+      "Tema: ",
+      "861sa 04dk",
+      "Sabah Dinleyicisi · 08:00 Zirvesi"
+    ],
+    "themes": [
+      "Obsidiyen",
+      "Porselen",
+      "Safir",
+      "Gün Batımı",
+      "Titanyum"
+    ],
+    "milestonesTab": "Rozetler",
+    "milestones": [
+      "Kırk iki rozet.",
+      "Her dönüm noktası işlendi.",
+      "Süre, seriler, işitme sağlığı, kulaklıklar, alışkanlıklar ve özel anlardan oluşan altı kategori. Her 3D metal rozeti çevirmek için sürükleyin veya dokunun — geçmiş Apple Sağlık kayıtlarınız da sayılır.",
+      "Çevir",
+      "Kazanıldı"
+    ],
+    "milestoneItems": [
+      [
+        "500 Saat",
+        "Toplam 500 dinleme saatine ulaş.",
+        "Süre"
+      ],
+      [
+        "30 Günlük Seri",
+        "Art arda 30 gün dinle.",
+        "Seriler"
+      ],
+      [
+        "Güvenli Hafta",
+        "Art arda 7 aktif günde ortalama ses düzeyini 80 dB altında tut.",
+        "İşitme"
+      ],
+      [
+        "Gece Kuşu",
+        "02:00–05:00 arasında 30 dakika dinle.",
+        "Alışkanlıklar"
+      ]
+    ]
   },
   "privacy": {
-    "title": ["Sağlık verilerin","aygıtından asla çıkmaz."],
+    "title": [
+      "Sağlık verilerin",
+      "aygıtından asla çıkmaz."
+    ],
     "subtitle": "Resonance %100 çevrimdışı çalışacak şekilde tasarlandı: hesap yok, geliştirici sunucusu yok ve hiçbir analiz veya reklam SDK'sı yok. Her hesaplama ve poster üretimi yerel olarak gerçekleşir.",
-    "cards": [["Salt Okunur","Apple Sağlık","Yalnızca Kulaklık Ses Düzeyleri için okuma izni ister — Sağlık verilerini asla yazmaz, düzenlemez veya silmez."],["0 Bayt","Bulut yüklemesi","Tüm toplamlar, eşdeğer ses düzeyleri ve grafikler yalnızca aygıtında hesaplanır."],["0 SDK","Üçüncü taraf izleyici","SwiftUI, Swift Charts ve Apple Sağlık ile tamamen yerel olarak geliştirildi — sıfır harici bağımlılık."],["Senin","İstediğin an iptal et","Erişimi Ayarlar'dan istediğin zaman kapatabilirsin; uygulamayı silmek yerel önbellekleri anında temizler."]],
-    "meta": ["Tam gizlilik politikasını oku","Son güncelleme: 2026-11-25 · Apple Sağlık yönergeleriyle uyumlu","5. Yalnızca Bilgilendirme Amaçlıdır ve İletişim: Oynatma süresi, eşdeğer ses düzeyleri ve ≥80 dB(A) oranları yalnızca kişisel farkındalık içindir ve tıbbi tavsiye niteliği taşımaz. Soruların için e-posta:"],
-    "sheet": ["Resonance Gizlilik Politikası","Yürürlük ve Son Güncelleme: 2026-11-25","Resonance",", %100 çevrimdışı çalışan bir kulaklık dinleme istatistikleri uygulamasıdır. Kişisel veya sağlık verilerini asla toplamaz, iletmez, satmaz veya paylaşmayız."],
-    "clauses": [["1. Eriştiğimiz Veriler","Açık izninle Resonance, Apple Sağlık'taki Kulaklık Ses Düzeyleri kayıtlarına ve ilişkili aygıt üst verilerine (kulaklık adı ve model kimliği gibi) yalnızca okuma erişimi ister. Resonance, Apple Sağlık'a asla veri yazmaz, kayıtları değiştirmez veya silmez."],["2. Aygıt İçi İşleme ve Depolama","Tüm oynatma toplamları, 24 saatlik dağılımlar, trendler, enerji ağırlıklı ses düzeyleri ve kulaklık payları %100 yerel olarak iPhone veya iPad'inde hesaplanır. Aygıtının uygulama korumalı alanında yalnızca özet önbellekler ve arayüz tercihleri saklanır — hesap, geliştirici sunucusu veya bulut eşzamanlaması yoktur. Paylaşım posterleri yalnızca Paylaş'a dokunduğunda sistem Paylaşım Sayfası'na aktarılır."],["3. Apple Sağlık Gizlilik Taahhüdü","Apple Sağlık verilerini asla reklam, pazarlama, veri madenciliği veya üçüncü taraflarla paylaşım için kullanmayız. Resonance hiçbir üçüncü taraf analiz aracı, reklam çerçevesi veya ağ izleyicisi içermez."],["4. Kontrol ve Silme","Okuma erişimini istediğin zaman Ayarlar → Sağlık → Veri Erişimi ve Aygıtlar → Resonance yolundan iptal edebilirsin. Uygulamayı silmek tüm yerel önbellekleri ve tercihleri anında kaldırır."]]
+    "cards": [
+      [
+        "Salt Okunur",
+        "Apple Sağlık",
+        "Yalnızca Kulaklık Ses Düzeyleri için okuma izni ister — Sağlık verilerini asla yazmaz, düzenlemez veya silmez."
+      ],
+      [
+        "0 Bayt",
+        "Bulut yüklemesi",
+        "Tüm toplamlar, eşdeğer ses düzeyleri ve grafikler yalnızca aygıtında hesaplanır."
+      ],
+      [
+        "0 SDK",
+        "Üçüncü taraf izleyici",
+        "SwiftUI, Swift Charts ve Apple Sağlık ile tamamen yerel olarak geliştirildi — sıfır harici bağımlılık."
+      ],
+      [
+        "Senin",
+        "İstediğin an iptal et",
+        "Erişimi Ayarlar'dan istediğin zaman kapatabilirsin; uygulamayı silmek yerel önbellekleri anında temizler."
+      ]
+    ],
+    "meta": [
+      "Tam gizlilik politikasını oku",
+      "Son güncelleme: 2026-11-25 · Apple Sağlık yönergeleriyle uyumlu",
+      "5. Yalnızca Bilgilendirme Amaçlıdır ve İletişim: Oynatma süresi, eşdeğer ses düzeyleri ve ≥80 dB(A) oranları yalnızca kişisel farkındalık içindir ve tıbbi tavsiye niteliği taşımaz. Soruların için e-posta:"
+    ],
+    "sheet": [
+      "Resonance Gizlilik Politikası",
+      "Yürürlük ve Son Güncelleme: 2026-11-25",
+      "Resonance",
+      ", %100 çevrimdışı çalışan bir kulaklık dinleme istatistikleri uygulamasıdır. Kişisel veya sağlık verilerini asla toplamaz, iletmez, satmaz veya paylaşmayız."
+    ],
+    "clauses": [
+      [
+        "1. Eriştiğimiz Veriler",
+        "Açık izninle Resonance, Apple Sağlık'taki Kulaklık Ses Düzeyleri kayıtlarına ve ilişkili aygıt üst verilerine (kulaklık adı ve model kimliği gibi) yalnızca okuma erişimi ister. Resonance, Apple Sağlık'a asla veri yazmaz, kayıtları değiştirmez veya silmez."
+      ],
+      [
+        "2. Aygıt İçi İşleme ve Depolama",
+        "Tüm oynatma toplamları, 24 saatlik dağılımlar, trendler, enerji ağırlıklı ses düzeyleri ve kulaklık payları %100 yerel olarak iPhone veya iPad'inde hesaplanır. Aygıtının uygulama korumalı alanında yalnızca özet önbellekler ve arayüz tercihleri saklanır — hesap, geliştirici sunucusu veya bulut eşzamanlaması yoktur. Paylaşım posterleri yalnızca Paylaş'a dokunduğunda sistem Paylaşım Sayfası'na aktarılır."
+      ],
+      [
+        "3. Apple Sağlık Gizlilik Taahhüdü",
+        "Apple Sağlık verilerini asla reklam, pazarlama, veri madenciliği veya üçüncü taraflarla paylaşım için kullanmayız. Resonance hiçbir üçüncü taraf analiz aracı, reklam çerçevesi veya ağ izleyicisi içermez."
+      ],
+      [
+        "4. Kontrol ve Silme",
+        "Okuma erişimini istediğin zaman Ayarlar → Sağlık → Veri Erişimi ve Aygıtlar → Resonance yolundan iptal edebilirsin. Uygulamayı silmek tüm yerel önbellekleri ve tercihleri anında kaldırır."
+      ]
+    ]
   },
   "support": {
-    "header": ["Destek ve SSS.","Apple Sağlık izinleri, hesaplama yöntemi ve aygıt tanıma hakkında pratik notlar.","Henüz kayıt görünmüyor mu? 3 hızlı kontrol"],
-    "quickSteps": [["Apple Sağlık'ta örnek olduğunu doğrula","Kayıtlı geçmiş olduğunu doğrulamak için Apple Sağlık → Göz At → İşitme → Kulaklık Ses Düzeyleri yolunu aç."],["Salt okunur izni kontrol et","Ayarlar → Sağlık → Veri Erişimi ve Aygıtlar → Resonance bölümüne git ve okuma erişiminin açık olduğunu onayla."],["iPad'de iCloud Sağlık'ı etkinleştir","iPad'de görüntülüyorsan Ayarlar → Apple Hesabı → iCloud altında Sağlık'ın açık olduğundan emin ol."]],
-    "faqs": [["Neden hiç dinleme kaydı görmüyorum?","Boş sonuçlar mutlaka iznin reddedildiği anlamına gelmez. Şunları kontrol et: (1) Apple Sağlık → Göz At → İşitme → Kulaklık Ses Düzeyleri altında örnekler mevcut mu; (2) Ayarlar → Sağlık → Veri Erişimi ve Aygıtlar → Resonance altında okuma erişimi açık mı; (3) iPad'de iCloud Sağlık eşzamanlaması etkin mi."],["iOS neden kablosuz veri erişimi sorabilir?","Resonance tamamen çevrimdışı çalışır ve hiçbir ağ kodu içermez. Bazı bölgelerde iOS ilk açılışta varsayılan kablosuz veri istemi gösterir — bunu reddetmek hiçbir özelliği etkilemez."],["Oynatma süresi ve ses düzeyleri nasıl hesaplanır?","Resonance, Apple Sağlık'taki kaydedilmiş ses oynatma örneklerini ölçer (pasif takma süresini değil). Çakışan aralıklar tekilleştirilir, 180 saniyeye kadar olan aralar tek oturumda birleştirilir ve ortalama ses düzeyleri zaman ağırlıklı akustik enerjiyle hesaplanır: 10 × log₁₀(Σ(t × 10^(dB/10)) / Σt)."],["Neden 'Bilinmeyen kulaklık' veya birleşmiş aygıtlar görüyorum?","Aygıt gruplama yalnızca Apple Sağlık'a yazılan üst verilere dayanır. Model kimliği olmayan aksesuarlar, oynatmayı iPhone veya Apple Watch'una atamak yerine Bilinmeyen kulaklık olarak görünür; aynı ada sahip iki özdeş kulaklık birleştirilebilir."]],
-    "contact": ["Sorun mu var ya da eklenmesini istediğin bir kulaklık modeli mi?","Doğrudan geliştiriciye e-posta gönder — genellikle 48 saat içinde yanıt verilir.","Geliştiriciye e-posta gönder","E-posta adresini kopyala","Yukarıdaki e-posta adresini elle kopyala.","E-posta kopyalandı"],
-    "footer": ["1. Resonance, Apple Sağlık'taki kaydedilmiş ses oynatma örneklerini analiz eder (pasif takma süresini değil). Eşdeğer ses düzeyleri ve ≥80 dB(A) oranları yalnızca kişisel referans amaçlıdır ve tıbbi tavsiye değildir.","2. Gösterilen veriler (861 saat ve kulaklık payları) sentetik demo verileridir. “Tüm Geçmiş”, Apple Sağlık'ta şu anda saklanan ve okunabilen en eski geçerli örnekten başlar. iOS 18 veya sonrası gerekir.","© 2026 Resonance","Genel Bakış","Gizlilik Politikası","Destek","İletişim"]
+    "header": [
+      "Destek ve SSS.",
+      "Apple Sağlık izinleri, hesaplama yöntemi ve aygıt tanıma hakkında pratik notlar.",
+      "Henüz kayıt görünmüyor mu? 3 hızlı kontrol"
+    ],
+    "quickSteps": [
+      [
+        "Apple Sağlık'ta örnek olduğunu doğrula",
+        "Kayıtlı geçmiş olduğunu doğrulamak için Apple Sağlık → Göz At → İşitme → Kulaklık Ses Düzeyleri yolunu aç."
+      ],
+      [
+        "Salt okunur izni kontrol et",
+        "Ayarlar → Sağlık → Veri Erişimi ve Aygıtlar → Resonance bölümüne git ve okuma erişiminin açık olduğunu onayla."
+      ],
+      [
+        "iPad'de iCloud Sağlık'ı etkinleştir",
+        "iPad'de görüntülüyorsan Ayarlar → Apple Hesabı → iCloud altında Sağlık'ın açık olduğundan emin ol."
+      ]
+    ],
+    "faqs": [
+      [
+        "Neden hiç dinleme kaydı görmüyorum?",
+        "Boş sonuçlar mutlaka iznin reddedildiği anlamına gelmez. Şunları kontrol et: (1) Apple Sağlık → Göz At → İşitme → Kulaklık Ses Düzeyleri altında örnekler mevcut mu; (2) Ayarlar → Sağlık → Veri Erişimi ve Aygıtlar → Resonance altında okuma erişimi açık mı; (3) iPad'de iCloud Sağlık eşzamanlaması etkin mi."
+      ],
+      [
+        "iOS neden kablosuz veri erişimi sorabilir?",
+        "Resonance tamamen çevrimdışı çalışır ve hiçbir ağ kodu içermez. Bazı bölgelerde iOS ilk açılışta varsayılan kablosuz veri istemi gösterir — bunu reddetmek hiçbir özelliği etkilemez."
+      ],
+      [
+        "Oynatma süresi ve ses düzeyleri nasıl hesaplanır?",
+        "Resonance, Apple Sağlık'taki kaydedilmiş ses oynatma örneklerini ölçer (pasif takma süresini değil). Çakışan aralıklar tekilleştirilir, 180 saniyeye kadar olan aralar tek oturumda birleştirilir ve ortalama ses düzeyleri zaman ağırlıklı akustik enerjiyle hesaplanır: 10 × log₁₀(Σ(t × 10^(dB/10)) / Σt)."
+      ],
+      [
+        "Neden 'Bilinmeyen kulaklık' veya birleşmiş aygıtlar görüyorum?",
+        "Aygıt gruplama yalnızca Apple Sağlık'a yazılan üst verilere dayanır. Model kimliği olmayan aksesuarlar, oynatmayı iPhone veya Apple Watch'una atamak yerine Bilinmeyen kulaklık olarak görünür; aynı ada sahip iki özdeş kulaklık birleştirilebilir."
+      ],
+      [
+        "Geçmiş Apple Sağlık kayıtları 42 rozete dahil edilir mi?",
+        "Evet. Resonance, Apple Sağlık’taki mevcut tüm kulaklık geçmişinizi cihazınızda yerel olarak değerlendirir, kazandığınız rozetleri tarihleriyle birlikte açar ve hatıra posteri olarak paylaşmanızı sağlar."
+      ]
+    ],
+    "contact": [
+      "Sorun mu var ya da eklenmesini istediğin bir kulaklık modeli mi?",
+      "Doğrudan geliştiriciye e-posta gönder — genellikle 48 saat içinde yanıt verilir.",
+      "Geliştiriciye e-posta gönder",
+      "E-posta adresini kopyala",
+      "Yukarıdaki e-posta adresini elle kopyala.",
+      "E-posta kopyalandı"
+    ],
+    "footer": [
+      "1. Resonance, Apple Sağlık'taki kaydedilmiş ses oynatma örneklerini analiz eder (pasif takma süresini değil). Eşdeğer ses düzeyleri ve ≥80 dB(A) oranları yalnızca kişisel referans amaçlıdır ve tıbbi tavsiye değildir.",
+      "2. Gösterilen veriler (861 saat ve kulaklık payları) sentetik demo verileridir. “Tüm Geçmiş”, Apple Sağlık'ta şu anda saklanan ve okunabilen en eski geçerli örnekten başlar. iOS 18 veya sonrası gerekir.",
+      "© 2026 Resonance",
+      "Genel Bakış",
+      "Gizlilik Politikası",
+      "Destek",
+      "İletişim"
+    ]
   },
-  "minFmt": ["dk","sa","dk",true]
+  "minFmt": [
+    "dk",
+    "sa",
+    "dk",
+    true
+  ]
 }

@@ -1,5 +1,9 @@
 {
-  "titles": ["Resonance — Veja o ritmo da sua escuta.","Privacidade — Resonance","Suporte e FAQ — Resonance"],
+  "titles": [
+    "Resonance — Veja o ritmo da sua escuta.",
+    "Privacidade — Resonance",
+    "Suporte e FAQ — Resonance"
+  ],
   "brand": "Resonance",
   "nav": {
     "menu": "Navegação do site",
@@ -11,7 +15,10 @@
     "toggleTheme": "Alternar tema"
   },
   "hero": {
-    "lines": ["Veja o ritmo","da sua escuta."],
+    "lines": [
+      "Veja o ritmo",
+      "da sua escuta."
+    ],
     "lead": "Seus dados do Apple Saúde, no aparelho.",
     "slidePrompt": "Deslize para explorar",
     "slideSuccess": "Aberto",
@@ -19,42 +26,280 @@
     "secondaryCta": "Arquitetura de privacidade",
     "compatibility": "Requer iOS 18 ou iPadOS 18 ou posterior",
     "screenAlt": "Prévia interativa do Resonance",
-    "metrics": ["Perfis de fones","Perfis de escuta","Widgets nativos"],
-    "mock": ["Dados de exemplo","Período",["Tudo","30 d","7 d"],"Reprodução total","Dias de reprodução"," dias","Média por dia ativo","Seg–dom","Fones mais usados"]
+    "metrics": [
+      "Perfis de fones",
+      "Emblemas de audição",
+      "Perfis de escuta",
+      "Widgets nativos"
+    ],
+    "mock": [
+      "Dados de exemplo",
+      "Período",
+      [
+        "Tudo",
+        "30 d",
+        "7 d"
+      ],
+      "Reprodução total",
+      "Dias de reprodução",
+      " dias",
+      "Média por dia ativo",
+      "Seg–dom",
+      "Fones mais usados"
+    ]
   },
-  "scrubLines": ["Sem registro manual. Sem começar do zero.","O Apple Saúde já guarda anos do seu histórico de reprodução com fones.","O Resonance lê localmente e remove intervalos sobrepostos,","calcula níveis sonoros ponderados por energia acústica","e guarda a trajetória de cada fone que acompanha você."],
+  "scrubLines": [
+    "Sem registro manual. Sem começar do zero.",
+    "O Apple Saúde já guarda anos do seu histórico de reprodução com fones.",
+    "O Resonance lê localmente e remove intervalos sobrepostos,",
+    "calcula níveis sonoros ponderados por energia acústica",
+    "e guarda a trajetória de cada fone que acompanha você."
+  ],
   "highlights": {
     "title": "Principais destaques.",
     "galleryHint": "Alterne os instrumentos ou interaja diretamente em cada cena",
-    "features": ["Histórico","Horários","Fones","Pôsteres"],
-    "slide1": ["Anos de escuta.","Claros de relance.","Dos últimos 7 dias a todo o histórico mantido no Apple Saúde, amostras sobrepostas são removidas automaticamente para manter totais e médias nítidos."," h","Total demonstrativo em 759 dias","Tempo abaixo de 80 dB(A)"],
-    "heatmap": ["Mapa anual de escuta","Pouco","Muito"," min/dia","Tempo de escuta · exemplo","Escolha um dia","Média de 7 dias"],
-    "slide2": ["Mostrador 24 horas.","Seus horários favoritos.","As 24 horas do dia reunidas em um só mostrador acústico. Toque ou deslize por qualquer marca para ver trajetos, foco e sessões noturnas."],
-    "presets": ["Manhã 08:00","Tarde 15:00","Noite 21:00"],
+    "features": [
+      "Histórico",
+      "Horários",
+      "Fones",
+      "Pôsteres"
+    ],
+    "slide1": [
+      "Anos de escuta.",
+      "Claros de relance.",
+      "Dos últimos 7 dias a todo o histórico mantido no Apple Saúde, amostras sobrepostas são removidas automaticamente para manter totais e médias nítidos.",
+      " h",
+      "Total demonstrativo em 759 dias",
+      "Tempo abaixo de 80 dB(A)"
+    ],
+    "heatmap": [
+      "Mapa anual de escuta",
+      "Pouco",
+      "Muito",
+      " min/dia",
+      "Tempo de escuta · exemplo",
+      "Escolha um dia",
+      "Média de 7 dias"
+    ],
+    "slide2": [
+      "Mostrador 24 horas.",
+      "Seus horários favoritos.",
+      "As 24 horas do dia reunidas em um só mostrador acústico. Toque ou deslize por qualquer marca para ver trajetos, foco e sessões noturnas."
+    ],
+    "presets": [
+      "Manhã 08:00",
+      "Tarde 15:00",
+      "Noite 21:00"
+    ],
     "noData": "Sem dados",
     "ofDayTpl": "{pct} % do dia",
     "personaTab": "Perfil",
-    "persona": ["Dezesseis perfis,","sua assinatura acústica em seis eixos.","Calculado localmente a partir do seu ritmo diário, nível sonoro equivalente, duração e fidelidade aos seus fones.","Janela ativa"],
-    "personaAxes": ["Ritmo","Cuidado","Noturno","Fidelidade","Fôlego","Cadência"],
-    "personas": [["Ouvinte da Aurora","Rotinas matinais regulares com volume calmo e equilibrado."],["Guardião Veludo","Mantém-se na faixa segura da OMS com escuta suave e precisa."],["Poeta do Crepúsculo","Sessões longas e imersivas à noite, no seu próprio ritmo."],["Faísca de Palco","Volume vibrante e alternância entre fones para máxima presença."]],
-    "gear": ["Qual fone você mais usa?","Os quatro modelos estão em ordem de participação no tempo de reprodução da demonstração. Selecione um para ver seu histórico.","Horário de maior uso","Nível sonoro equivalente","Do primeiro ao último registro"],
-    "poster": ["Pôsteres sonoros.","Seu ano em um quadro.","Combine 5 layouts com 5 paletas refinadas. Tudo é renderizado localmente e compartilhado apenas quando você abre a folha do iOS.","Tema: ","861 h 04 m","Ouvinte matinal · Pico 08:00"],
-    "themes": ["Obsidiana","Porcelana","Safira","Pôr do sol","Titânio"]
+    "persona": [
+      "Dezesseis perfis,",
+      "sua assinatura acústica em seis eixos.",
+      "Calculado localmente a partir do seu ritmo diário, nível sonoro equivalente, duração e fidelidade aos seus fones.",
+      "Janela ativa"
+    ],
+    "personaAxes": [
+      "Ritmo",
+      "Cuidado",
+      "Noturno",
+      "Fidelidade",
+      "Fôlego",
+      "Cadência"
+    ],
+    "personas": [
+      [
+        "Ouvinte da Aurora",
+        "Rotinas matinais regulares com volume calmo e equilibrado."
+      ],
+      [
+        "Guardião Veludo",
+        "Mantém-se na faixa segura da OMS com escuta suave e precisa."
+      ],
+      [
+        "Poeta do Crepúsculo",
+        "Sessões longas e imersivas à noite, no seu próprio ritmo."
+      ],
+      [
+        "Faísca de Palco",
+        "Volume vibrante e alternância entre fones para máxima presença."
+      ]
+    ],
+    "gear": [
+      "Qual fone você mais usa?",
+      "Os quatro modelos estão em ordem de participação no tempo de reprodução da demonstração. Selecione um para ver seu histórico.",
+      "Horário de maior uso",
+      "Nível sonoro equivalente",
+      "Do primeiro ao último registro"
+    ],
+    "poster": [
+      "Pôsteres sonoros.",
+      "Seu ano em um quadro.",
+      "Combine 5 layouts com 5 paletas refinadas. Tudo é renderizado localmente e compartilhado apenas quando você abre a folha do iOS.",
+      "Tema: ",
+      "861 h 04 m",
+      "Ouvinte matinal · Pico 08:00"
+    ],
+    "themes": [
+      "Obsidiana",
+      "Porcelana",
+      "Safira",
+      "Pôr do sol",
+      "Titânio"
+    ],
+    "milestonesTab": "Emblemas",
+    "milestones": [
+      "Quarenta e dois emblemas.",
+      "Cada marco gravado.",
+      "Seis categorias: tempo, sequências, audição, fones, hábitos e momentos especiais. Arraste ou toque para virar cada emblema metálico 3D e ver a data gravada — seu histórico do app Saúde também conta.",
+      "Virar",
+      "Conquistado"
+    ],
+    "milestoneItems": [
+      [
+        "500 horas",
+        "Atinja 500 horas totais de audição.",
+        "Tempo"
+      ],
+      [
+        "Sequência de 30 dias",
+        "Ouça por 30 dias seguidos.",
+        "Sequências"
+      ],
+      [
+        "Semana segura",
+        "Mantenha o volume médio abaixo de 80 dB por 7 dias ativos seguidos.",
+        "Audição"
+      ],
+      [
+        "Coruja noturna",
+        "Ouça por 30 minutos entre 2h e 5h.",
+        "Hábitos"
+      ]
+    ]
   },
   "privacy": {
-    "title": ["Seus dados de saúde","nunca saem do seu dispositivo."],
+    "title": [
+      "Seus dados de saúde",
+      "nunca saem do seu dispositivo."
+    ],
     "subtitle": "O Resonance opera 100% offline: sem contas, sem servidores próprios e sem SDKs de rastreamento ou anúncios.",
-    "cards": [["Somente leitura","Apple HealthKit","Solicita apenas leitura dos níveis de áudio dos fones — nunca escreve nem altera o Saúde."],["0 Bytes","Envio à nuvem","Todos os totais, níveis equivalentes e gráficos são processados localmente."],["0 SDKs","Sem rastreadores","Construído de forma nativa com SwiftUI, Swift Charts e HealthKit."],["Sob controle","Revogue quando quiser","Desative a permissão a qualquer momento em Ajustes; apagar o app limpa o cache local."]],
-    "meta": ["Ler a política de privacidade completa","Atualizado em: 2026-11-25 · Em conformidade com o Apple HealthKit","5. Aviso não médico e contato: Duração, níveis equivalentes e parcelas ≥80 dB(A) são apenas referência pessoal e não constituem aconselhamento médico. Contato:"],
-    "sheet": ["Política de Privacidade — Resonance","Vigência e atualização: 2026-11-25","Resonance"," é um app 100% offline de estatísticas de áudio em fones. Nunca coletamos, enviamos, vendemos ou compartilhamos seus dados pessoais ou de saúde."],
-    "clauses": [["1. Dados acessados","Com sua autorização explícita, o Resonance lê apenas os registros de “Níveis de Áudio dos Fones” do Apple HealthKit e seus metadados de dispositivo. Nunca grava, edita ou exclui dados."],["2. Processamento local","Todos os cálculos de duração, distribuição em 24 horas, tendências e divisão por fone ocorrem localmente no iPhone ou iPad. Apenas caches de resumo e preferências ficam no sandbox local."],["3. Compromisso Apple HealthKit","Jamais usamos dados do HealthKit para anúncios, marketing, mineração de dados ou análises de terceiros."],["4. Controle e exclusão","Revogue o acesso em Ajustes → Saúde → Acesso a Dados e Dispositivos → Resonance. Desinstalar o app apaga todos os caches locais."]]
+    "cards": [
+      [
+        "Somente leitura",
+        "Apple HealthKit",
+        "Solicita apenas leitura dos níveis de áudio dos fones — nunca escreve nem altera o Saúde."
+      ],
+      [
+        "0 Bytes",
+        "Envio à nuvem",
+        "Todos os totais, níveis equivalentes e gráficos são processados localmente."
+      ],
+      [
+        "0 SDKs",
+        "Sem rastreadores",
+        "Construído de forma nativa com SwiftUI, Swift Charts e HealthKit."
+      ],
+      [
+        "Sob controle",
+        "Revogue quando quiser",
+        "Desative a permissão a qualquer momento em Ajustes; apagar o app limpa o cache local."
+      ]
+    ],
+    "meta": [
+      "Ler a política de privacidade completa",
+      "Atualizado em: 2026-11-25 · Em conformidade com o Apple HealthKit",
+      "5. Aviso não médico e contato: Duração, níveis equivalentes e parcelas ≥80 dB(A) são apenas referência pessoal e não constituem aconselhamento médico. Contato:"
+    ],
+    "sheet": [
+      "Política de Privacidade — Resonance",
+      "Vigência e atualização: 2026-11-25",
+      "Resonance",
+      " é um app 100% offline de estatísticas de áudio em fones. Nunca coletamos, enviamos, vendemos ou compartilhamos seus dados pessoais ou de saúde."
+    ],
+    "clauses": [
+      [
+        "1. Dados acessados",
+        "Com sua autorização explícita, o Resonance lê apenas os registros de “Níveis de Áudio dos Fones” do Apple HealthKit e seus metadados de dispositivo. Nunca grava, edita ou exclui dados."
+      ],
+      [
+        "2. Processamento local",
+        "Todos os cálculos de duração, distribuição em 24 horas, tendências e divisão por fone ocorrem localmente no iPhone ou iPad. Apenas caches de resumo e preferências ficam no sandbox local."
+      ],
+      [
+        "3. Compromisso Apple HealthKit",
+        "Jamais usamos dados do HealthKit para anúncios, marketing, mineração de dados ou análises de terceiros."
+      ],
+      [
+        "4. Controle e exclusão",
+        "Revogue o acesso em Ajustes → Saúde → Acesso a Dados e Dispositivos → Resonance. Desinstalar o app apaga todos os caches locais."
+      ]
+    ]
   },
   "support": {
-    "header": ["Suporte e dúvidas.","Orientações sobre permissões do Apple Saúde, metodologia e detecção de fones.","Nenhum registro apareceu? 3 passos rápidos"],
-    "quickSteps": [["Verifique o Apple Saúde","Abra Saúde → Explorar → Audição → Níveis de Áudio dos Fones para confirmar registros existentes."],["Confirme a leitura","Em Ajustes → Saúde → Acesso a Dados e Dispositivos → Resonance, ative a permissão de leitura."],["Saúde no iCloud no iPad","No iPad, verifique se Saúde está ativado em Ajustes → Conta Apple → iCloud."]],
-    "faqs": [["Por que não aparecem registros ao abrir o app?","Tela vazia não significa necessariamente permissão negada. Verifique se há amostras em Apple Saúde → Níveis de Áudio dos Fones, se a permissão de leitura está ligada e, no iPad, se a sincronização do Saúde via iCloud está ativa."],["Por que o iOS pode pedir acesso a dados sem fio?","O Resonance não possui código de rede e funciona 100% offline. Mesmo recusando o aviso do sistema, todos os recursos operam normalmente."],["Como são calculados a duração e o nível sonoro médio?","Contabilizamos a reprodução de áudio registrada no Apple Saúde (não uso silencioso). Sobreposições são removidas, intervalos até 180 s formam uma única sessão e a média usa energia ponderada: 10 × log₁₀(Σ(t × 10^(dB/10)) / Σt)."],["Por que aparece “Fones desconhecidos” ou modelos iguais se combinam?","O agrupamento usa apenas metadados gravados no Apple Saúde. Sem identificador do acessório, exibimos “Fones desconhecidos” sem atribuir ao iPhone ou Apple Watch."]],
-    "contact": ["Dúvidas ou um modelo de fone para adicionar?","Envie um e-mail ao desenvolvedor — resposta usual em até 48 horas.","Enviar e-mail","Copiar endereço de e-mail","Copie manualmente o endereço de e-mail acima.","Copiado"],
-    "footer": ["1. O Resonance analisa amostras de reprodução gravadas no Apple Saúde (não tempo passivo de uso). Níveis equivalentes e ≥80 dB(A) não são diagnóstico médico.","2. Os valores exibidos (861 h e divisões) são dados demonstrativos sintéticos. “Todo o histórico” inicia na amostra válida mais antiga disponível no Apple Saúde. Requer iOS 18 ou superior.","© 2026 Resonance","Visão geral","Privacidade","Suporte","Contato"]
+    "header": [
+      "Suporte e dúvidas.",
+      "Orientações sobre permissões do Apple Saúde, metodologia e detecção de fones.",
+      "Nenhum registro apareceu? 3 passos rápidos"
+    ],
+    "quickSteps": [
+      [
+        "Verifique o Apple Saúde",
+        "Abra Saúde → Explorar → Audição → Níveis de Áudio dos Fones para confirmar registros existentes."
+      ],
+      [
+        "Confirme a leitura",
+        "Em Ajustes → Saúde → Acesso a Dados e Dispositivos → Resonance, ative a permissão de leitura."
+      ],
+      [
+        "Saúde no iCloud no iPad",
+        "No iPad, verifique se Saúde está ativado em Ajustes → Conta Apple → iCloud."
+      ]
+    ],
+    "faqs": [
+      [
+        "Por que não aparecem registros ao abrir o app?",
+        "Tela vazia não significa necessariamente permissão negada. Verifique se há amostras em Apple Saúde → Níveis de Áudio dos Fones, se a permissão de leitura está ligada e, no iPad, se a sincronização do Saúde via iCloud está ativa."
+      ],
+      [
+        "Por que o iOS pode pedir acesso a dados sem fio?",
+        "O Resonance não possui código de rede e funciona 100% offline. Mesmo recusando o aviso do sistema, todos os recursos operam normalmente."
+      ],
+      [
+        "Como são calculados a duração e o nível sonoro médio?",
+        "Contabilizamos a reprodução de áudio registrada no Apple Saúde (não uso silencioso). Sobreposições são removidas, intervalos até 180 s formam uma única sessão e a média usa energia ponderada: 10 × log₁₀(Σ(t × 10^(dB/10)) / Σt)."
+      ],
+      [
+        "Por que aparece “Fones desconhecidos” ou modelos iguais se combinam?",
+        "O agrupamento usa apenas metadados gravados no Apple Saúde. Sem identificador do acessório, exibimos “Fones desconhecidos” sem atribuir ao iPhone ou Apple Watch."
+      ],
+      [
+        "O histórico anterior do Apple Saúde conta para os 42 emblemas?",
+        "Sim. O Resonance avalia localmente todo o histórico de fones já salvo no Apple Saúde, desbloqueia automaticamente os emblemas conquistados com suas datas e permite gerar um pôster comemorativo."
+      ]
+    ],
+    "contact": [
+      "Dúvidas ou um modelo de fone para adicionar?",
+      "Envie um e-mail ao desenvolvedor — resposta usual em até 48 horas.",
+      "Enviar e-mail",
+      "Copiar endereço de e-mail",
+      "Copie manualmente o endereço de e-mail acima.",
+      "Copiado"
+    ],
+    "footer": [
+      "1. O Resonance analisa amostras de reprodução gravadas no Apple Saúde (não tempo passivo de uso). Níveis equivalentes e ≥80 dB(A) não são diagnóstico médico.",
+      "2. Os valores exibidos (861 h e divisões) são dados demonstrativos sintéticos. “Todo o histórico” inicia na amostra válida mais antiga disponível no Apple Saúde. Requer iOS 18 ou superior.",
+      "© 2026 Resonance",
+      "Visão geral",
+      "Privacidade",
+      "Suporte",
+      "Contato"
+    ]
   },
-  "minFmt": [" min"," h"," m"]
+  "minFmt": [
+    " min",
+    " h",
+    " m"
+  ]
 }

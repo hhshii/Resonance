@@ -1,5 +1,9 @@
 {
-  "titles": ["Resonance — Se rytmen i ditt lyssnande.","Integritetspolicy — Resonance","Support & FAQ — Resonance"],
+  "titles": [
+    "Resonance — Se rytmen i ditt lyssnande.",
+    "Integritetspolicy — Resonance",
+    "Support & FAQ — Resonance"
+  ],
   "brand": "Resonance",
   "nav": {
     "menu": "Webbplatsnavigering",
@@ -11,7 +15,10 @@
     "toggleTheme": "Byt tema"
   },
   "hero": {
-    "lines": ["Se rytmen","i ditt lyssnande."],
+    "lines": [
+      "Se rytmen",
+      "i ditt lyssnande."
+    ],
     "lead": "Ljud från Apple Hälsa, helt på enheten.",
     "slidePrompt": "Dra för att utforska",
     "slideSuccess": "Upplåst",
@@ -19,42 +26,281 @@
     "secondaryCta": "Utforska integritetsarkitekturen",
     "compatibility": "Kräver iOS 18 eller iPadOS 18 eller senare",
     "screenAlt": "Interaktiv förhandsvisning av Resonance",
-    "metrics": ["Hörlursprofiler","Lyssningsprofiler","Hemskärmswidgetar"],
-    "mock": ["Demodata","Tidsperiod",["Alla","30D","7D"],"Total uppspelning","Dagar med uppspelning"," dagar","Per aktiv dag","Mån–Sön","Mest använda hörlurar"]
+    "metrics": [
+      "Hörlursprofiler",
+      "Lyssningsmärken",
+      "Lyssningsprofiler",
+      "Hemskärmswidgetar"
+    ],
+    "mock": [
+      "Demodata",
+      "Tidsperiod",
+      [
+        "Alla",
+        "30D",
+        "7D"
+      ],
+      "Total uppspelning",
+      "Dagar med uppspelning",
+      " dagar",
+      "Per aktiv dag",
+      "Mån–Sön",
+      "Mest använda hörlurar"
+    ]
   },
-  "scrubLines": ["Ingen manuell loggning. Ingen nystart.","Apple Hälsa har i tysthet sparat år av din hörlurshistorik.","Resonance läser direkt på enheten och rensar överlappande intervall,","beräknar äkta energiviktade ljudnivåer,","och ger varje par hörlurar en egen bestående historik."],
+  "scrubLines": [
+    "Ingen manuell loggning. Ingen nystart.",
+    "Apple Hälsa har i tysthet sparat år av din hörlurshistorik.",
+    "Resonance läser direkt på enheten och rensar överlappande intervall,",
+    "beräknar äkta energiviktade ljudnivåer,",
+    "och ger varje par hörlurar en egen bestående historik."
+  ],
   "highlights": {
     "title": "Höjdpunkterna.",
     "galleryHint": "Byt verktyg eller prova direkt i varje vy",
-    "features": ["Avtryck","Per timme","Hörlurar","Posters"],
-    "slide1": ["År av uppspelning.","Klart med ett ögonkast.","Från de senaste 7 dagarna till all tillgänglig historik i Apple Hälsa: överlappande mätningar rensas automatiskt så att totaler, dagstrender och ditt 7-dagars snitt förblir skarpa."," tim","Totalt i 759 dagars demodata","Tid under 80 dB(A)"],
-    "heatmap": ["Årligt lyssningsavtryck","Låg","Hög"," min/dag","Daglig uppspelning · demo","Välj en dag","7-dagars snitt"],
-    "slide2": ["360° dygnsklocka.","Hitta dina gyllene timmar.","Alla 24 timmar samlade i en enda akustisk urtavla. Tryck eller dra över valfri timme för att upptäcka morgonpendling, fokuspass och sena kvällsstunder."],
-    "presets": ["Morgon 08:00","Eftermiddag 15:00","Kväll 21:00"],
+    "features": [
+      "Avtryck",
+      "Per timme",
+      "Hörlurar",
+      "Posters"
+    ],
+    "slide1": [
+      "År av uppspelning.",
+      "Klart med ett ögonkast.",
+      "Från de senaste 7 dagarna till all tillgänglig historik i Apple Hälsa: överlappande mätningar rensas automatiskt så att totaler, dagstrender och ditt 7-dagars snitt förblir skarpa.",
+      " tim",
+      "Totalt i 759 dagars demodata",
+      "Tid under 80 dB(A)"
+    ],
+    "heatmap": [
+      "Årligt lyssningsavtryck",
+      "Låg",
+      "Hög",
+      " min/dag",
+      "Daglig uppspelning · demo",
+      "Välj en dag",
+      "7-dagars snitt"
+    ],
+    "slide2": [
+      "360° dygnsklocka.",
+      "Hitta dina gyllene timmar.",
+      "Alla 24 timmar samlade i en enda akustisk urtavla. Tryck eller dra över valfri timme för att upptäcka morgonpendling, fokuspass och sena kvällsstunder."
+    ],
+    "presets": [
+      "Morgon 08:00",
+      "Eftermiddag 15:00",
+      "Kväll 21:00"
+    ],
     "noData": "Inga poster",
     "ofDayTpl": "{pct} % av dygnet",
     "personaTab": "Signatur",
-    "persona": ["Sexton profiler.","Din akustiska signatur längs sex axlar.","Beräknas lokalt från din dygnsrytm, ekvivalenta decibel, sessionslängd och hårdvarulojalitet — och visar hur du faktiskt lyssnar.","Toppintervall"],
-    "personaAxes": ["Rytm","Balans","Natt","Lojalitet","Uthållighet","Frekvens"],
-    "personas": [["Gryningslyssnare","Konsekventa morgonrutiner med lugna och balanserade ljudnivåer."],["Sammetsväktare","Håller sig tryggt inom WHO:s säkra nivåer med mjuk, förfinad volym."],["Skymningspoet","Djupa, ostörda sena kvällssessioner där ljudet får rummet att sakta ner."],["Scentändare","Dynamiskt, energirikt lyssnande med en roterande samling hörlurar."]],
-    "gear": ["Vilka hörlurar använder du mest?","Dessa fyra par är rangordnade efter andel av uppspelningstiden i demot. Välj ett par för att se dess historik.","Mest aktiva timme","Ekvivalent ljudnivå","Första till senaste post"],
-    "poster": ["Akustiska posters.","Rama in ditt ljudår.","Kombinera 5 layouter med 5 utvalda färgpaletter. Varje poster renderas lokalt i hög upplösning och delas först när du öppnar delningsmenyn i iOS.","Tema: ","861t 04m","Gryningslyssnare · Topp 08:00"],
-    "themes": ["Obsidian","Porslin","Safir","Solnedgång","Titan"]
+    "persona": [
+      "Sexton profiler.",
+      "Din akustiska signatur längs sex axlar.",
+      "Beräknas lokalt från din dygnsrytm, ekvivalenta decibel, sessionslängd och hårdvarulojalitet — och visar hur du faktiskt lyssnar.",
+      "Toppintervall"
+    ],
+    "personaAxes": [
+      "Rytm",
+      "Balans",
+      "Natt",
+      "Lojalitet",
+      "Uthållighet",
+      "Frekvens"
+    ],
+    "personas": [
+      [
+        "Gryningslyssnare",
+        "Konsekventa morgonrutiner med lugna och balanserade ljudnivåer."
+      ],
+      [
+        "Sammetsväktare",
+        "Håller sig tryggt inom WHO:s säkra nivåer med mjuk, förfinad volym."
+      ],
+      [
+        "Skymningspoet",
+        "Djupa, ostörda sena kvällssessioner där ljudet får rummet att sakta ner."
+      ],
+      [
+        "Scentändare",
+        "Dynamiskt, energirikt lyssnande med en roterande samling hörlurar."
+      ]
+    ],
+    "gear": [
+      "Vilka hörlurar använder du mest?",
+      "Dessa fyra par är rangordnade efter andel av uppspelningstiden i demot. Välj ett par för att se dess historik.",
+      "Mest aktiva timme",
+      "Ekvivalent ljudnivå",
+      "Första till senaste post"
+    ],
+    "poster": [
+      "Akustiska posters.",
+      "Rama in ditt ljudår.",
+      "Kombinera 5 layouter med 5 utvalda färgpaletter. Varje poster renderas lokalt i hög upplösning och delas först när du öppnar delningsmenyn i iOS.",
+      "Tema: ",
+      "861t 04m",
+      "Gryningslyssnare · Topp 08:00"
+    ],
+    "themes": [
+      "Obsidian",
+      "Porslin",
+      "Safir",
+      "Solnedgång",
+      "Titan"
+    ],
+    "milestonesTab": "Märken",
+    "milestones": [
+      "Fyrtiotvå märken.",
+      "Varje milstolpe graverad.",
+      "Sex kategorier från lyssningstid och sviter till hörselvård och hörlurar. Dra eller tryck för att vända varje 3D-metallmärke och se datumet på baksidan — tidigare historik i Apple Hälsa räknas också.",
+      "Vänd",
+      "Uppnådd"
+    ],
+    "milestoneItems": [
+      [
+        "500 timmar",
+        "Nå 500 timmars total lyssning.",
+        "Tid"
+      ],
+      [
+        "30 dagar i rad",
+        "Lyssna 30 dagar i följd.",
+        "Sviter"
+      ],
+      [
+        "Trygg vecka",
+        "Håll genomsnittsvolymen under 80 dB i 7 aktiva dagar i rad.",
+        "Hörsel"
+      ],
+      [
+        "Nattuggla",
+        "Lyssna i 30 minuter mellan 02:00 och 05:00.",
+        "Vanor"
+      ]
+    ]
   },
   "privacy": {
-    "title": ["Dina hälsodata","lämnar aldrig din enhet."],
+    "title": [
+      "Dina hälsodata",
+      "lämnar aldrig din enhet."
+    ],
     "subtitle": "Resonance är byggd 100 % offline: inga konton, inga utvecklarservrar och noll analys- eller reklam-SDK:er. Varje beräkning och poster skapas lokalt.",
-    "cards": [["Endast läs","Apple Hälsa","Begär enbart läsbehörighet till Ljudnivåer i hörlurar — skriver, ändrar eller raderar aldrig hälsodata."],["0 byte","Molnuppladdningar","Alla totaler, ekvivalenta ljudnivåer och diagram beräknas strikt lokalt på din enhet."],["0 SDK:er","Tredjepartsspårare","Byggd helt nativt med SwiftUI, Swift Charts och Apple Hälsas API — noll externa spårare."],["Ditt val","Återkalla när som helst","Stäng av åtkomsten när som helst i Inställningar; att radera appen rensar direkt alla lokala cachefiler."]],
-    "meta": ["Läs hela integritetspolicyn","Senast uppdaterad: 2026-11-25 · I linje med Apple Hälsas riktlinjer","5. Endast informationssyfte & kontakt: uppspelningstid, ekvivalenta ljudnivåer och andelar ≥80 dB(A) tillhandahålls endast för personlig överblick och utgör inte medicinsk rådgivning. Frågor? Mejla"],
-    "sheet": ["Resonance Integritetspolicy","Gäller & uppdaterad: 2026-11-25","Resonance"," är en 100 % offline-app för hörlursstatistik. Vi samlar aldrig in, överför, säljer eller delar några personliga eller hälsorelaterade uppgifter."],
-    "clauses": [["1. Data vi läser","Med ditt uttryckliga medgivande begär Resonance läsbehörighet till Ljudnivåer i hörlurar i Apple Hälsa samt tillhörande enhetsmetadata (som namn och modellnummer). Resonance skriver, ändrar eller raderar aldrig några poster i Apple Hälsa."],["2. Lokal bearbetning & lagring","Alla lyssningstotaler, 24-timmarsfördelningar, trender, energiviktade ljudnivåer och hörlursandelar beräknas 100 % lokalt på din iPhone eller iPad. Endast sammanfattningscache och inställningar lagras i appens sandlåda — inga konton, servrar eller molnsynk. Posters skickas bara till systemets delningsmeny när du trycker på Dela."],["3. Löfte kring Apple Hälsa","Vi använder aldrig data från Apple Hälsa för reklam, marknadsföring, datautvinning eller delning med tredje part. Resonance innehåller noll tredjepartsanalys, annonsramverk eller nätverksspårare."],["4. Din kontroll & radering","Återkalla läsbehörighet när som helst via Inställningar → Hälsa → Dataåtkomst och enheter → Resonance. Om du raderar appen tas alla lokala cachefiler och inställningar bort omedelbart."]]
+    "cards": [
+      [
+        "Endast läs",
+        "Apple Hälsa",
+        "Begär enbart läsbehörighet till Ljudnivåer i hörlurar — skriver, ändrar eller raderar aldrig hälsodata."
+      ],
+      [
+        "0 byte",
+        "Molnuppladdningar",
+        "Alla totaler, ekvivalenta ljudnivåer och diagram beräknas strikt lokalt på din enhet."
+      ],
+      [
+        "0 SDK:er",
+        "Tredjepartsspårare",
+        "Byggd helt nativt med SwiftUI, Swift Charts och Apple Hälsas API — noll externa spårare."
+      ],
+      [
+        "Ditt val",
+        "Återkalla när som helst",
+        "Stäng av åtkomsten när som helst i Inställningar; att radera appen rensar direkt alla lokala cachefiler."
+      ]
+    ],
+    "meta": [
+      "Läs hela integritetspolicyn",
+      "Senast uppdaterad: 2026-11-25 · I linje med Apple Hälsas riktlinjer",
+      "5. Endast informationssyfte & kontakt: uppspelningstid, ekvivalenta ljudnivåer och andelar ≥80 dB(A) tillhandahålls endast för personlig överblick och utgör inte medicinsk rådgivning. Frågor? Mejla"
+    ],
+    "sheet": [
+      "Resonance Integritetspolicy",
+      "Gäller & uppdaterad: 2026-11-25",
+      "Resonance",
+      " är en 100 % offline-app för hörlursstatistik. Vi samlar aldrig in, överför, säljer eller delar några personliga eller hälsorelaterade uppgifter."
+    ],
+    "clauses": [
+      [
+        "1. Data vi läser",
+        "Med ditt uttryckliga medgivande begär Resonance läsbehörighet till Ljudnivåer i hörlurar i Apple Hälsa samt tillhörande enhetsmetadata (som namn och modellnummer). Resonance skriver, ändrar eller raderar aldrig några poster i Apple Hälsa."
+      ],
+      [
+        "2. Lokal bearbetning & lagring",
+        "Alla lyssningstotaler, 24-timmarsfördelningar, trender, energiviktade ljudnivåer och hörlursandelar beräknas 100 % lokalt på din iPhone eller iPad. Endast sammanfattningscache och inställningar lagras i appens sandlåda — inga konton, servrar eller molnsynk. Posters skickas bara till systemets delningsmeny när du trycker på Dela."
+      ],
+      [
+        "3. Löfte kring Apple Hälsa",
+        "Vi använder aldrig data från Apple Hälsa för reklam, marknadsföring, datautvinning eller delning med tredje part. Resonance innehåller noll tredjepartsanalys, annonsramverk eller nätverksspårare."
+      ],
+      [
+        "4. Din kontroll & radering",
+        "Återkalla läsbehörighet när som helst via Inställningar → Hälsa → Dataåtkomst och enheter → Resonance. Om du raderar appen tas alla lokala cachefiler och inställningar bort omedelbart."
+      ]
+    ]
   },
   "support": {
-    "header": ["Support & FAQ.","Praktisk vägledning om behörigheter i Apple Hälsa, beräkningsmetodik och enhetsigenkänning.","Visas inga poster ännu? 3 snabba kontroller"],
-    "quickSteps": [["Kontrollera data i Apple Hälsa","Öppna Apple Hälsa → Bläddra → Hörsel → Ljudnivåer i hörlurar för att se om historik finns."],["Kontrollera läsbehörighet","Gå till Inställningar → Hälsa → Dataåtkomst och enheter → Resonance och se till att läsning är på."],["Aktivera iCloud Hälsa på iPad","Om du använder iPad, kontrollera att Hälsa är aktiverat under Inställningar → Apple-konto → iCloud."]],
-    "faqs": [["Varför ser jag inga lyssningsposter?","Tomma resultat betyder inte nödvändigtvis att behörighet nekats. Kontrollera att: (1) Apple Hälsa → Bläddra → Hörsel → Ljudnivåer i hörlurar innehåller mätningar; (2) Inställningar → Hälsa → Dataåtkomst och enheter → Resonance har läsbehörighet påslagen; (3) iCloud-synk för Hälsa är på om du använder iPad."],["Varför kan iOS fråga om trådlös dataåtkomst?","Resonance körs helt offline och innehåller ingen nätverkskod. I vissa regioner visar iOS en standardfråga vid första start — att avböja påverkar ingen funktion överhuvudtaget."],["Hur beräknas uppspelningstid och ljudnivåer?","Resonance mäter registrerade ljuduppspelningsprov från Apple Hälsa (inte passiv bärtid). Överlappande intervall rensas, pauser upp till 180 sekunder slås ihop till en session och snittnivån använder tidsviktad akustisk energi: 10 × log₁₀(Σ(t × 10^(dB/10)) / Σt)."],["Varför ser jag ”Okända hörlurar” eller sammanslagna enheter?","Grupperingen bygger helt på metadata som sparats i Apple Hälsa. Tillbehör utan modellidentifierare visas som Okända hörlurar i stället för att tillskriva uppspelningen din iPhone eller Apple Watch; två identiska par med samma namn kan slås ihop."]],
-    "contact": ["Frågor eller en hörlursmodell att lägga till?","Mejla utvecklaren direkt — svarar vanligtvis inom 48 timmar.","Mejla utvecklaren","Kopiera e-postadress","Kopiera e-postadressen ovan manuellt.","E-post kopierad"],
-    "footer": ["1. Resonance analyserar registrerade ljuduppspelningsprov från Apple Hälsa (inte passiv bärtid). Ekvivalenta ljudnivåer och andelar ≥80 dB(A) är endast för personlig referens och inte medicinsk rådgivning.","2. Visade siffror (861 tim och hörlursandelar) är syntetiska demodata. ”All historik” börjar från den tidigaste giltiga mätningen som finns kvar och kan läsas i Apple Hälsa. Kräver iOS 18 eller senare.","© 2026 Resonance","Översikt","Integritetspolicy","Support","Kontakt"]
+    "header": [
+      "Support & FAQ.",
+      "Praktisk vägledning om behörigheter i Apple Hälsa, beräkningsmetodik och enhetsigenkänning.",
+      "Visas inga poster ännu? 3 snabba kontroller"
+    ],
+    "quickSteps": [
+      [
+        "Kontrollera data i Apple Hälsa",
+        "Öppna Apple Hälsa → Bläddra → Hörsel → Ljudnivåer i hörlurar för att se om historik finns."
+      ],
+      [
+        "Kontrollera läsbehörighet",
+        "Gå till Inställningar → Hälsa → Dataåtkomst och enheter → Resonance och se till att läsning är på."
+      ],
+      [
+        "Aktivera iCloud Hälsa på iPad",
+        "Om du använder iPad, kontrollera att Hälsa är aktiverat under Inställningar → Apple-konto → iCloud."
+      ]
+    ],
+    "faqs": [
+      [
+        "Varför ser jag inga lyssningsposter?",
+        "Tomma resultat betyder inte nödvändigtvis att behörighet nekats. Kontrollera att: (1) Apple Hälsa → Bläddra → Hörsel → Ljudnivåer i hörlurar innehåller mätningar; (2) Inställningar → Hälsa → Dataåtkomst och enheter → Resonance har läsbehörighet påslagen; (3) iCloud-synk för Hälsa är på om du använder iPad."
+      ],
+      [
+        "Varför kan iOS fråga om trådlös dataåtkomst?",
+        "Resonance körs helt offline och innehåller ingen nätverkskod. I vissa regioner visar iOS en standardfråga vid första start — att avböja påverkar ingen funktion överhuvudtaget."
+      ],
+      [
+        "Hur beräknas uppspelningstid och ljudnivåer?",
+        "Resonance mäter registrerade ljuduppspelningsprov från Apple Hälsa (inte passiv bärtid). Överlappande intervall rensas, pauser upp till 180 sekunder slås ihop till en session och snittnivån använder tidsviktad akustisk energi: 10 × log₁₀(Σ(t × 10^(dB/10)) / Σt)."
+      ],
+      [
+        "Varför ser jag ”Okända hörlurar” eller sammanslagna enheter?",
+        "Grupperingen bygger helt på metadata som sparats i Apple Hälsa. Tillbehör utan modellidentifierare visas som Okända hörlurar i stället för att tillskriva uppspelningen din iPhone eller Apple Watch; två identiska par med samma namn kan slås ihop."
+      ],
+      [
+        "Räknas tidigare historik i Apple Hälsa mot de 42 märkena?",
+        "Ja. Resonance analyserar hela din tillgängliga historik i Apple Hälsa lokalt på enheten, låser upp redan uppnådda märken med datum och låter dig dela dem som minnesaffischer."
+      ]
+    ],
+    "contact": [
+      "Frågor eller en hörlursmodell att lägga till?",
+      "Mejla utvecklaren direkt — svarar vanligtvis inom 48 timmar.",
+      "Mejla utvecklaren",
+      "Kopiera e-postadress",
+      "Kopiera e-postadressen ovan manuellt.",
+      "E-post kopierad"
+    ],
+    "footer": [
+      "1. Resonance analyserar registrerade ljuduppspelningsprov från Apple Hälsa (inte passiv bärtid). Ekvivalenta ljudnivåer och andelar ≥80 dB(A) är endast för personlig referens och inte medicinsk rådgivning.",
+      "2. Visade siffror (861 tim och hörlursandelar) är syntetiska demodata. ”All historik” börjar från den tidigaste giltiga mätningen som finns kvar och kan läsas i Apple Hälsa. Kräver iOS 18 eller senare.",
+      "© 2026 Resonance",
+      "Översikt",
+      "Integritetspolicy",
+      "Support",
+      "Kontakt"
+    ]
   },
-  "minFmt": ["m","t","m",true]
+  "minFmt": [
+    "m",
+    "t",
+    "m",
+    true
+  ]
 }

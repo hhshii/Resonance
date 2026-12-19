@@ -1,5 +1,9 @@
 {
-  "titles": ["Resonance — Nhìn rõ nhịp điệu lắng nghe của bạn.","Chính sách Quyền riêng tư — Resonance","Hỗ trợ & Câu hỏi thường gặp — Resonance"],
+  "titles": [
+    "Resonance — Nhìn rõ nhịp điệu lắng nghe của bạn.",
+    "Chính sách Quyền riêng tư — Resonance",
+    "Hỗ trợ & Câu hỏi thường gặp — Resonance"
+  ],
   "brand": "Resonance",
   "nav": {
     "menu": "Điều hướng trang web",
@@ -11,7 +15,10 @@
     "toggleTheme": "Đổi giao diện"
   },
   "hero": {
-    "lines": ["Nhìn rõ nhịp điệu","lắng nghe của bạn."],
+    "lines": [
+      "Nhìn rõ nhịp điệu",
+      "lắng nghe của bạn."
+    ],
     "lead": "Âm thanh Apple Sức khỏe, hoàn toàn trên thiết bị.",
     "slidePrompt": "Trượt để khám phá",
     "slideSuccess": "Đã mở khóa",
@@ -19,42 +26,281 @@
     "secondaryCta": "Khám phá kiến trúc quyền riêng tư",
     "compatibility": "Yêu cầu iOS 18 hoặc iPadOS 18 trở lên",
     "screenAlt": "Bản xem trước tương tác tổng quan Resonance",
-    "metrics": ["Hồ sơ tai nghe","Chân dung nghe","Tiện ích Màn hình chính"],
-    "mock": ["Dữ liệu mẫu","Khoảng ngày",["Tất cả","30N","7N"],"Tổng thời gian phát","Ngày có phát nhạc"," ngày","Mỗi ngày hoạt động","T2–CN","Tai nghe dùng nhiều nhất"]
+    "metrics": [
+      "Hồ sơ tai nghe",
+      "Huy hiệu lắng nghe",
+      "Chân dung nghe",
+      "Tiện ích Màn hình chính"
+    ],
+    "mock": [
+      "Dữ liệu mẫu",
+      "Khoảng ngày",
+      [
+        "Tất cả",
+        "30N",
+        "7N"
+      ],
+      "Tổng thời gian phát",
+      "Ngày có phát nhạc",
+      " ngày",
+      "Mỗi ngày hoạt động",
+      "T2–CN",
+      "Tai nghe dùng nhiều nhất"
+    ]
   },
-  "scrubLines": ["Không cần ghi chép thủ công. Không cần bắt đầu từ con số không.","Apple Sức khỏe đã âm thầm lưu giữ nhiều năm lịch sử âm thanh tai nghe của bạn.","Resonance đọc trực tiếp trên thiết bị và tự động khử trùng các khoảng chồng chéo,","tính toán chuẩn xác mức âm thanh tương đương theo năng lượng,","và trao cho từng chiếc tai nghe một hồ sơ bền vững của riêng nó."],
+  "scrubLines": [
+    "Không cần ghi chép thủ công. Không cần bắt đầu từ con số không.",
+    "Apple Sức khỏe đã âm thầm lưu giữ nhiều năm lịch sử âm thanh tai nghe của bạn.",
+    "Resonance đọc trực tiếp trên thiết bị và tự động khử trùng các khoảng chồng chéo,",
+    "tính toán chuẩn xác mức âm thanh tương đương theo năng lượng,",
+    "và trao cho từng chiếc tai nghe một hồ sơ bền vững của riêng nó."
+  ],
   "highlights": {
     "title": "Điểm nổi bật.",
     "galleryHint": "Chuyển đổi công cụ hoặc tương tác trực tiếp trong từng khung cảnh",
-    "features": ["Dấu chân","Theo giờ","Tai nghe","Áp phích"],
-    "slide1": ["Nhiều năm lịch sử phát.","Rõ ràng trong một ánh nhìn.","Từ 7 ngày qua đến toàn bộ bản ghi hiện có trong Apple Sức khỏe, các mẫu chồng chéo được khử trùng tự động để tổng thời lượng, xu hướng ngày và trung bình 7 ngày luôn chính xác."," giờ","Tổng dữ liệu mẫu 759 ngày","Thời gian dưới 80 dB(A)"],
-    "heatmap": ["Dấu chân lắng nghe hằng năm","Ít","Nhiều"," phút/ngày","Phát hằng ngày · mẫu","Chọn một ngày","TB 7 ngày"],
-    "slide2": ["Đồng hồ sinh học 360°.","Tìm khung giờ vàng của bạn.","Toàn bộ 24 giờ được cô đọng vào một mặt đồng hồ âm thanh duy nhất. Chạm hoặc lướt qua bất kỳ vạch giờ nào để thấy rõ nhịp đi làm sáng, khối giờ tập trung và những phiên nghe đêm muộn."],
-    "presets": ["Sáng 08:00","Chiều 15:00","Tối 21:00"],
+    "features": [
+      "Dấu chân",
+      "Theo giờ",
+      "Tai nghe",
+      "Áp phích"
+    ],
+    "slide1": [
+      "Nhiều năm lịch sử phát.",
+      "Rõ ràng trong một ánh nhìn.",
+      "Từ 7 ngày qua đến toàn bộ bản ghi hiện có trong Apple Sức khỏe, các mẫu chồng chéo được khử trùng tự động để tổng thời lượng, xu hướng ngày và trung bình 7 ngày luôn chính xác.",
+      " giờ",
+      "Tổng dữ liệu mẫu 759 ngày",
+      "Thời gian dưới 80 dB(A)"
+    ],
+    "heatmap": [
+      "Dấu chân lắng nghe hằng năm",
+      "Ít",
+      "Nhiều",
+      " phút/ngày",
+      "Phát hằng ngày · mẫu",
+      "Chọn một ngày",
+      "TB 7 ngày"
+    ],
+    "slide2": [
+      "Đồng hồ sinh học 360°.",
+      "Tìm khung giờ vàng của bạn.",
+      "Toàn bộ 24 giờ được cô đọng vào một mặt đồng hồ âm thanh duy nhất. Chạm hoặc lướt qua bất kỳ vạch giờ nào để thấy rõ nhịp đi làm sáng, khối giờ tập trung và những phiên nghe đêm muộn."
+    ],
+    "presets": [
+      "Sáng 08:00",
+      "Chiều 15:00",
+      "Tối 21:00"
+    ],
     "noData": "Không có dữ liệu",
     "ofDayTpl": "{pct}% trong ngày",
     "personaTab": "Chân dung",
-    "persona": ["Mười sáu chân dung.","Dấu ấn âm thanh 6 trục của bạn.","Tính toán cục bộ từ nhịp sinh học, decibel tương đương, độ bền phiên nghe và mức gắn bó tai nghe — phác họa cách bạn thực sự lắng nghe.","Khung giờ đỉnh"],
-    "personaAxes": ["Nhịp điệu","Tiết chế","Đêm khuya","Gắn bó","Bền bỉ","Tần suất"],
-    "personas": [["Người nghe bình minh","Nghi thức buổi sáng đều đặn với mức âm thanh dịu nhẹ, cân bằng."],["Người giữ êm đôi tai","Luôn duy trì trong ngưỡng an toàn WHO với âm lượng tinh tế, nhẹ nhàng."],["Thi sĩ hoàng hôn","Những phiên nghe đêm muộn sâu lắng, liền mạch làm chậm lại cả không gian."],["Người thắp lửa sân khấu","Trải nghiệm nghe giàu năng lượng, sống động cùng bộ sưu tập nhiều tai nghe."]],
-    "gear": ["Bạn dùng tai nghe nào nhiều nhất?","Bốn chiếc tai nghe này được xếp hạng theo tỷ lệ thời gian phát trong dữ liệu mẫu. Chọn một chiếc để xem lịch sử nghe của nó.","Giờ nghe nhiều nhất","Mức âm thanh tương đương","Từ bản ghi đầu đến cuối"],
-    "poster": ["Áp phích âm thanh.","Đóng khung một năm âm nhạc.","Kết hợp 5 bố cục với 5 bảng màu tuyển chọn. Mọi áp phích đều được kết xuất độ phân giải cao ngay trên thiết bị và chỉ chia sẻ khi bạn mở bảng Chia sẻ của iOS.","Chủ đề: ","861g 04ph","Người nghe buổi sáng · Đỉnh 08:00"],
-    "themes": ["Đá đen","Sứ trắng","Lam ngọc","Hoàng hôn","Titan"]
+    "persona": [
+      "Mười sáu chân dung.",
+      "Dấu ấn âm thanh 6 trục của bạn.",
+      "Tính toán cục bộ từ nhịp sinh học, decibel tương đương, độ bền phiên nghe và mức gắn bó tai nghe — phác họa cách bạn thực sự lắng nghe.",
+      "Khung giờ đỉnh"
+    ],
+    "personaAxes": [
+      "Nhịp điệu",
+      "Tiết chế",
+      "Đêm khuya",
+      "Gắn bó",
+      "Bền bỉ",
+      "Tần suất"
+    ],
+    "personas": [
+      [
+        "Người nghe bình minh",
+        "Nghi thức buổi sáng đều đặn với mức âm thanh dịu nhẹ, cân bằng."
+      ],
+      [
+        "Người giữ êm đôi tai",
+        "Luôn duy trì trong ngưỡng an toàn WHO với âm lượng tinh tế, nhẹ nhàng."
+      ],
+      [
+        "Thi sĩ hoàng hôn",
+        "Những phiên nghe đêm muộn sâu lắng, liền mạch làm chậm lại cả không gian."
+      ],
+      [
+        "Người thắp lửa sân khấu",
+        "Trải nghiệm nghe giàu năng lượng, sống động cùng bộ sưu tập nhiều tai nghe."
+      ]
+    ],
+    "gear": [
+      "Bạn dùng tai nghe nào nhiều nhất?",
+      "Bốn chiếc tai nghe này được xếp hạng theo tỷ lệ thời gian phát trong dữ liệu mẫu. Chọn một chiếc để xem lịch sử nghe của nó.",
+      "Giờ nghe nhiều nhất",
+      "Mức âm thanh tương đương",
+      "Từ bản ghi đầu đến cuối"
+    ],
+    "poster": [
+      "Áp phích âm thanh.",
+      "Đóng khung một năm âm nhạc.",
+      "Kết hợp 5 bố cục với 5 bảng màu tuyển chọn. Mọi áp phích đều được kết xuất độ phân giải cao ngay trên thiết bị và chỉ chia sẻ khi bạn mở bảng Chia sẻ của iOS.",
+      "Chủ đề: ",
+      "861g 04ph",
+      "Người nghe buổi sáng · Đỉnh 08:00"
+    ],
+    "themes": [
+      "Đá đen",
+      "Sứ trắng",
+      "Lam ngọc",
+      "Hoàng hôn",
+      "Titan"
+    ],
+    "milestonesTab": "Huy hiệu",
+    "milestones": [
+      "Bốn mươi hai huy hiệu.",
+      "Khắc ghi từng cột mốc.",
+      "Gồm 6 nhóm: thời lượng, chuỗi ngày, bảo vệ thính giác, tai nghe, thói quen và khoảnh khắc đặc biệt. Kéo hoặc chạm để lật huy hiệu kim loại 3D và xem ngày đạt được — lịch sử Apple Sức khỏe trước đây cũng được tính.",
+      "Lật mặt sau",
+      "Đạt ngày"
+    ],
+    "milestoneItems": [
+      [
+        "500 giờ",
+        "Đạt tổng cộng 500 giờ nghe.",
+        "Thời lượng"
+      ],
+      [
+        "Chuỗi 30 ngày",
+        "Nghe liên tiếp trong 30 ngày.",
+        "Chuỗi ngày"
+      ],
+      [
+        "Tuần âm lượng an toàn",
+        "Giữ âm lượng trung bình dưới 80 dB trong 7 ngày nghe liên tiếp.",
+        "Thính giác"
+      ],
+      [
+        "Cú đêm",
+        "Nghe đủ 30 phút trong khoảng 2:00–5:00 sáng.",
+        "Thói quen"
+      ]
+    ]
   },
   "privacy": {
-    "title": ["Dữ liệu sức khỏe của bạn","không bao giờ rời thiết bị."],
+    "title": [
+      "Dữ liệu sức khỏe của bạn",
+      "không bao giờ rời thiết bị."
+    ],
     "subtitle": "Resonance được xây dựng ngoại tuyến 100%: không tài khoản, không máy chủ nhà phát triển và không có SDK phân tích hay quảng cáo. Mọi phép tính và kết xuất áp phích đều diễn ra cục bộ.",
-    "cards": [["Chỉ đọc","Apple Sức khỏe","Chỉ xin quyền đọc Mức âm thanh tai nghe — không bao giờ ghi, sửa hay xóa dữ liệu Sức khỏe."],["0 Byte","Tải lên đám mây","Mọi tổng thời lượng, mức âm thanh tương đương và biểu đồ đều tính hoàn toàn trên thiết bị."],["0 SDK","Trình theo dõi bên thứ ba","Xây dựng thuần bản địa với SwiftUI, Swift Charts và nền tảng Apple Sức khỏe — không phụ thuộc ngoài."],["Của bạn","Thu hồi bất cứ lúc nào","Tắt quyền truy cập bất kỳ lúc nào trong Cài đặt; xóa ứng dụng sẽ xóa ngay bộ nhớ đệm cục bộ."]],
-    "meta": ["Đọc toàn văn chính sách quyền riêng tư","Cập nhật lần cuối: 2026-11-25 · Tuân thủ hướng dẫn Apple Sức khỏe","5. Chỉ mang tính tham khảo & Liên hệ: Thời lượng phát, mức âm thanh tương đương và tỷ lệ ≥80 dB(A) chỉ phục vụ mục đích theo dõi cá nhân và không phải lời khuyên y tế. Có câu hỏi? Gửi email tới"],
-    "sheet": ["Chính sách Quyền riêng tư Resonance","Hiệu lực & Cập nhật lần cuối: 2026-11-25","Resonance"," là ứng dụng thống kê nghe tai nghe ngoại tuyến 100%. Chúng tôi không bao giờ thu thập, truyền tải, bán hay chia sẻ bất kỳ dữ liệu cá nhân hoặc sức khỏe nào của bạn."],
-    "clauses": [["1. Dữ liệu chúng tôi truy cập","Khi có sự cho phép rõ ràng của bạn, Resonance xin quyền chỉ đọc đối với bản ghi Mức âm thanh tai nghe của Apple Sức khỏe cùng siêu dữ liệu thiết bị đi kèm (như tên tai nghe và mã kiểu máy). Resonance không bao giờ ghi, chỉnh sửa hoặc xóa bất kỳ bản ghi nào trong Apple Sức khỏe."],["2. Xử lý & Lưu trữ trên thiết bị","Mọi tổng thời lượng phát, phân bố 24 giờ, xu hướng, mức âm thanh theo năng lượng và tỷ lệ tai nghe đều được tính toán 100% cục bộ trên iPhone hoặc iPad của bạn. Chỉ bộ nhớ đệm tóm tắt và tùy chọn giao diện được lưu trong vùng cách ly ứng dụng — không có tài khoản, máy chủ nhà phát triển hay đồng bộ đám mây. Áp phích chia sẻ chỉ được chuyển sang bảng Chia sẻ hệ thống khi bạn chạm Chia sẻ."],["3. Cam kết Apple Sức khỏe","Chúng tôi không bao giờ sử dụng dữ liệu Apple Sức khỏe cho quảng cáo, tiếp thị, khai thác dữ liệu hay chia sẻ với bên thứ ba. Resonance hoàn toàn không chứa công cụ phân tích, khung quảng cáo hay trình theo dõi mạng nào."],["4. Quyền kiểm soát & Xóa dữ liệu","Thu hồi quyền đọc bất cứ lúc nào tại Cài đặt → Sức khỏe → Quyền truy cập dữ liệu & Thiết bị → Resonance. Xóa ứng dụng sẽ lập tức xóa toàn bộ bộ nhớ đệm và tùy chọn cục bộ."]]
+    "cards": [
+      [
+        "Chỉ đọc",
+        "Apple Sức khỏe",
+        "Chỉ xin quyền đọc Mức âm thanh tai nghe — không bao giờ ghi, sửa hay xóa dữ liệu Sức khỏe."
+      ],
+      [
+        "0 Byte",
+        "Tải lên đám mây",
+        "Mọi tổng thời lượng, mức âm thanh tương đương và biểu đồ đều tính hoàn toàn trên thiết bị."
+      ],
+      [
+        "0 SDK",
+        "Trình theo dõi bên thứ ba",
+        "Xây dựng thuần bản địa với SwiftUI, Swift Charts và nền tảng Apple Sức khỏe — không phụ thuộc ngoài."
+      ],
+      [
+        "Của bạn",
+        "Thu hồi bất cứ lúc nào",
+        "Tắt quyền truy cập bất kỳ lúc nào trong Cài đặt; xóa ứng dụng sẽ xóa ngay bộ nhớ đệm cục bộ."
+      ]
+    ],
+    "meta": [
+      "Đọc toàn văn chính sách quyền riêng tư",
+      "Cập nhật lần cuối: 2026-11-25 · Tuân thủ hướng dẫn Apple Sức khỏe",
+      "5. Chỉ mang tính tham khảo & Liên hệ: Thời lượng phát, mức âm thanh tương đương và tỷ lệ ≥80 dB(A) chỉ phục vụ mục đích theo dõi cá nhân và không phải lời khuyên y tế. Có câu hỏi? Gửi email tới"
+    ],
+    "sheet": [
+      "Chính sách Quyền riêng tư Resonance",
+      "Hiệu lực & Cập nhật lần cuối: 2026-11-25",
+      "Resonance",
+      " là ứng dụng thống kê nghe tai nghe ngoại tuyến 100%. Chúng tôi không bao giờ thu thập, truyền tải, bán hay chia sẻ bất kỳ dữ liệu cá nhân hoặc sức khỏe nào của bạn."
+    ],
+    "clauses": [
+      [
+        "1. Dữ liệu chúng tôi truy cập",
+        "Khi có sự cho phép rõ ràng của bạn, Resonance xin quyền chỉ đọc đối với bản ghi Mức âm thanh tai nghe của Apple Sức khỏe cùng siêu dữ liệu thiết bị đi kèm (như tên tai nghe và mã kiểu máy). Resonance không bao giờ ghi, chỉnh sửa hoặc xóa bất kỳ bản ghi nào trong Apple Sức khỏe."
+      ],
+      [
+        "2. Xử lý & Lưu trữ trên thiết bị",
+        "Mọi tổng thời lượng phát, phân bố 24 giờ, xu hướng, mức âm thanh theo năng lượng và tỷ lệ tai nghe đều được tính toán 100% cục bộ trên iPhone hoặc iPad của bạn. Chỉ bộ nhớ đệm tóm tắt và tùy chọn giao diện được lưu trong vùng cách ly ứng dụng — không có tài khoản, máy chủ nhà phát triển hay đồng bộ đám mây. Áp phích chia sẻ chỉ được chuyển sang bảng Chia sẻ hệ thống khi bạn chạm Chia sẻ."
+      ],
+      [
+        "3. Cam kết Apple Sức khỏe",
+        "Chúng tôi không bao giờ sử dụng dữ liệu Apple Sức khỏe cho quảng cáo, tiếp thị, khai thác dữ liệu hay chia sẻ với bên thứ ba. Resonance hoàn toàn không chứa công cụ phân tích, khung quảng cáo hay trình theo dõi mạng nào."
+      ],
+      [
+        "4. Quyền kiểm soát & Xóa dữ liệu",
+        "Thu hồi quyền đọc bất cứ lúc nào tại Cài đặt → Sức khỏe → Quyền truy cập dữ liệu & Thiết bị → Resonance. Xóa ứng dụng sẽ lập tức xóa toàn bộ bộ nhớ đệm và tùy chọn cục bộ."
+      ]
+    ]
   },
   "support": {
-    "header": ["Hỗ trợ & Câu hỏi thường gặp.","Hướng dẫn thiết thực về quyền Apple Sức khỏe, phương pháp tính và nhận diện thiết bị.","Chưa thấy bản ghi nào? 3 bước kiểm tra nhanh"],
-    "quickSteps": [["Xác nhận Apple Sức khỏe có mẫu dữ liệu","Mở Apple Sức khỏe → Duyệt → Thính giác → Mức âm thanh tai nghe để kiểm tra xem đã có lịch sử ghi nhận chưa."],["Kiểm tra quyền chỉ đọc","Vào Cài đặt → Sức khỏe → Quyền truy cập dữ liệu & Thiết bị → Resonance và xác nhận quyền đọc đã được bật."],["Bật Sức khỏe trên iCloud cho iPad","Nếu xem trên iPad, hãy đảm bảo mục Sức khỏe đã được bật trong Cài đặt → Tài khoản Apple → iCloud."]],
-    "faqs": [["Tại sao tôi không thấy bản ghi nghe nào?","Kết quả trống không nhất thiết là quyền bị từ chối. Hãy kiểm tra: (1) Apple Sức khỏe → Duyệt → Thính giác → Mức âm thanh tai nghe có mẫu dữ liệu; (2) Cài đặt → Sức khỏe → Quyền truy cập dữ liệu & Thiết bị → Resonance đã bật quyền đọc; (3) Trên iPad, đã bật đồng bộ Sức khỏe qua iCloud."],["Tại sao iOS có thể hỏi về quyền dữ liệu không dây?","Resonance chạy hoàn toàn ngoại tuyến và không chứa mã kết nối mạng. Ở một số khu vực, iOS mặc định hiển thị hộp thoại dữ liệu không dây khi mở lần đầu — từ chối hoàn toàn không ảnh hưởng đến bất kỳ tính năng nào."],["Thời lượng phát và mức âm thanh được tính thế nào?","Resonance đo các mẫu phát âm thanh được ghi lại từ Apple Sức khỏe (không phải thời gian đeo thụ động). Các khoảng chồng chéo được khử trùng, khoảng nghỉ tối đa 180 giây được gộp thành một phiên, và mức âm thanh trung bình dùng năng lượng âm học theo thời gian: 10 × log₁₀(Σ(t × 10^(dB/10)) / Σt)."],["Tại sao lại hiện «Tai nghe không rõ» hoặc các thiết bị bị gộp chung?","Việc phân nhóm thiết bị dựa hoàn toàn vào siêu dữ liệu được ghi vào Apple Sức khỏe. Phụ kiện không có mã kiểu máy sẽ hiện là Tai nghe không rõ thay vì gán nhầm cho iPhone hay Apple Watch; hai chiếc tai nghe giống hệt nhau có cùng tên có thể được gộp lại."]],
-    "contact": ["Có câu hỏi hoặc muốn thêm mẫu tai nghe?","Gửi email trực tiếp cho nhà phát triển — thường phản hồi trong 48 giờ.","Gửi email cho nhà phát triển","Sao chép địa chỉ email","Sao chép thủ công địa chỉ email ở trên.","Đã sao chép email"],
-    "footer": ["1. Resonance phân tích các mẫu phát âm thanh được ghi trong Apple Sức khỏe (không phải thời gian đeo thụ động). Mức âm thanh tương đương và tỷ lệ ≥80 dB(A) chỉ mang tính tham khảo cá nhân và không phải lời khuyên y tế.","2. Các con số hiển thị (861 giờ và tỷ lệ tai nghe) là dữ liệu mẫu mô phỏng. «Toàn bộ lịch sử» bắt đầu từ mẫu hợp lệ sớm nhất hiện còn lưu và đọc được trong Apple Sức khỏe. Yêu cầu iOS 18 trở lên.","© 2026 Resonance","Tổng quan","Quyền riêng tư","Hỗ trợ","Liên hệ"]
+    "header": [
+      "Hỗ trợ & Câu hỏi thường gặp.",
+      "Hướng dẫn thiết thực về quyền Apple Sức khỏe, phương pháp tính và nhận diện thiết bị.",
+      "Chưa thấy bản ghi nào? 3 bước kiểm tra nhanh"
+    ],
+    "quickSteps": [
+      [
+        "Xác nhận Apple Sức khỏe có mẫu dữ liệu",
+        "Mở Apple Sức khỏe → Duyệt → Thính giác → Mức âm thanh tai nghe để kiểm tra xem đã có lịch sử ghi nhận chưa."
+      ],
+      [
+        "Kiểm tra quyền chỉ đọc",
+        "Vào Cài đặt → Sức khỏe → Quyền truy cập dữ liệu & Thiết bị → Resonance và xác nhận quyền đọc đã được bật."
+      ],
+      [
+        "Bật Sức khỏe trên iCloud cho iPad",
+        "Nếu xem trên iPad, hãy đảm bảo mục Sức khỏe đã được bật trong Cài đặt → Tài khoản Apple → iCloud."
+      ]
+    ],
+    "faqs": [
+      [
+        "Tại sao tôi không thấy bản ghi nghe nào?",
+        "Kết quả trống không nhất thiết là quyền bị từ chối. Hãy kiểm tra: (1) Apple Sức khỏe → Duyệt → Thính giác → Mức âm thanh tai nghe có mẫu dữ liệu; (2) Cài đặt → Sức khỏe → Quyền truy cập dữ liệu & Thiết bị → Resonance đã bật quyền đọc; (3) Trên iPad, đã bật đồng bộ Sức khỏe qua iCloud."
+      ],
+      [
+        "Tại sao iOS có thể hỏi về quyền dữ liệu không dây?",
+        "Resonance chạy hoàn toàn ngoại tuyến và không chứa mã kết nối mạng. Ở một số khu vực, iOS mặc định hiển thị hộp thoại dữ liệu không dây khi mở lần đầu — từ chối hoàn toàn không ảnh hưởng đến bất kỳ tính năng nào."
+      ],
+      [
+        "Thời lượng phát và mức âm thanh được tính thế nào?",
+        "Resonance đo các mẫu phát âm thanh được ghi lại từ Apple Sức khỏe (không phải thời gian đeo thụ động). Các khoảng chồng chéo được khử trùng, khoảng nghỉ tối đa 180 giây được gộp thành một phiên, và mức âm thanh trung bình dùng năng lượng âm học theo thời gian: 10 × log₁₀(Σ(t × 10^(dB/10)) / Σt)."
+      ],
+      [
+        "Tại sao lại hiện «Tai nghe không rõ» hoặc các thiết bị bị gộp chung?",
+        "Việc phân nhóm thiết bị dựa hoàn toàn vào siêu dữ liệu được ghi vào Apple Sức khỏe. Phụ kiện không có mã kiểu máy sẽ hiện là Tai nghe không rõ thay vì gán nhầm cho iPhone hay Apple Watch; hai chiếc tai nghe giống hệt nhau có cùng tên có thể được gộp lại."
+      ],
+      [
+        "Lịch sử nghe trước đây trong Apple Sức khỏe có được tính vào 42 huy hiệu không?",
+        "Có. Resonance phân tích toàn bộ lịch sử tai nghe hiện có trong Apple Sức khỏe ngay trên thiết bị, tự động mở khóa các huy hiệu bạn đã đạt kèm ngày hoàn thành và cho phép tạo poster kỷ niệm để chia sẻ."
+      ]
+    ],
+    "contact": [
+      "Có câu hỏi hoặc muốn thêm mẫu tai nghe?",
+      "Gửi email trực tiếp cho nhà phát triển — thường phản hồi trong 48 giờ.",
+      "Gửi email cho nhà phát triển",
+      "Sao chép địa chỉ email",
+      "Sao chép thủ công địa chỉ email ở trên.",
+      "Đã sao chép email"
+    ],
+    "footer": [
+      "1. Resonance phân tích các mẫu phát âm thanh được ghi trong Apple Sức khỏe (không phải thời gian đeo thụ động). Mức âm thanh tương đương và tỷ lệ ≥80 dB(A) chỉ mang tính tham khảo cá nhân và không phải lời khuyên y tế.",
+      "2. Các con số hiển thị (861 giờ và tỷ lệ tai nghe) là dữ liệu mẫu mô phỏng. «Toàn bộ lịch sử» bắt đầu từ mẫu hợp lệ sớm nhất hiện còn lưu và đọc được trong Apple Sức khỏe. Yêu cầu iOS 18 trở lên.",
+      "© 2026 Resonance",
+      "Tổng quan",
+      "Quyền riêng tư",
+      "Hỗ trợ",
+      "Liên hệ"
+    ]
   },
-  "minFmt": ["ph","g","ph",true]
+  "minFmt": [
+    "ph",
+    "g",
+    "ph",
+    true
+  ]
 }

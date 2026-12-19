@@ -20,6 +20,19 @@ export interface PersonaCopy {
   axes: [number, number, number, number, number, number];
 }
 
+export interface MilestoneShowcaseItem {
+  id: "hours500" | "streak30" | "gentleWeek" | "nightOwl";
+  shape: "hexagon" | "octagon" | "shield" | "scallop";
+  metal: "sapphire" | "gold" | "emerald" | "amethyst";
+  num: string;
+  unit: string;
+  engraving: string;
+  achievedDate: string;
+  title: string;
+  desc: string;
+  category: string;
+}
+
 export interface SiteStrings {
   pageTitle: string; privacyPageTitle: string; supportPageTitle: string; brand: string;
   nav: { menuLabel: string; overview: string; privacy: string; support: string; appStore: string; languageLabel: string; toggleTheme: string };
@@ -46,6 +59,9 @@ export interface SiteStrings {
     personaTabLabel: string; personaTitle1: string; personaTitle2: string; personaBody: string;
     personaPeakLabel: string; personaAxes: [string, string, string, string, string, string];
     personas: PersonaCopy[];
+    milestonesTabLabel: string; milestonesTitle1: string; milestonesTitle2: string; milestonesBody: string;
+    milestonesFlipHint: string; milestonesBackLabel: string;
+    milestones: MilestoneShowcaseItem[];
     gearTitle: string; gearBody: string; gearPeakLabel: string; gearLevelLabel: string; gearSpanLabel: string;
     slide4Title1: string; slide4Title2: string; slide4Body: string;
     currentTheme: (name: string) => string; themeNames: [string, string, string, string, string];
@@ -78,7 +94,7 @@ interface RawLocale {
   hero: {
     lines: [string, string]; lead: string; slidePrompt: string; slideSuccess: string;
     primaryCta: string; secondaryCta: string; compatibility: string; screenAlt: string;
-    metrics: [string, string, string];
+    metrics: [string, string, string, string];
     mock: [string, string, [string, string, string], string, string, string, string, string, string];
   };
   scrubLines: string[];
@@ -92,6 +108,9 @@ interface RawLocale {
     personaTab: string; persona: [string, string, string, string];
     personaAxes: [string, string, string, string, string, string];
     personas: [string, string][];
+    milestonesTab: string;
+    milestones: [string, string, string, string, string];
+    milestoneItems: [string, string, string][];
     gear: [string, string, string, string, string];
     poster: [string, string, string, string, string, string];
     themes: [string, string, string, string, string];
@@ -113,9 +132,15 @@ interface RawLocale {
   minFmt: [string, string, string?, boolean?];
 }
 
-const METRIC_VALUES = ["302", "16", "5"] as const;
+const METRIC_VALUES = ["302", "42", "16", "5"] as const;
 const PRESET_HOURS = [8, 15, 21] as const;
-const FAQ_IDS = ["no-data", "network", "methodology", "devices"] as const;
+const FAQ_IDS = ["no-data", "network", "methodology", "devices", "milestones"] as const;
+const MILESTONE_SHAPES: Omit<MilestoneShowcaseItem, "title" | "desc" | "category">[] = [
+  { id: "hours500", shape: "hexagon", metal: "sapphire", num: "500", unit: "HRS", engraving: "500 HRS", achievedDate: "2025-11-18" },
+  { id: "streak30", shape: "octagon", metal: "gold", num: "30", unit: "DAYS", engraving: "30 DAYS", achievedDate: "2026-02-06" },
+  { id: "gentleWeek", shape: "shield", metal: "emerald", num: "7D", unit: "SAFE", engraving: "<80 dB · 7 DAYS", achievedDate: "2026-04-12" },
+  { id: "nightOwl", shape: "scallop", metal: "amethyst", num: "02", unit: "AM", engraving: "02:00–05:00", achievedDate: "2026-07-19" },
+];
 const PERSONA_SHAPES: Omit<PersonaCopy, "name" | "summary">[] = [
   { id: "dawn", color: "#F59E0B", glow: "rgba(245,158,11,0.28)", window: "07:00–10:00", leq: "69 dB(A)", axes: [0.92, 0.88, 0.24, 0.78, 0.64, 0.86] },
   { id: "velvet", color: "#14B8A6", glow: "rgba(20,184,166,0.28)", window: "14:00–18:00", leq: "66 dB(A)", axes: [0.84, 0.96, 0.42, 0.82, 0.72, 0.78] },
@@ -130,6 +155,7 @@ function hydrateLocale(raw: RawLocale): SiteStrings {
   const [heatmapTitle, heatmapLegendLow, heatmapLegendHigh, minPerDaySuffix, dailyDemoTitle, chooseDay, averageLabelH] = raw.highlights.heatmap;
   const [slide2Title1, slide2Title2, slide2Body] = raw.highlights.slide2;
   const [personaTitle1, personaTitle2, personaBody, personaPeakLabel] = raw.highlights.persona;
+  const [milestonesTitle1, milestonesTitle2, milestonesBody, milestonesFlipHint, milestonesBackLabel] = raw.highlights.milestones;
   const [gearTitle, gearBody, gearPeakLabel, gearLevelLabel, gearSpanLabel] = raw.highlights.gear;
   const [slide4Title1, slide4Title2, slide4Body, themePrefix, posterTotal, posterTagline] = raw.highlights.poster;
   const [readFull, updatedNote, contactPrefix] = raw.privacy.meta;
@@ -166,6 +192,9 @@ function hydrateLocale(raw: RawLocale): SiteStrings {
       personaTabLabel: raw.highlights.personaTab, personaTitle1, personaTitle2, personaBody, personaPeakLabel,
       personaAxes: raw.highlights.personaAxes,
       personas: raw.highlights.personas.map(([name, summary], i) => ({ ...PERSONA_SHAPES[i], name, summary })),
+      milestonesTabLabel: raw.highlights.milestonesTab,
+      milestonesTitle1, milestonesTitle2, milestonesBody, milestonesFlipHint, milestonesBackLabel,
+      milestones: raw.highlights.milestoneItems.map(([title, desc, category], i) => ({ ...MILESTONE_SHAPES[i], title, desc, category })),
       gearTitle, gearBody, gearPeakLabel, gearLevelLabel, gearSpanLabel,
       slide4Title1, slide4Title2, slide4Body,
       currentTheme: (name) => `${themePrefix}${name}`,

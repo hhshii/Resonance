@@ -8,6 +8,7 @@ import { CircadianDialSlide } from "@/components/CircadianDialSlide";
 import { FaqList } from "@/components/FaqList";
 import { GlassCard, GlassSlideToConfirm, GlassTabs, transitionPage } from "@/components/GlassUI";
 import { ListeningFootprintSlide } from "@/components/ListeningFootprintSlide";
+import { MilestonesSlide } from "@/components/MilestonesSlide";
 import { AcousticAtmosphere, OpticalGrid, RailRivet } from "@/components/OpticalBackdrops";
 import { SupportContact } from "@/components/SupportContact";
 import type { LocaleCode, SiteStrings } from "@/lib/i18n";
@@ -31,7 +32,7 @@ const readingWave = [
   11, 6, 3, 7, 12, 8, 5, 3, 6, 10, 7, 4, 2, 4, 6, 3, 2,
 ].map((height, i) => `M${i * 5 + 2} ${18 - height}v${height * 2}`).join(" ");
 
-type InstrumentTab = "footprint" | "rhythm" | "persona" | "gear" | "poster";
+type InstrumentTab = "footprint" | "milestones" | "rhythm" | "persona" | "gear" | "poster";
 
 function hangEndPunctuation(text: string) {
   if (!/[，。、]$/u.test(text)) return text;
@@ -90,6 +91,7 @@ export function HomePage({ locale, t, unlocked, onUnlock }: HomePageProps) {
 
   const instrumentOptions: { value: InstrumentTab; label: string }[] = [
     { value: "footprint", label: t.highlights.features[0] },
+    { value: "milestones", label: t.highlights.milestonesTabLabel },
     { value: "rhythm", label: t.highlights.features[1] },
     { value: "persona", label: t.highlights.personaTabLabel },
     { value: "gear", label: t.highlights.features[2] },
@@ -190,7 +192,7 @@ export function HomePage({ locale, t, unlocked, onUnlock }: HomePageProps) {
                 </Link>
               </div>
 
-              <dl className="grid grid-cols-3 gap-4 border-t border-rail pt-6">
+              <dl className="grid grid-cols-2 gap-x-4 gap-y-5 border-t border-rail pt-6 sm:grid-cols-4">
                 {t.hero.metrics.map((item) => (
                   <div key={item.label} className="flex flex-col gap-1">
                     <dt className="text-[12px] leading-snug text-(--fg-muted)">{item.label}</dt>
@@ -233,6 +235,8 @@ export function HomePage({ locale, t, unlocked, onUnlock }: HomePageProps) {
 
           <div className="mt-8 sm:mt-10">
             {activeInstrument === "footprint" && <ListeningFootprintSlide t={t} locale={locale} />}
+
+            {activeInstrument === "milestones" && <MilestonesSlide t={t} locale={locale} />}
 
             {activeInstrument === "rhythm" && <CircadianDialSlide t={t} />}
 

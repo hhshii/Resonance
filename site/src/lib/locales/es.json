@@ -1,5 +1,9 @@
 {
-  "titles": ["Resonance — Descubre el ritmo de tu escucha.","Privacidad — Resonance","Soporte y FAQ — Resonance"],
+  "titles": [
+    "Resonance — Descubre el ritmo de tu escucha.",
+    "Privacidad — Resonance",
+    "Soporte y FAQ — Resonance"
+  ],
   "brand": "Resonance",
   "nav": {
     "menu": "Navegación del sitio",
@@ -11,7 +15,10 @@
     "toggleTheme": "Cambiar tema"
   },
   "hero": {
-    "lines": ["Descubre el ritmo","de tu escucha."],
+    "lines": [
+      "Descubre el ritmo",
+      "de tu escucha."
+    ],
     "lead": "Tu historial de Apple Salud, en local.",
     "slidePrompt": "Desliza para explorar",
     "slideSuccess": "Abierto",
@@ -19,42 +26,280 @@
     "secondaryCta": "Arquitectura de privacidad",
     "compatibility": "Requiere iOS 18 o iPadOS 18 o posterior",
     "screenAlt": "Vista interactiva de Resonance",
-    "metrics": ["Perfiles de auriculares","Perfiles de escucha","Widgets nativos"],
-    "mock": ["Datos de ejemplo","Intervalo de fechas",["Todo","30 d","7 d"],"Reproducción","Días con reproducción"," días","Media por día activo","Lun–dom","Auriculares más usados"]
+    "metrics": [
+      "Perfiles de auriculares",
+      "Insignias de escucha",
+      "Perfiles de escucha",
+      "Widgets nativos"
+    ],
+    "mock": [
+      "Datos de ejemplo",
+      "Intervalo de fechas",
+      [
+        "Todo",
+        "30 d",
+        "7 d"
+      ],
+      "Reproducción",
+      "Días con reproducción",
+      " días",
+      "Media por día activo",
+      "Lun–dom",
+      "Auriculares más usados"
+    ]
   },
-  "scrubLines": ["Sin registro manual. Sin empezar de cero.","Apple Salud ya guarda años de tu historial de reproducción con auriculares.","Resonance lee directamente en tu dispositivo y depura solapamientos,","calcula niveles sonoros ponderados por energía acústica","y conserva la historia de cada par de auriculares."],
+  "scrubLines": [
+    "Sin registro manual. Sin empezar de cero.",
+    "Apple Salud ya guarda años de tu historial de reproducción con auriculares.",
+    "Resonance lee directamente en tu dispositivo y depura solapamientos,",
+    "calcula niveles sonoros ponderados por energía acústica",
+    "y conserva la historia de cada par de auriculares."
+  ],
   "highlights": {
     "title": "Lo más destacado.",
     "galleryHint": "Cambia de instrumento o interactúa directamente en cada vista",
-    "features": ["Huella","Horarios","Auriculares","Pósteres"],
-    "slide1": ["Años de escucha.","Claros de un vistazo.","Desde los últimos 7 días hasta todo el historial disponible en Apple Salud: sin duplicados entre dispositivos y con tendencias y media móvil de 7 días."," h","Total de demostración en 759 días","Tiempo por debajo de 80 dB(A)"],
-    "heatmap": ["Huella anual de escucha","Poco","Mucho"," min/día","Escucha diaria · demo","Elige un día","Media de 7 días"],
-    "slide2": ["Dial de 24 horas.","Tus horas doradas.","Todo el día en un solo dial acústico. Toca o desliza cualquier marca horaria para ver tus trayectos, bloques de enfoque y escuchas nocturnas."],
-    "presets": ["Mañana 08:00","Tarde 15:00","Noche 21:00"],
+    "features": [
+      "Huella",
+      "Horarios",
+      "Auriculares",
+      "Pósteres"
+    ],
+    "slide1": [
+      "Años de escucha.",
+      "Claros de un vistazo.",
+      "Desde los últimos 7 días hasta todo el historial disponible en Apple Salud: sin duplicados entre dispositivos y con tendencias y media móvil de 7 días.",
+      " h",
+      "Total de demostración en 759 días",
+      "Tiempo por debajo de 80 dB(A)"
+    ],
+    "heatmap": [
+      "Huella anual de escucha",
+      "Poco",
+      "Mucho",
+      " min/día",
+      "Escucha diaria · demo",
+      "Elige un día",
+      "Media de 7 días"
+    ],
+    "slide2": [
+      "Dial de 24 horas.",
+      "Tus horas doradas.",
+      "Todo el día en un solo dial acústico. Toca o desliza cualquier marca horaria para ver tus trayectos, bloques de enfoque y escuchas nocturnas."
+    ],
+    "presets": [
+      "Mañana 08:00",
+      "Tarde 15:00",
+      "Noche 21:00"
+    ],
     "noData": "Sin datos",
     "ofDayTpl": "{pct} % del día",
     "personaTab": "Perfil",
-    "persona": ["Dieciséis perfiles,","tu firma acústica en seis ejes.","Calculado en local a partir de tu ritmo diario, nivel sonoro equivalente, duración y afinidad por tus auriculares.","Franja pico"],
-    "personaAxes": ["Ritmo","Cuidado","Nocturno","Fidelidad","Resistencia","Cadencia"],
-    "personas": [["Oyente del Alba","Rutinas matutinas constantes con niveles sonoros serenos."],["Guardián Terciopelo","Siempre dentro del rango seguro de la OMS con volumen equilibrado."],["Poeta del Ocaso","Sesiones largas y envolventes cuando cae la noche."],["Chispa de Escenario","Energía alta y variedad de auriculares para una escucha intensa."]],
-    "gear": ["¿Qué auriculares usas más?","Estos cuatro modelos están ordenados por su porcentaje del tiempo de reproducción en la demo. Elige uno para ver su historial.","Hora de mayor uso","Nivel sonoro equivalente","Del primer al último registro"],
-    "poster": ["Pósteres sonoros.","Tu año en una imagen.","Combina 5 diseños con 5 paletas cuidadas. Renderizado 100 % en el dispositivo y compartido solo cuando abres la hoja de compartir de iOS.","Tema: ","861 h 04 m","Oyente matutino · Pico 08:00"],
-    "themes": ["Obsidiana","Porcelana","Zafiro","Atardecer","Titanio"]
+    "persona": [
+      "Dieciséis perfiles,",
+      "tu firma acústica en seis ejes.",
+      "Calculado en local a partir de tu ritmo diario, nivel sonoro equivalente, duración y afinidad por tus auriculares.",
+      "Franja pico"
+    ],
+    "personaAxes": [
+      "Ritmo",
+      "Cuidado",
+      "Nocturno",
+      "Fidelidad",
+      "Resistencia",
+      "Cadencia"
+    ],
+    "personas": [
+      [
+        "Oyente del Alba",
+        "Rutinas matutinas constantes con niveles sonoros serenos."
+      ],
+      [
+        "Guardián Terciopelo",
+        "Siempre dentro del rango seguro de la OMS con volumen equilibrado."
+      ],
+      [
+        "Poeta del Ocaso",
+        "Sesiones largas y envolventes cuando cae la noche."
+      ],
+      [
+        "Chispa de Escenario",
+        "Energía alta y variedad de auriculares para una escucha intensa."
+      ]
+    ],
+    "gear": [
+      "¿Qué auriculares usas más?",
+      "Estos cuatro modelos están ordenados por su porcentaje del tiempo de reproducción en la demo. Elige uno para ver su historial.",
+      "Hora de mayor uso",
+      "Nivel sonoro equivalente",
+      "Del primer al último registro"
+    ],
+    "poster": [
+      "Pósteres sonoros.",
+      "Tu año en una imagen.",
+      "Combina 5 diseños con 5 paletas cuidadas. Renderizado 100 % en el dispositivo y compartido solo cuando abres la hoja de compartir de iOS.",
+      "Tema: ",
+      "861 h 04 m",
+      "Oyente matutino · Pico 08:00"
+    ],
+    "themes": [
+      "Obsidiana",
+      "Porcelana",
+      "Zafiro",
+      "Atardecer",
+      "Titanio"
+    ],
+    "milestonesTab": "Insignias",
+    "milestones": [
+      "Cuarenta y dos insignias.",
+      "Cada hito acuñado.",
+      "Abarcan tiempo, rachas, salud auditiva, auriculares, hábitos y momentos especiales. Arrastra o toca para girar cada insignia metálica 3D y ver su fecha grabada: tu historial previo de Salud de Apple también cuenta.",
+      "Girar",
+      "Logrado"
+    ],
+    "milestoneItems": [
+      [
+        "500 horas",
+        "Alcanza 500 horas totales de escucha.",
+        "Tiempo"
+      ],
+      [
+        "Racha de 30 días",
+        "Escucha durante 30 días seguidos.",
+        "Rachas"
+      ],
+      [
+        "Semana segura",
+        "Mantén el volumen medio por debajo de 80 dB durante 7 días activos seguidos.",
+        "Audición"
+      ],
+      [
+        "Noctámbulo",
+        "Escucha 30 minutos entre las 2:00 y las 5:00.",
+        "Hábitos"
+      ]
+    ]
   },
   "privacy": {
-    "title": ["Tus datos de salud","nunca salen de tu dispositivo."],
+    "title": [
+      "Tus datos de salud",
+      "nunca salen de tu dispositivo."
+    ],
     "subtitle": "Resonance funciona 100 % sin conexión: sin cuentas, sin servidores del desarrollador y sin SDKs de analítica ni publicidad.",
-    "cards": [["Solo lectura","Apple HealthKit","Solo solicita lectura de niveles de audio de auriculares; nunca escribe ni modifica Salud."],["0 Bytes","Subidas a la nube","Todos los totales, niveles equivalentes y gráficos se calculan en local."],["0 SDKs","Sin rastreadores","Desarrollada de forma nativa con SwiftUI, Swift Charts y HealthKit."],["Reversible","Control absoluto","Revoca el permiso en cualquier momento desde Ajustes; borrar la app elimina la caché local."]],
-    "meta": ["Leer la política de privacidad completa","Actualizado: 2026-11-25 · Cumple con las directrices de Apple HealthKit","5. Aviso no médico y contacto: La duración, los niveles equivalentes y el tiempo ≥80 dB(A) son solo referencia personal y no constituyen diagnóstico médico. Contacto:"],
-    "sheet": ["Política de privacidad de Resonance","Vigente y actualizada: 2026-11-25","Resonance"," es una aplicación 100 % sin conexión para estadísticas de escucha con auriculares. Nunca recopilamos, enviamos, vendemos ni compartimos tus datos personales o de salud."],
-    "clauses": [["1. Datos a los que accedemos","Con tu autorización explícita, Resonance lee únicamente los registros de «Niveles de audio de auriculares» de Apple HealthKit y sus metadatos de dispositivo. Nunca escribe, modifica ni borra registros."],["2. Procesamiento local","Todos los cálculos de duración, perfiles de 24 horas, tendencias y porcentajes por auricular se realizan en tu iPhone o iPad. Solo las cachés de resumen y preferencias permanecen en el entorno local."],["3. Compromiso Apple HealthKit","Jamás utilizamos datos de HealthKit para publicidad, marketing, minería de datos ni análisis de terceros."],["4. Control y eliminación","Puedes revocar el acceso en Ajustes → Salud → Acceso a datos y dispositivos → Resonance. Al desinstalar la app se borran todos los datos locales."]]
+    "cards": [
+      [
+        "Solo lectura",
+        "Apple HealthKit",
+        "Solo solicita lectura de niveles de audio de auriculares; nunca escribe ni modifica Salud."
+      ],
+      [
+        "0 Bytes",
+        "Subidas a la nube",
+        "Todos los totales, niveles equivalentes y gráficos se calculan en local."
+      ],
+      [
+        "0 SDKs",
+        "Sin rastreadores",
+        "Desarrollada de forma nativa con SwiftUI, Swift Charts y HealthKit."
+      ],
+      [
+        "Reversible",
+        "Control absoluto",
+        "Revoca el permiso en cualquier momento desde Ajustes; borrar la app elimina la caché local."
+      ]
+    ],
+    "meta": [
+      "Leer la política de privacidad completa",
+      "Actualizado: 2026-11-25 · Cumple con las directrices de Apple HealthKit",
+      "5. Aviso no médico y contacto: La duración, los niveles equivalentes y el tiempo ≥80 dB(A) son solo referencia personal y no constituyen diagnóstico médico. Contacto:"
+    ],
+    "sheet": [
+      "Política de privacidad de Resonance",
+      "Vigente y actualizada: 2026-11-25",
+      "Resonance",
+      " es una aplicación 100 % sin conexión para estadísticas de escucha con auriculares. Nunca recopilamos, enviamos, vendemos ni compartimos tus datos personales o de salud."
+    ],
+    "clauses": [
+      [
+        "1. Datos a los que accedemos",
+        "Con tu autorización explícita, Resonance lee únicamente los registros de «Niveles de audio de auriculares» de Apple HealthKit y sus metadatos de dispositivo. Nunca escribe, modifica ni borra registros."
+      ],
+      [
+        "2. Procesamiento local",
+        "Todos los cálculos de duración, perfiles de 24 horas, tendencias y porcentajes por auricular se realizan en tu iPhone o iPad. Solo las cachés de resumen y preferencias permanecen en el entorno local."
+      ],
+      [
+        "3. Compromiso Apple HealthKit",
+        "Jamás utilizamos datos de HealthKit para publicidad, marketing, minería de datos ni análisis de terceros."
+      ],
+      [
+        "4. Control y eliminación",
+        "Puedes revocar el acceso en Ajustes → Salud → Acceso a datos y dispositivos → Resonance. Al desinstalar la app se borran todos los datos locales."
+      ]
+    ]
   },
   "support": {
-    "header": ["Soporte y preguntas.","Guía sobre permisos de Apple Salud, metodología de cálculo y detección de auriculares.","¿No ves registros? 3 comprobaciones rápidas"],
-    "quickSteps": [["Comprueba Apple Salud","Abre Salud → Explorar → Audición → Niveles de audio de auriculares para verificar muestras previas."],["Activa el acceso de lectura","Ve a Ajustes → Salud → Acceso a datos y dispositivos → Resonance y activa el permiso de lectura."],["Salud en iCloud en iPad","En iPad, asegúrate de tener Salud activado en Ajustes → Cuenta de Apple → iCloud."]],
-    "faqs": [["¿Por qué no aparecen registros al abrir la app?","Ver la pantalla vacía no implica necesariamente un permiso denegado. Comprueba si existen muestras en Apple Salud bajo «Niveles de audio de auriculares», si el permiso de lectura está activo y, en iPad, si iCloud Salud está encendido."],["¿Por qué iOS puede mostrar un aviso de datos inalámbricos?","Resonance no incluye código de red y opera 100 % sin conexión. Aunque rechaces ese aviso del sistema, todas las funciones siguen funcionando igual."],["¿Cómo se calculan la duración y el nivel sonoro medio?","Se mide la reproducción de audio registrada en Apple Salud (no el tiempo de uso sin sonido). Los solapamientos se depuran, pausas de hasta 180 s se unen en una sesión y el promedio usa energía ponderada: 10 × log₁₀(Σ(t × 10^(dB/10)) / Σt)."],["¿Por qué aparece «Auriculares desconocidos» o se agrupan modelos iguales?","La agrupación depende de los metadatos guardados en Apple Salud. Si un accesorio no aporta identificador, se muestra como «Auriculares desconocidos» sin atribuirlo al iPhone o Apple Watch."]],
-    "contact": ["¿Dudas o un modelo de auricular por añadir?","Escribe al desarrollador por correo; respuesta habitual en 48 horas.","Enviar correo","Copiar dirección de correo","Copia manualmente la dirección de correo de arriba.","Copiado"],
-    "footer": ["1. Resonance analiza muestras de reproducción registradas en Apple Salud (no tiempo de uso pasivo). Los niveles equivalentes y ≥80 dB(A) no constituyen consejo médico.","2. Los datos mostrados (861 h y cuotas) son de demostración sintética. «Todo el historial» parte de la muestra válida más antigua disponible en Apple Salud. Requiere iOS 18 o posterior.","© 2026 Resonance","Resumen","Privacidad","Soporte","Contacto"]
+    "header": [
+      "Soporte y preguntas.",
+      "Guía sobre permisos de Apple Salud, metodología de cálculo y detección de auriculares.",
+      "¿No ves registros? 3 comprobaciones rápidas"
+    ],
+    "quickSteps": [
+      [
+        "Comprueba Apple Salud",
+        "Abre Salud → Explorar → Audición → Niveles de audio de auriculares para verificar muestras previas."
+      ],
+      [
+        "Activa el acceso de lectura",
+        "Ve a Ajustes → Salud → Acceso a datos y dispositivos → Resonance y activa el permiso de lectura."
+      ],
+      [
+        "Salud en iCloud en iPad",
+        "En iPad, asegúrate de tener Salud activado en Ajustes → Cuenta de Apple → iCloud."
+      ]
+    ],
+    "faqs": [
+      [
+        "¿Por qué no aparecen registros al abrir la app?",
+        "Ver la pantalla vacía no implica necesariamente un permiso denegado. Comprueba si existen muestras en Apple Salud bajo «Niveles de audio de auriculares», si el permiso de lectura está activo y, en iPad, si iCloud Salud está encendido."
+      ],
+      [
+        "¿Por qué iOS puede mostrar un aviso de datos inalámbricos?",
+        "Resonance no incluye código de red y opera 100 % sin conexión. Aunque rechaces ese aviso del sistema, todas las funciones siguen funcionando igual."
+      ],
+      [
+        "¿Cómo se calculan la duración y el nivel sonoro medio?",
+        "Se mide la reproducción de audio registrada en Apple Salud (no el tiempo de uso sin sonido). Los solapamientos se depuran, pausas de hasta 180 s se unen en una sesión y el promedio usa energía ponderada: 10 × log₁₀(Σ(t × 10^(dB/10)) / Σt)."
+      ],
+      [
+        "¿Por qué aparece «Auriculares desconocidos» o se agrupan modelos iguales?",
+        "La agrupación depende de los metadatos guardados en Apple Salud. Si un accesorio no aporta identificador, se muestra como «Auriculares desconocidos» sin atribuirlo al iPhone o Apple Watch."
+      ],
+      [
+        "¿Cuenta el historial previo de Salud de Apple para las 42 insignias?",
+        "Sí. Resonance analiza en tu dispositivo todo el historial de audio disponible en Salud de Apple, desbloquea automáticamente las insignias ya conseguidas con su fecha y te permite compartirlas como póster."
+      ]
+    ],
+    "contact": [
+      "¿Dudas o un modelo de auricular por añadir?",
+      "Escribe al desarrollador por correo; respuesta habitual en 48 horas.",
+      "Enviar correo",
+      "Copiar dirección de correo",
+      "Copia manualmente la dirección de correo de arriba.",
+      "Copiado"
+    ],
+    "footer": [
+      "1. Resonance analiza muestras de reproducción registradas en Apple Salud (no tiempo de uso pasivo). Los niveles equivalentes y ≥80 dB(A) no constituyen consejo médico.",
+      "2. Los datos mostrados (861 h y cuotas) son de demostración sintética. «Todo el historial» parte de la muestra válida más antigua disponible en Apple Salud. Requiere iOS 18 o posterior.",
+      "© 2026 Resonance",
+      "Resumen",
+      "Privacidad",
+      "Soporte",
+      "Contacto"
+    ]
   },
-  "minFmt": [" min"," h"," m"]
+  "minFmt": [
+    " min",
+    " h",
+    " m"
+  ]
 }

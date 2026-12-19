@@ -1,5 +1,9 @@
 {
-  "titles": ["Resonance — Zie het ritme van je luisteren.","Privacybeleid — Resonance","Support & FAQ — Resonance"],
+  "titles": [
+    "Resonance — Zie het ritme van je luisteren.",
+    "Privacybeleid — Resonance",
+    "Support & FAQ — Resonance"
+  ],
   "brand": "Resonance",
   "nav": {
     "menu": "Sitenavigatie",
@@ -11,7 +15,10 @@
     "toggleTheme": "Thema wisselen"
   },
   "hero": {
-    "lines": ["Zie het ritme","van je luisteren."],
+    "lines": [
+      "Zie het ritme",
+      "van je luisteren."
+    ],
     "lead": "Apple Gezondheid-audio, volledig op je apparaat.",
     "slidePrompt": "Veeg om te verkennen",
     "slideSuccess": "Ontgrendeld",
@@ -19,42 +26,281 @@
     "secondaryCta": "Ontdek de privacy-architectuur",
     "compatibility": "Vereist iOS 18 of iPadOS 18 of nieuwer",
     "screenAlt": "Interactieve voorbeeldweergave van Resonance",
-    "metrics": ["Koptelefoonprofielen","Luisterprofielen","Beginscherm-widgets"],
-    "mock": ["Demodata","Periode",["Alles","30D","7D"],"Totale weergave","Dagen met weergave"," dagen","Per actieve dag","Ma–Zo","Meest gebruikte koptelefoon"]
+    "metrics": [
+      "Koptelefoonprofielen",
+      "Luisterbadges",
+      "Luisterprofielen",
+      "Beginscherm-widgets"
+    ],
+    "mock": [
+      "Demodata",
+      "Periode",
+      [
+        "Alles",
+        "30D",
+        "7D"
+      ],
+      "Totale weergave",
+      "Dagen met weergave",
+      " dagen",
+      "Per actieve dag",
+      "Ma–Zo",
+      "Meest gebruikte koptelefoon"
+    ]
   },
-  "scrubLines": ["Geen handmatig bijhouden. Niet opnieuw beginnen.","Apple Gezondheid bewaart al jaren in stilte jouw koptelefoon-luistergeschiedenis.","Resonance leest direct op je apparaat en ontdubbelt overlappende intervallen,","berekent echte energiegewogen geluidsniveaus,","en geeft elke koptelefoon zijn eigen blijvende archief."],
+  "scrubLines": [
+    "Geen handmatig bijhouden. Niet opnieuw beginnen.",
+    "Apple Gezondheid bewaart al jaren in stilte jouw koptelefoon-luistergeschiedenis.",
+    "Resonance leest direct op je apparaat en ontdubbelt overlappende intervallen,",
+    "berekent echte energiegewogen geluidsniveaus,",
+    "en geeft elke koptelefoon zijn eigen blijvende archief."
+  ],
   "highlights": {
     "title": "De hoogtepunten.",
     "galleryHint": "Wissel van instrument of probeer direct in elke weergave",
-    "features": ["Overzicht","Per uur","Koptelefoons","Posters"],
-    "slide1": ["Jaren aan weergave.","In één oogopslag helder.","Van de afgelopen 7 dagen tot elk beschikbaar record in Apple Gezondheid: overlappende metingen worden automatisch ontdubbeld zodat totalen, trends en je 7-daags gemiddelde strak blijven."," uur","Totaal van 759 dagen demodata","Tijd onder 80 dB(A)"],
-    "heatmap": ["Jaarlijks luisteroverzicht","Laag","Hoog"," min/dag","Dagelijkse weergave · demo","Kies een dag","7-daags gem."],
-    "slide2": ["360°-dagklok.","Ontdek je gouden uren.","Alle 24 uur samengebracht in één akoestische wijzerplaat. Tik of veeg over elk uur om ochtendritten, focusblokken en late avondsessies te ontdekken."],
-    "presets": ["Ochtend 08:00","Middag 15:00","Avond 21:00"],
+    "features": [
+      "Overzicht",
+      "Per uur",
+      "Koptelefoons",
+      "Posters"
+    ],
+    "slide1": [
+      "Jaren aan weergave.",
+      "In één oogopslag helder.",
+      "Van de afgelopen 7 dagen tot elk beschikbaar record in Apple Gezondheid: overlappende metingen worden automatisch ontdubbeld zodat totalen, trends en je 7-daags gemiddelde strak blijven.",
+      " uur",
+      "Totaal van 759 dagen demodata",
+      "Tijd onder 80 dB(A)"
+    ],
+    "heatmap": [
+      "Jaarlijks luisteroverzicht",
+      "Laag",
+      "Hoog",
+      " min/dag",
+      "Dagelijkse weergave · demo",
+      "Kies een dag",
+      "7-daags gem."
+    ],
+    "slide2": [
+      "360°-dagklok.",
+      "Ontdek je gouden uren.",
+      "Alle 24 uur samengebracht in één akoestische wijzerplaat. Tik of veeg over elk uur om ochtendritten, focusblokken en late avondsessies te ontdekken."
+    ],
+    "presets": [
+      "Ochtend 08:00",
+      "Middag 15:00",
+      "Avond 21:00"
+    ],
     "noData": "Geen data",
     "ofDayTpl": "{pct}% van de dag",
     "personaTab": "Profiel",
-    "persona": ["Zestien profielen.","Jouw akoestische signatuur langs zes assen.","Lokaal berekend uit je dagritme, equivalente decibels, sessieduur en apparaatloyaliteit — en laat zien hoe je echt luistert.","Piekperiode"],
-    "personaAxes": ["Ritme","Beheersing","Nacht","Trouw","Duur","Frequentie"],
-    "personas": [["Ochtendluisteraar","Vaste ochtendrituelen met rustige, beheerste geluidsniveaus."],["Fluwelen Wachter","Blijft ruim binnen de veilige WHO-grenzen met verfijnd, zacht volume."],["Schemerdichter","Diepe, ongestoorde avondsessies waarin geluid de kamer vertraagt."],["Podiumvonk","Dynamisch en energiek luisteren met een wisselende collectie koptelefoons."]],
-    "gear": ["Welke koptelefoon gebruik je het meest?","Deze vier modellen staan gerangschikt op aandeel in de demodata. Kies er een om de luistergeschiedenis te bekijken.","Drukste uur","Equivalent geluidsniveau","Eerste tot laatste meting"],
-    "poster": ["Akoestische posters.","Lijst je luisterjaar in.","Combineer 5 lay-outs met 5 zorgvuldig samengestelde kleurpaletten. Elke poster wordt lokaal in hoge resolutie gerenderd en alleen gedeeld wanneer jij het iOS-deelmenu opent.","Thema: ","861u 04m","Ochtendluisteraar · Piek 08:00"],
-    "themes": ["Obsidiaan","Porselein","Saffier","Zonsondergang","Titanium"]
+    "persona": [
+      "Zestien profielen.",
+      "Jouw akoestische signatuur langs zes assen.",
+      "Lokaal berekend uit je dagritme, equivalente decibels, sessieduur en apparaatloyaliteit — en laat zien hoe je echt luistert.",
+      "Piekperiode"
+    ],
+    "personaAxes": [
+      "Ritme",
+      "Beheersing",
+      "Nacht",
+      "Trouw",
+      "Duur",
+      "Frequentie"
+    ],
+    "personas": [
+      [
+        "Ochtendluisteraar",
+        "Vaste ochtendrituelen met rustige, beheerste geluidsniveaus."
+      ],
+      [
+        "Fluwelen Wachter",
+        "Blijft ruim binnen de veilige WHO-grenzen met verfijnd, zacht volume."
+      ],
+      [
+        "Schemerdichter",
+        "Diepe, ongestoorde avondsessies waarin geluid de kamer vertraagt."
+      ],
+      [
+        "Podiumvonk",
+        "Dynamisch en energiek luisteren met een wisselende collectie koptelefoons."
+      ]
+    ],
+    "gear": [
+      "Welke koptelefoon gebruik je het meest?",
+      "Deze vier modellen staan gerangschikt op aandeel in de demodata. Kies er een om de luistergeschiedenis te bekijken.",
+      "Drukste uur",
+      "Equivalent geluidsniveau",
+      "Eerste tot laatste meting"
+    ],
+    "poster": [
+      "Akoestische posters.",
+      "Lijst je luisterjaar in.",
+      "Combineer 5 lay-outs met 5 zorgvuldig samengestelde kleurpaletten. Elke poster wordt lokaal in hoge resolutie gerenderd en alleen gedeeld wanneer jij het iOS-deelmenu opent.",
+      "Thema: ",
+      "861u 04m",
+      "Ochtendluisteraar · Piek 08:00"
+    ],
+    "themes": [
+      "Obsidiaan",
+      "Porselein",
+      "Saffier",
+      "Zonsondergang",
+      "Titanium"
+    ],
+    "milestonesTab": "Badges",
+    "milestones": [
+      "Tweeënveertig badges.",
+      "Elke mijlpaal gegraveerd.",
+      "Zes categorieën van luistertijd en reeksen tot gehoorzorg en koptelefoons. Sleep of tik om elke 3D-metalen badge om te draaien en de gegraveerde datum te zien — eerdere Apple Gezondheid-historie telt mee.",
+      "Omdraaien",
+      "Behaald"
+    ],
+    "milestoneItems": [
+      [
+        "500 uur",
+        "Bereik in totaal 500 luisteruren.",
+        "Duur"
+      ],
+      [
+        "Reeks van 30 dagen",
+        "Luister 30 dagen achter elkaar.",
+        "Reeksen"
+      ],
+      [
+        "Veilige week",
+        "Houd het gemiddelde volume 7 actieve dagen op rij onder 80 dB.",
+        "Gehoor"
+      ],
+      [
+        "Nachtuil",
+        "Luister 30 minuten tussen 02:00 en 05:00.",
+        "Gewoonten"
+      ]
+    ]
   },
   "privacy": {
-    "title": ["Je gezondheidsdata","verlaat nooit je apparaat."],
+    "title": [
+      "Je gezondheidsdata",
+      "verlaat nooit je apparaat."
+    ],
     "subtitle": "Resonance is 100% offline gebouwd: geen accounts, geen ontwikkelaarsservers en nul analyse- of advertentie-SDK’s. Elke berekening en poster blijft op je apparaat.",
-    "cards": [["Alleen lezen","Apple Gezondheid","Vraagt uitsluitend leestoegang tot Geluidsniveaus koptelefoon — schrijft, wijzigt of verwijdert nooit gegevens."],["0 Bytes","Cloud-uploads","Alle totalen, equivalente geluidsniveaus en grafieken worden strikt lokaal berekend."],["0 SDK’s","Trackers van derden","Volledig native gebouwd met SwiftUI, Swift Charts en de Apple Gezondheid-API — nul externe trackers."],["Jouw keuze","Altijd intrekbaar","Schakel toegang op elk moment uit via Instellingen; bij verwijderen van de app verdwijnen alle lokale caches direct."]],
-    "meta": ["Lees het volledige privacybeleid","Laatst bijgewerkt: 2026-11-25 · In lijn met richtlijnen van Apple Gezondheid","5. Alleen ter informatie & contact: afspeelduur, equivalente geluidsniveaus en aandelen ≥80 dB(A) zijn uitsluitend bedoeld voor persoonlijk inzicht en vormen geen medisch advies. Vragen? Mail naar"],
-    "sheet": ["Resonance Privacybeleid","Van kracht & bijgewerkt: 2026-11-25","Resonance"," is een 100% offline app voor koptelefoon-luisterstatistieken. We verzamelen, versturen, verkopen of delen nooit persoonlijke of gezondheidsgegevens."],
-    "clauses": [["1. Gegevens die we lezen","Met jouw uitdrukkelijke toestemming vraagt Resonance alleen-lezentoegang tot Geluidsniveaus koptelefoon in Apple Gezondheid en bijbehorende apparaatmetadata (zoals naam en modelnummer). Resonance schrijft, wijzigt of verwijdert nooit gegevens in Apple Gezondheid."],["2. Lokale verwerking & opslag","Alle luistertotalen, 24-uursverdelingen, trends, energiegewogen geluidsniveaus en koptelefoonaandelen worden 100% lokaal op je iPhone of iPad berekend. Alleen samenvattingscaches en voorkeuren blijven in de sandbox van de app — zonder accounts, servers of cloudsynchronisatie. Deelposters gaan pas naar het deelmenu wanneer je op Deel tikt."],["3. Belofte voor Apple Gezondheid","We gebruiken gegevens uit Apple Gezondheid nooit voor advertenties, marketing, datamining of delen met derden. Resonance bevat nul analyse-SDK’s, advertentieframeworks of netwerktrackers."],["4. Jouw controle & verwijdering","Trek leestoegang op elk moment in via Instellingen → Gezondheid → Gegevenstoegang en apparaten → Resonance. Het verwijderen van de app wist onmiddellijk alle lokale caches en voorkeuren."]]
+    "cards": [
+      [
+        "Alleen lezen",
+        "Apple Gezondheid",
+        "Vraagt uitsluitend leestoegang tot Geluidsniveaus koptelefoon — schrijft, wijzigt of verwijdert nooit gegevens."
+      ],
+      [
+        "0 Bytes",
+        "Cloud-uploads",
+        "Alle totalen, equivalente geluidsniveaus en grafieken worden strikt lokaal berekend."
+      ],
+      [
+        "0 SDK’s",
+        "Trackers van derden",
+        "Volledig native gebouwd met SwiftUI, Swift Charts en de Apple Gezondheid-API — nul externe trackers."
+      ],
+      [
+        "Jouw keuze",
+        "Altijd intrekbaar",
+        "Schakel toegang op elk moment uit via Instellingen; bij verwijderen van de app verdwijnen alle lokale caches direct."
+      ]
+    ],
+    "meta": [
+      "Lees het volledige privacybeleid",
+      "Laatst bijgewerkt: 2026-11-25 · In lijn met richtlijnen van Apple Gezondheid",
+      "5. Alleen ter informatie & contact: afspeelduur, equivalente geluidsniveaus en aandelen ≥80 dB(A) zijn uitsluitend bedoeld voor persoonlijk inzicht en vormen geen medisch advies. Vragen? Mail naar"
+    ],
+    "sheet": [
+      "Resonance Privacybeleid",
+      "Van kracht & bijgewerkt: 2026-11-25",
+      "Resonance",
+      " is een 100% offline app voor koptelefoon-luisterstatistieken. We verzamelen, versturen, verkopen of delen nooit persoonlijke of gezondheidsgegevens."
+    ],
+    "clauses": [
+      [
+        "1. Gegevens die we lezen",
+        "Met jouw uitdrukkelijke toestemming vraagt Resonance alleen-lezentoegang tot Geluidsniveaus koptelefoon in Apple Gezondheid en bijbehorende apparaatmetadata (zoals naam en modelnummer). Resonance schrijft, wijzigt of verwijdert nooit gegevens in Apple Gezondheid."
+      ],
+      [
+        "2. Lokale verwerking & opslag",
+        "Alle luistertotalen, 24-uursverdelingen, trends, energiegewogen geluidsniveaus en koptelefoonaandelen worden 100% lokaal op je iPhone of iPad berekend. Alleen samenvattingscaches en voorkeuren blijven in de sandbox van de app — zonder accounts, servers of cloudsynchronisatie. Deelposters gaan pas naar het deelmenu wanneer je op Deel tikt."
+      ],
+      [
+        "3. Belofte voor Apple Gezondheid",
+        "We gebruiken gegevens uit Apple Gezondheid nooit voor advertenties, marketing, datamining of delen met derden. Resonance bevat nul analyse-SDK’s, advertentieframeworks of netwerktrackers."
+      ],
+      [
+        "4. Jouw controle & verwijdering",
+        "Trek leestoegang op elk moment in via Instellingen → Gezondheid → Gegevenstoegang en apparaten → Resonance. Het verwijderen van de app wist onmiddellijk alle lokale caches en voorkeuren."
+      ]
+    ]
   },
   "support": {
-    "header": ["Support & FAQ.","Praktische uitleg over toegang tot Apple Gezondheid, berekeningsmethode en apparaatherkenning.","Nog geen gegevens zichtbaar? 3 snelle checks"],
-    "quickSteps": [["Controleer metingen in Apple Gezondheid","Open Apple Gezondheid → Gegevens → Gehoor → Geluidsniveaus koptelefoon om te zien of er metingen zijn."],["Controleer alleen-lezentoegang","Ga naar Instellingen → Gezondheid → Gegevenstoegang en apparaten → Resonance en controleer of lezen aan staat."],["Schakel iCloud Gezondheid in op iPad","Gebruik je een iPad? Zorg dat Gezondheid aan staat onder Instellingen → Apple Account → iCloud."]],
-    "faqs": [["Waarom zie ik geen luistergegevens?","Lege resultaten betekenen niet altijd dat toegang is geweigerd. Controleer: (1) Apple Gezondheid → Gegevens → Gehoor → Geluidsniveaus koptelefoon bevat metingen; (2) Instellingen → Gezondheid → Gegevenstoegang en apparaten → Resonance heeft leestoegang aan staan; (3) Op iPad staat iCloud-synchronisatie voor Gezondheid aan."],["Waarom kan iOS om draadloze gegevenstoegang vragen?","Resonance draait volledig offline en bevat geen netwerkcode. In sommige regio’s toont iOS bij de eerste start een standaardmelding voor draadloze data — weigeren heeft nul effect op welke functie dan ook."],["Hoe worden afspeelduur en geluidsniveaus berekend?","Resonance meet geregistreerde audioweergave uit Apple Gezondheid (niet passieve draagtijd). Overlappende intervallen worden ontdubbeld, pauzes tot 180 seconden worden samengevoegd tot één sessie en het gemiddelde geluidsniveau gebruikt tijdgewogen akoestische energie: 10 × log₁₀(Σ(t × 10^(dB/10)) / Σt)."],["Waarom zie ik ‘Onbekende koptelefoon’ of samengevoegde apparaten?","Apparaatgroepering steunt uitsluitend op de metadata die in Apple Gezondheid is vastgelegd. Accessoires zonder modelnummer verschijnen als Onbekende koptelefoon in plaats van weergave aan je iPhone of Apple Watch toe te schrijven; twee identieke paren met dezelfde naam kunnen worden samengevoegd."]],
-    "contact": ["Vragen of een koptelefoonmodel toevoegen?","Mail de ontwikkelaar rechtstreeks — meestal binnen 48 uur antwoord.","Mail ontwikkelaar","Kopieer e-mailadres","Kopieer het bovenstaande e-mailadres handmatig.","E-mailadres gekopieerd"],
-    "footer": ["1. Resonance analyseert geregistreerde audioweergave uit Apple Gezondheid (niet passieve draagtijd). Equivalente geluidsniveaus en aandelen ≥80 dB(A) zijn uitsluitend voor persoonlijk gebruik en geen medisch advies.","2. Getoonde cijfers (861 uur en koptelefoonaandelen) zijn synthetische demodata. ‘Alle geschiedenis’ begint bij de oudste geldige meting die in Apple Gezondheid leesbaar is. Vereist iOS 18 of nieuwer.","© 2026 Resonance","Overzicht","Privacybeleid","Support","Contact"]
+    "header": [
+      "Support & FAQ.",
+      "Praktische uitleg over toegang tot Apple Gezondheid, berekeningsmethode en apparaatherkenning.",
+      "Nog geen gegevens zichtbaar? 3 snelle checks"
+    ],
+    "quickSteps": [
+      [
+        "Controleer metingen in Apple Gezondheid",
+        "Open Apple Gezondheid → Gegevens → Gehoor → Geluidsniveaus koptelefoon om te zien of er metingen zijn."
+      ],
+      [
+        "Controleer alleen-lezentoegang",
+        "Ga naar Instellingen → Gezondheid → Gegevenstoegang en apparaten → Resonance en controleer of lezen aan staat."
+      ],
+      [
+        "Schakel iCloud Gezondheid in op iPad",
+        "Gebruik je een iPad? Zorg dat Gezondheid aan staat onder Instellingen → Apple Account → iCloud."
+      ]
+    ],
+    "faqs": [
+      [
+        "Waarom zie ik geen luistergegevens?",
+        "Lege resultaten betekenen niet altijd dat toegang is geweigerd. Controleer: (1) Apple Gezondheid → Gegevens → Gehoor → Geluidsniveaus koptelefoon bevat metingen; (2) Instellingen → Gezondheid → Gegevenstoegang en apparaten → Resonance heeft leestoegang aan staan; (3) Op iPad staat iCloud-synchronisatie voor Gezondheid aan."
+      ],
+      [
+        "Waarom kan iOS om draadloze gegevenstoegang vragen?",
+        "Resonance draait volledig offline en bevat geen netwerkcode. In sommige regio’s toont iOS bij de eerste start een standaardmelding voor draadloze data — weigeren heeft nul effect op welke functie dan ook."
+      ],
+      [
+        "Hoe worden afspeelduur en geluidsniveaus berekend?",
+        "Resonance meet geregistreerde audioweergave uit Apple Gezondheid (niet passieve draagtijd). Overlappende intervallen worden ontdubbeld, pauzes tot 180 seconden worden samengevoegd tot één sessie en het gemiddelde geluidsniveau gebruikt tijdgewogen akoestische energie: 10 × log₁₀(Σ(t × 10^(dB/10)) / Σt)."
+      ],
+      [
+        "Waarom zie ik ‘Onbekende koptelefoon’ of samengevoegde apparaten?",
+        "Apparaatgroepering steunt uitsluitend op de metadata die in Apple Gezondheid is vastgelegd. Accessoires zonder modelnummer verschijnen als Onbekende koptelefoon in plaats van weergave aan je iPhone of Apple Watch toe te schrijven; twee identieke paren met dezelfde naam kunnen worden samengevoegd."
+      ],
+      [
+        "Tellen eerdere Apple Gezondheid-gegevens mee voor de 42 badges?",
+        "Ja. Resonance analyseert je volledige beschikbare geschiedenis in Apple Gezondheid lokaal op je apparaat, ontgrendelt behaalde badges automatisch met datum en maakt desgewenst een deelbare poster."
+      ]
+    ],
+    "contact": [
+      "Vragen of een koptelefoonmodel toevoegen?",
+      "Mail de ontwikkelaar rechtstreeks — meestal binnen 48 uur antwoord.",
+      "Mail ontwikkelaar",
+      "Kopieer e-mailadres",
+      "Kopieer het bovenstaande e-mailadres handmatig.",
+      "E-mailadres gekopieerd"
+    ],
+    "footer": [
+      "1. Resonance analyseert geregistreerde audioweergave uit Apple Gezondheid (niet passieve draagtijd). Equivalente geluidsniveaus en aandelen ≥80 dB(A) zijn uitsluitend voor persoonlijk gebruik en geen medisch advies.",
+      "2. Getoonde cijfers (861 uur en koptelefoonaandelen) zijn synthetische demodata. ‘Alle geschiedenis’ begint bij de oudste geldige meting die in Apple Gezondheid leesbaar is. Vereist iOS 18 of nieuwer.",
+      "© 2026 Resonance",
+      "Overzicht",
+      "Privacybeleid",
+      "Support",
+      "Contact"
+    ]
   },
-  "minFmt": ["m","u","m",true]
+  "minFmt": [
+    "m",
+    "u",
+    "m",
+    true
+  ]
 }

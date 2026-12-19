@@ -1,5 +1,9 @@
 {
-  "titles": ["Resonance — Se rytmen i lyttingen din.","Personvernerklæring — Resonance","Support og FAQ — Resonance"],
+  "titles": [
+    "Resonance — Se rytmen i lyttingen din.",
+    "Personvernerklæring — Resonance",
+    "Support og FAQ — Resonance"
+  ],
   "brand": "Resonance",
   "nav": {
     "menu": "Nettstednavigasjon",
@@ -11,7 +15,10 @@
     "toggleTheme": "Bytt tema"
   },
   "hero": {
-    "lines": ["Se rytmen","i lyttingen din."],
+    "lines": [
+      "Se rytmen",
+      "i lyttingen din."
+    ],
     "lead": "Apple Helse-lyd, helt lokalt på enheten.",
     "slidePrompt": "Sveip for å utforske",
     "slideSuccess": "Låst opp",
@@ -19,42 +26,281 @@
     "secondaryCta": "Utforsk personvernarkitekturen",
     "compatibility": "Krever iOS 18 eller iPadOS 18 eller nyere",
     "screenAlt": "Interaktiv forhåndsvisning av Resonance",
-    "metrics": ["Hodetelefonprofiler","Lytteprofiler","Hjem-skjerm-widgeter"],
-    "mock": ["Demodata","Tidsrom",["Alle","30 d","7 d"],"Total avspilling","Dager med avspilling"," dager","Per aktiv dag","Man–søn","Mest brukte hodetelefoner"]
+    "metrics": [
+      "Hodetelefonprofiler",
+      "Lyttemerker",
+      "Lytteprofiler",
+      "Hjem-skjerm-widgeter"
+    ],
+    "mock": [
+      "Demodata",
+      "Tidsrom",
+      [
+        "Alle",
+        "30 d",
+        "7 d"
+      ],
+      "Total avspilling",
+      "Dager med avspilling",
+      " dager",
+      "Per aktiv dag",
+      "Man–søn",
+      "Mest brukte hodetelefoner"
+    ]
   },
-  "scrubLines": ["Ingen manuell logging. Ingen oppstart fra null.","Apple Helse har i det stille lagret år med lydhistorikk fra hodetelefonene dine.","Resonance leser direkte lokalt og fjerner overlappende intervaller,","beregner ekte energivektede lydnivåer,","og gir hvert par hodetelefoner sin egen varige historie."],
+  "scrubLines": [
+    "Ingen manuell logging. Ingen oppstart fra null.",
+    "Apple Helse har i det stille lagret år med lydhistorikk fra hodetelefonene dine.",
+    "Resonance leser direkte lokalt og fjerner overlappende intervaller,",
+    "beregner ekte energivektede lydnivåer,",
+    "og gir hvert par hodetelefoner sin egen varige historie."
+  ],
   "highlights": {
     "title": "Få høydepunktene.",
     "galleryHint": "Bytt visning eller test direkte i hvert kort",
-    "features": ["Fotavtrykk","Per time","Hodetelefoner","Plakater"],
-    "slide1": ["År med avspilling.","Klart ved første blikk.","Fra de siste 7 dagene til alle tilgjengelige oppføringer i Apple Helse: overlappende målinger dedupliseres automatisk slik at totaler, daglige trender og 7-dagers snitt forblir presise."," t","Totalt i 759-dagers demodatasett","Tid under 80 dB(A)"],
-    "heatmap": ["Årlig lytteavtrykk","Lav","Høy"," min/dag","Daglig avspilling · demo","Velg en dag","7-dagers snitt"],
-    "slide2": ["360° døgnskive.","Finn dine gylne timer.","Alle 24 timer samlet i én akustisk skive. Trykk eller dra over en hvilken som helst time for å se morgenpendling, fokusøkter og sene kvelder."],
-    "presets": ["Morgen 08:00","Ettermiddag 15:00","Kveld 21:00"],
+    "features": [
+      "Fotavtrykk",
+      "Per time",
+      "Hodetelefoner",
+      "Plakater"
+    ],
+    "slide1": [
+      "År med avspilling.",
+      "Klart ved første blikk.",
+      "Fra de siste 7 dagene til alle tilgjengelige oppføringer i Apple Helse: overlappende målinger dedupliseres automatisk slik at totaler, daglige trender og 7-dagers snitt forblir presise.",
+      " t",
+      "Totalt i 759-dagers demodatasett",
+      "Tid under 80 dB(A)"
+    ],
+    "heatmap": [
+      "Årlig lytteavtrykk",
+      "Lav",
+      "Høy",
+      " min/dag",
+      "Daglig avspilling · demo",
+      "Velg en dag",
+      "7-dagers snitt"
+    ],
+    "slide2": [
+      "360° døgnskive.",
+      "Finn dine gylne timer.",
+      "Alle 24 timer samlet i én akustisk skive. Trykk eller dra over en hvilken som helst time for å se morgenpendling, fokusøkter og sene kvelder."
+    ],
+    "presets": [
+      "Morgen 08:00",
+      "Ettermiddag 15:00",
+      "Kveld 21:00"
+    ],
     "noData": "Ingen data",
     "ofDayTpl": "{pct} % av døgnet",
     "personaTab": "Signatur",
-    "persona": ["Seksten profiler.","Din seksaksede lydsignatur.","Beregnet lokalt fra døgnrytme, ekvivalente desibel, øktlengde og enhetslojalitet — slik ser lyttevanene dine egentlig ut.","Topptime"],
-    "personaAxes": ["Rytme","Skånsomhet","Natt","Lojalitet","Utholdenhet","Hyppighet"],
-    "personas": [["Morgenlytter","Faste morgenritualer med rolig og avbalansert lydnivå."],["Fløyelsvokter","Holder seg trygt innenfor WHOs anbefalte nivåer med mykt, behagelig volum."],["Skumringspoet","Dype, uavbrutte kveldsøkter der lyden senker tempoet i rommet."],["Scenetenner","Dynamisk lytting med høy energi på tvers av flere par hodetelefoner."]],
-    "gear": ["Hvilke hodetelefoner bruker du mest?","Disse fire parene er rangert etter andel av avspillingstiden i demoen. Velg ett par for å se lyttehistorikken.","Mest aktiv time","Ekvivalent lydnivå","Første til siste oppføring"],
-    "poster": ["Akustiske plakater.","Ram inn året ditt i lyd.","Kombiner 5 oppsett med 5 kuraterte fargepaletter. Hver plakat rendres lokalt i høy oppløsning og deles kun når du åpner iOS-delingsmenyen.","Tema: ","861 t 04 m","Morgenlytter · 08:00 topp"],
-    "themes": ["Obsidian","Porselen","Safir","Solnedgang","Titan"]
+    "persona": [
+      "Seksten profiler.",
+      "Din seksaksede lydsignatur.",
+      "Beregnet lokalt fra døgnrytme, ekvivalente desibel, øktlengde og enhetslojalitet — slik ser lyttevanene dine egentlig ut.",
+      "Topptime"
+    ],
+    "personaAxes": [
+      "Rytme",
+      "Skånsomhet",
+      "Natt",
+      "Lojalitet",
+      "Utholdenhet",
+      "Hyppighet"
+    ],
+    "personas": [
+      [
+        "Morgenlytter",
+        "Faste morgenritualer med rolig og avbalansert lydnivå."
+      ],
+      [
+        "Fløyelsvokter",
+        "Holder seg trygt innenfor WHOs anbefalte nivåer med mykt, behagelig volum."
+      ],
+      [
+        "Skumringspoet",
+        "Dype, uavbrutte kveldsøkter der lyden senker tempoet i rommet."
+      ],
+      [
+        "Scenetenner",
+        "Dynamisk lytting med høy energi på tvers av flere par hodetelefoner."
+      ]
+    ],
+    "gear": [
+      "Hvilke hodetelefoner bruker du mest?",
+      "Disse fire parene er rangert etter andel av avspillingstiden i demoen. Velg ett par for å se lyttehistorikken.",
+      "Mest aktiv time",
+      "Ekvivalent lydnivå",
+      "Første til siste oppføring"
+    ],
+    "poster": [
+      "Akustiske plakater.",
+      "Ram inn året ditt i lyd.",
+      "Kombiner 5 oppsett med 5 kuraterte fargepaletter. Hver plakat rendres lokalt i høy oppløsning og deles kun når du åpner iOS-delingsmenyen.",
+      "Tema: ",
+      "861 t 04 m",
+      "Morgenlytter · 08:00 topp"
+    ],
+    "themes": [
+      "Obsidian",
+      "Porselen",
+      "Safir",
+      "Solnedgang",
+      "Titan"
+    ],
+    "milestonesTab": "Merker",
+    "milestones": [
+      "Førtito merker.",
+      "Hver milepæl gravert.",
+      "Seks kategorier fra lyttetid og rekker til hørselsvern og hodetelefoner. Dra eller trykk for å snu hvert 3D-metallmerke og se den graverte datoen — tidligere historikk i Apple Helse teller også med.",
+      "Snu",
+      "Oppnådd"
+    ],
+    "milestoneItems": [
+      [
+        "500 timer",
+        "Nå 500 timer total lytting.",
+        "Tid"
+      ],
+      [
+        "30 dager på rad",
+        "Lytt 30 dager på rad.",
+        "Serier"
+      ],
+      [
+        "Trygg uke",
+        "Hold gjennomsnittsvolumet under 80 dB i 7 aktive dager på rad.",
+        "Hørsel"
+      ],
+      [
+        "Natteravn",
+        "Lytt i 30 minutter mellom 02:00 og 05:00.",
+        "Vaner"
+      ]
+    ]
   },
   "privacy": {
-    "title": ["Helsedataene dine","forlater aldri enheten."],
+    "title": [
+      "Helsedataene dine",
+      "forlater aldri enheten."
+    ],
     "subtitle": "Resonance er bygget 100 % frakoblet: ingen kontoer, ingen utviklerservere og null analyse- eller reklame-SDK-er. Alle beregninger og plakater skjer lokalt.",
-    "cards": [["Kun lesing","Apple Helse","Ber kun om lesetilgang til Lydnivå i hodetelefoner — skriver, endrer eller sletter aldri helsedata."],["0 byte","Skyopplastinger","Alle totaler, ekvivalente lydnivåer og diagrammer beregnes utelukkende på enheten din."],["0 SDK-er","Ingen sporing","Bygget helt nativt med SwiftUI, Swift Charts og Apple Helse — null eksterne avhengigheter."],["Din kontroll","Trekk tilbake når som helst","Slå av tilgangen når som helst i Innstillinger; sletting av appen fjerner lokale buffere umiddelbart."]],
-    "meta": ["Les hele personvernerklæringen","Sist oppdatert: 2026-11-25 · I tråd med Apple Helse-retningslinjene","5. Kun til informasjon og kontakt: Avspillingstid, ekvivalente lydnivåer og andeler ≥80 dB(A) er kun til personlig oversikt og utgjør ikke medisinsk rådgivning. Spørsmål? Send e-post til"],
-    "sheet": ["Personvernerklæring for Resonance","Gyldig og sist oppdatert: 2026-11-25","Resonance"," er en 100 % frakoblet app for hodetelefonstatistikk. Vi samler aldri inn, overfører, selger eller deler personlige data eller helsedata."],
-    "clauses": [["1. Data vi leser","Med ditt uttrykkelige samtykke ber Resonance kun om lesetilgang til oppføringer for Lydnivå i hodetelefoner i Apple Helse samt tilhørende enhetsmetadata (som navn og modellkode). Resonance skriver, endrer eller sletter aldri data i Apple Helse."],["2. Lokal behandling og lagring","Alle avspillingstotaler, 24-timers fordelinger, trender, energivektede lydnivåer og hodetelefonandeler beregnes 100 % lokalt på din iPhone eller iPad. Kun sammendragsbuffere og visningsvalg lagres i appens sandkasse — ingen kontoer, servere eller skysynkronisering. Delingsplakater sendes til systemets delingsmeny kun når du trykker Del."],["3. Forpliktelse for Apple Helse","Vi bruker aldri data fra Apple Helse til reklame, markedsføring, datautvinning eller deling med tredjeparter. Resonance inneholder ingen tredjeparts analyse-, annonse- eller sporingsrammeverk."],["4. Din kontroll og sletting","Trekk tilbake lesetilgang når som helst under Innstillinger → Helse → Datatilgang og enheter → Resonance. Sletting av appen fjerner umiddelbart alle lokale buffere og innstillinger."]]
+    "cards": [
+      [
+        "Kun lesing",
+        "Apple Helse",
+        "Ber kun om lesetilgang til Lydnivå i hodetelefoner — skriver, endrer eller sletter aldri helsedata."
+      ],
+      [
+        "0 byte",
+        "Skyopplastinger",
+        "Alle totaler, ekvivalente lydnivåer og diagrammer beregnes utelukkende på enheten din."
+      ],
+      [
+        "0 SDK-er",
+        "Ingen sporing",
+        "Bygget helt nativt med SwiftUI, Swift Charts og Apple Helse — null eksterne avhengigheter."
+      ],
+      [
+        "Din kontroll",
+        "Trekk tilbake når som helst",
+        "Slå av tilgangen når som helst i Innstillinger; sletting av appen fjerner lokale buffere umiddelbart."
+      ]
+    ],
+    "meta": [
+      "Les hele personvernerklæringen",
+      "Sist oppdatert: 2026-11-25 · I tråd med Apple Helse-retningslinjene",
+      "5. Kun til informasjon og kontakt: Avspillingstid, ekvivalente lydnivåer og andeler ≥80 dB(A) er kun til personlig oversikt og utgjør ikke medisinsk rådgivning. Spørsmål? Send e-post til"
+    ],
+    "sheet": [
+      "Personvernerklæring for Resonance",
+      "Gyldig og sist oppdatert: 2026-11-25",
+      "Resonance",
+      " er en 100 % frakoblet app for hodetelefonstatistikk. Vi samler aldri inn, overfører, selger eller deler personlige data eller helsedata."
+    ],
+    "clauses": [
+      [
+        "1. Data vi leser",
+        "Med ditt uttrykkelige samtykke ber Resonance kun om lesetilgang til oppføringer for Lydnivå i hodetelefoner i Apple Helse samt tilhørende enhetsmetadata (som navn og modellkode). Resonance skriver, endrer eller sletter aldri data i Apple Helse."
+      ],
+      [
+        "2. Lokal behandling og lagring",
+        "Alle avspillingstotaler, 24-timers fordelinger, trender, energivektede lydnivåer og hodetelefonandeler beregnes 100 % lokalt på din iPhone eller iPad. Kun sammendragsbuffere og visningsvalg lagres i appens sandkasse — ingen kontoer, servere eller skysynkronisering. Delingsplakater sendes til systemets delingsmeny kun når du trykker Del."
+      ],
+      [
+        "3. Forpliktelse for Apple Helse",
+        "Vi bruker aldri data fra Apple Helse til reklame, markedsføring, datautvinning eller deling med tredjeparter. Resonance inneholder ingen tredjeparts analyse-, annonse- eller sporingsrammeverk."
+      ],
+      [
+        "4. Din kontroll og sletting",
+        "Trekk tilbake lesetilgang når som helst under Innstillinger → Helse → Datatilgang og enheter → Resonance. Sletting av appen fjerner umiddelbart alle lokale buffere og innstillinger."
+      ]
+    ]
   },
   "support": {
-    "header": ["Support og FAQ.","Praktisk veiledning om tillatelser i Apple Helse, beregningsmetode og enhetsgjenkjenning.","Ser du ingen data ennå? 3 raske sjekker"],
-    "quickSteps": [["Bekreft at Apple Helse har målinger","Åpne Apple Helse → Utforsk → Hørsel → Lydnivå i hodetelefoner for å sjekke at det finnes historikk."],["Sjekk lesetilgang","Gå til Innstillinger → Helse → Datatilgang og enheter → Resonance og bekreft at lesetilgang er på."],["Aktiver iCloud Helse på iPad","Hvis du bruker iPad, sørg for at Helse er slått på under Innstillinger → Apple-konto → iCloud."]],
-    "faqs": [["Hvorfor ser jeg ingen lytteoppføringer?","Tom visning betyr ikke nødvendigvis avslått tillatelse. Sjekk at: (1) Apple Helse → Utforsk → Hørsel → Lydnivå i hodetelefoner inneholder målinger; (2) Innstillinger → Helse → Datatilgang og enheter → Resonance har lesetilgang aktivert; (3) På iPad er iCloud-synkronisering for Helse slått på."],["Hvorfor kan iOS spørre om trådløs datatilgang?","Resonance kjører helt frakoblet og inneholder ingen nettverkskode. I enkelte regioner viser iOS en standard forespørsel om trådløse data ved første oppstart — å avslå påvirker ingen funksjoner."],["Hvordan beregnes avspillingstid og lydnivå?","Resonance måler registrerte lydavspillingsprøver fra Apple Helse (ikke passiv brukstid). Overlappende intervaller dedupliseres, pauser opptil 180 sekunder slås sammen til én økt, og snittnivå beregnes med tidsvektet akustisk energi: 10 × log₁₀(Σ(t × 10^(dB/10)) / Σt)."],["Hvorfor ser jeg «Ukjente hodetelefoner» eller sammenslåtte enheter?","Enhetsgruppering bygger utelukkende på metadata lagret i Apple Helse. Tilbehør uten modellkode vises som Ukjente hodetelefoner i stedet for å tilskrive avspillingen til iPhone eller Apple Watch; to identiske par med samme navn kan bli slått sammen."]],
-    "contact": ["Spørsmål eller en hodetelefonmodell du savner?","Send e-post direkte til utvikleren — svarer vanligvis innen 48 timer.","Send e-post","Kopier e-postadresse","Kopier e-postadressen over manuelt.","E-post kopiert"],
-    "footer": ["1. Resonance analyserer registrerte lydavspillingsprøver fra Apple Helse (ikke passiv brukstid). Ekvivalente lydnivåer og andeler ≥80 dB(A) er kun til personlig referanse og er ikke medisinske råd.","2. Viste tall (861 t og hodetelefonandeler) er syntetiske demodata. «All historikk» starter fra den tidligste gyldige målingen som er lagret og lesbar i Apple Helse. Krever iOS 18 eller nyere.","© 2026 Resonance","Oversikt","Personvern","Support","Kontakt"]
+    "header": [
+      "Support og FAQ.",
+      "Praktisk veiledning om tillatelser i Apple Helse, beregningsmetode og enhetsgjenkjenning.",
+      "Ser du ingen data ennå? 3 raske sjekker"
+    ],
+    "quickSteps": [
+      [
+        "Bekreft at Apple Helse har målinger",
+        "Åpne Apple Helse → Utforsk → Hørsel → Lydnivå i hodetelefoner for å sjekke at det finnes historikk."
+      ],
+      [
+        "Sjekk lesetilgang",
+        "Gå til Innstillinger → Helse → Datatilgang og enheter → Resonance og bekreft at lesetilgang er på."
+      ],
+      [
+        "Aktiver iCloud Helse på iPad",
+        "Hvis du bruker iPad, sørg for at Helse er slått på under Innstillinger → Apple-konto → iCloud."
+      ]
+    ],
+    "faqs": [
+      [
+        "Hvorfor ser jeg ingen lytteoppføringer?",
+        "Tom visning betyr ikke nødvendigvis avslått tillatelse. Sjekk at: (1) Apple Helse → Utforsk → Hørsel → Lydnivå i hodetelefoner inneholder målinger; (2) Innstillinger → Helse → Datatilgang og enheter → Resonance har lesetilgang aktivert; (3) På iPad er iCloud-synkronisering for Helse slått på."
+      ],
+      [
+        "Hvorfor kan iOS spørre om trådløs datatilgang?",
+        "Resonance kjører helt frakoblet og inneholder ingen nettverkskode. I enkelte regioner viser iOS en standard forespørsel om trådløse data ved første oppstart — å avslå påvirker ingen funksjoner."
+      ],
+      [
+        "Hvordan beregnes avspillingstid og lydnivå?",
+        "Resonance måler registrerte lydavspillingsprøver fra Apple Helse (ikke passiv brukstid). Overlappende intervaller dedupliseres, pauser opptil 180 sekunder slås sammen til én økt, og snittnivå beregnes med tidsvektet akustisk energi: 10 × log₁₀(Σ(t × 10^(dB/10)) / Σt)."
+      ],
+      [
+        "Hvorfor ser jeg «Ukjente hodetelefoner» eller sammenslåtte enheter?",
+        "Enhetsgruppering bygger utelukkende på metadata lagret i Apple Helse. Tilbehør uten modellkode vises som Ukjente hodetelefoner i stedet for å tilskrive avspillingen til iPhone eller Apple Watch; to identiske par med samme navn kan bli slått sammen."
+      ],
+      [
+        "Teller tidligere historikk i Apple Helse mot de 42 merkene?",
+        "Ja. Resonance analyserer hele din tilgjengelige historikk i Apple Helse lokalt på enheten, låser opp merker du allerede har nådd med dato og lar deg dele dem som en minneplakat."
+      ]
+    ],
+    "contact": [
+      "Spørsmål eller en hodetelefonmodell du savner?",
+      "Send e-post direkte til utvikleren — svarer vanligvis innen 48 timer.",
+      "Send e-post",
+      "Kopier e-postadresse",
+      "Kopier e-postadressen over manuelt.",
+      "E-post kopiert"
+    ],
+    "footer": [
+      "1. Resonance analyserer registrerte lydavspillingsprøver fra Apple Helse (ikke passiv brukstid). Ekvivalente lydnivåer og andeler ≥80 dB(A) er kun til personlig referanse og er ikke medisinske råd.",
+      "2. Viste tall (861 t og hodetelefonandeler) er syntetiske demodata. «All historikk» starter fra den tidligste gyldige målingen som er lagret og lesbar i Apple Helse. Krever iOS 18 eller nyere.",
+      "© 2026 Resonance",
+      "Oversikt",
+      "Personvern",
+      "Support",
+      "Kontakt"
+    ]
   },
-  "minFmt": ["m","t","m",true]
+  "minFmt": [
+    "m",
+    "t",
+    "m",
+    true
+  ]
 }
