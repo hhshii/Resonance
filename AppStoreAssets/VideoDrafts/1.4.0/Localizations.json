@@ -1,0 +1,122 @@
+{
+  "zh-Hans": {
+    "search": ["今天用耳机\n听了多久？", "哪副耳机\n陪你最久？"],
+    "header": ["聆听习惯\n一目了然", "24 小时\n聆听节奏"],
+    "event": {"name":"42 枚聆听徽章","shortDescription":"用立体徽章记录聆听时长、连续天数和特别时刻","longDescription":"从 10 小时到 1,000 小时，看看你已解锁哪些里程碑。轻扫翻转 3D 徽章，查看获得日期，分享专属纪念海报。"}
+  },
+  "zh-Hant": {
+    "search": ["今天戴耳機\n聽了多久？", "哪副耳機\n陪你最久？"],
+    "header": ["聆聽習慣\n一目瞭然", "24 小時\n聆聽節奏"],
+    "event": {"name":"42 枚聆聽徽章","shortDescription":"用立體徽章記錄聆聽時數、連續天數和特別時刻","longDescription":"從 10 小時到 1,000 小時，看看你已解鎖哪些里程碑。滑動翻轉 3D 徽章，查看獲得日期，分享專屬紀念海報。"}
+  },
+  "en-US": {
+    "search": ["How long did you\nlisten today?", "Which headphones\ndo you use most?"],
+    "header": ["Listening habits\nat a glance", "When do you\nlisten most?"],
+    "event": {"name":"42 Listening Badges","shortDescription":"Earn 3D badges for listening time and streaks","longDescription":"From 10 to 1,000 hours, explore your milestones. Spin a badge to see when you earned it and share a poster."}
+  },
+  "ja": {
+    "search": ["今日は何時間\n聴いた？", "一番使った\nイヤホンは？"],
+    "header": ["聴く習慣が\nひと目でわかる", "よく聴く\n時間帯は？"],
+    "event": {"name":"42 個のリスニングバッジ","shortDescription":"聴いた時間や連続日数に応じて 3D バッジを獲得","longDescription":"10 時間から 1,000 時間まで、達成した節目を振り返ろう。3D バッジを回して獲得日を確認し、記念ポスターをシェアできます。"}
+  },
+  "ko": {
+    "search": ["오늘은 얼마나\n들었을까요?", "가장 많이 쓴\n헤드폰은?"],
+    "header": ["나의 청취 습관을\n한눈에", "가장 자주 듣는\n시간대는?"],
+    "event": {"name":"42개의 청취 배지","shortDescription":"청취 시간과 연속 청취 일수에 따라 3D 배지를 모아 보세요","longDescription":"10시간부터 1,000시간까지 달성한 기록을 살펴보세요. 3D 배지를 돌려 획득한 날짜를 확인하고 기념 포스터를 공유할 수 있어요."}
+  },
+  "de-DE": {
+    "search": ["Wie lange hast du\nheute gehört?", "Welche Kopfhörer\nnutzt du am meisten?"],
+    "header": ["Deine Hörzeit\nim Überblick", "Wann hörst du\nam meisten?"],
+    "event": {"name":"42 Hörabzeichen","shortDescription":"3D-Abzeichen für Hörzeit und Hörserien","longDescription":"Von 10 bis 1.000 Stunden. Dreh dein Abzeichen, sieh dir das Datum an und teile deinen Meilenstein als Poster."}
+  },
+  "fr-FR": {
+    "search": ["Combien de temps\nd’écoute aujourd’hui ?", "Quels écouteurs\nutilises-tu le plus ?"],
+    "header": ["Tes habitudes\nd’écoute", "À quelle heure\nécoutes-tu le plus ?"],
+    "event": {"name":"42 badges d’écoute","shortDescription":"Des badges 3D pour tes heures et séries d’écoute","longDescription":"De 10 à 1 000 heures, retrouve tes badges. Fais-les pivoter pour voir la date et partage une affiche souvenir."}
+  },
+  "es-ES": {
+    "search": ["¿Cuánto tiempo\nhas escuchado hoy?", "¿Qué auriculares\nusas más?"],
+    "header": ["Tus hábitos\nde escucha", "¿A qué hora\nescuchas más?"],
+    "event": {"name":"42 insignias de escucha","shortDescription":"Insignias 3D por tus horas y rachas de escucha","longDescription":"De 10 a 1000 horas, repasa tus logros. Gira cada insignia para ver cuándo la ganaste y comparte un póster."}
+  },
+  "pt-BR": {
+    "search": ["Quanto tempo você\nouviu hoje?", "Quais fones você\nmais usa?"],
+    "header": ["Seus hábitos\nde escuta", "Em que horário\nvocê mais ouve?"],
+    "event": {"name":"42 medalhas de escuta","shortDescription":"Medalhas 3D por horas e dias seguidos de escuta","longDescription":"De 10 a 1.000 horas, veja suas conquistas. Gire cada medalha para conferir a data e compartilhe um pôster."}
+  },
+  "ru": {
+    "search": ["Сколько времени\nв наушниках сегодня?", "Какие наушники\nвыбираете чаще?"],
+    "header": ["Ваши привычки\nпрослушивания", "В какое время\nслушаете чаще?"],
+    "event": {"name":"42 награды за прослушивание","shortDescription":"3D-награды за часы и дни прослушивания подряд","longDescription":"От 10 до 1 000 часов. Поверните награду, чтобы увидеть дату получения, и поделитесь памятным постером."}
+  },
+  "ar-SA": {
+    "search": ["كم استمعت\nاليوم؟", "أي سماعات\nتستخدم أكثر؟"],
+    "header": ["عادات الاستماع\nفي لمحة", "متى تستمع\nأكثر؟"],
+    "event": {"name":"٤٢ شارة استماع","shortDescription":"شارات ثلاثية الأبعاد لساعات الاستماع وتتابع الأيام","longDescription":"من ١٠ إلى ١٠٠٠ ساعة، استعرض إنجازاتك. أدر الشارة لمعرفة متى حصلت عليها وشارك ملصقًا تذكاريًا."}
+  },
+  "it": {
+    "search": ["Quanto hai\nascoltato oggi?", "Quali cuffie\nusi di più?"],
+    "header": ["Le tue abitudini\ndi ascolto", "A che ora\nascolti di più?"],
+    "event": {"name":"42 medaglie di ascolto","shortDescription":"Medaglie 3D per ore e giorni di ascolto di fila","longDescription":"Da 10 a 1.000 ore, riscopri i tuoi traguardi. Gira la medaglia per vedere la data e condividi un poster ricordo."}
+  },
+  "nl-NL": {
+    "search": ["Hoelang luisterde\nje vandaag?", "Welke koptelefoon\ngebruik je het meest?"],
+    "header": ["Je luistergedrag\nin één oogopslag", "Wanneer luister\nje het meest?"],
+    "event": {"name":"42 luisterbadges","shortDescription":"3D-badges voor luistertijd en luisterreeksen","longDescription":"Van 10 tot 1.000 uur. Draai je badge om, bekijk wanneer je hem verdiende en deel je mijlpaal als poster."}
+  },
+  "sv": {
+    "search": ["Hur länge har du\nlyssnat i dag?", "Vilka hörlurar\nanvänder du mest?"],
+    "header": ["Dina lyssnarvanor\ni korthet", "När lyssnar\ndu mest?"],
+    "event": {"name":"42 lyssnarmärken","shortDescription":"3D-märken för lyssningstid och dagar i rad","longDescription":"Från 10 till 1 000 timmar. Vänd på märket för att se när du fick det och dela din milstolpe som en affisch."}
+  },
+  "da": {
+    "search": ["Hvor længe har du\nlyttet i dag?", "Hvilke hovedtelefoner\nbruger du mest?"],
+    "header": ["Overblik over\ndine lyttevaner", "Hvornår lytter\ndu mest?"],
+    "event": {"name":"42 lyttemærker","shortDescription":"3D-mærker for lyttetid og dage i træk","longDescription":"Fra 10 til 1.000 timer. Vend mærket for at se, hvornår du fik det, og del din milepæl som en plakat."}
+  },
+  "no": {
+    "search": ["Hvor lenge har du\nlyttet i dag?", "Hvilke hodetelefoner\nbruker du mest?"],
+    "header": ["Lyttevanene dine\npå et øyeblikk", "Når lytter\ndu mest?"],
+    "event": {"name":"42 lyttemerker","shortDescription":"3D-merker for lyttetid og dager på rad","longDescription":"Fra 10 til 1 000 timer. Snu merket for å se når du fikk det, og del milepælen som en plakat."}
+  },
+  "fi": {
+    "search": ["Kauanko kuuntelit\ntänään?", "Mitä kuulokkeita\nkäytät eniten?"],
+    "header": ["Kuuntelutapasi\nyhdellä silmäyksellä", "Milloin kuuntelet\neniten?"],
+    "event": {"name":"42 kuuntelumerkkiä","shortDescription":"3D-merkkejä kuunteluajasta ja kuunteluputkista","longDescription":"10 tunnista 1 000 tuntiin. Käännä merkkiä, katso milloin ansaitsit sen ja jaa saavutuksesi julisteena."}
+  },
+  "pl": {
+    "search": ["Ile czasu dziś\nw słuchawkach?", "Których słuchawek\nużywasz najczęściej?"],
+    "header": ["Twoje nawyki\nsłuchania", "Kiedy słuchasz\nnajczęściej?"],
+    "event": {"name":"42 odznaki za słuchanie","shortDescription":"Odznaki 3D za czas i serie dni słuchania","longDescription":"Od 10 do 1000 godzin. Obróć odznakę, aby zobaczyć datę jej zdobycia, i udostępnij plakat z osiągnięciem."}
+  },
+  "cs": {
+    "search": ["Jak dlouho dnes\nposloucháte?", "Která sluchátka\npoužíváte nejvíc?"],
+    "header": ["Vaše poslechové\nnávyky přehledně", "Kdy posloucháte\nnejvíc?"],
+    "event": {"name":"42 odznaků za poslech","shortDescription":"3D odznaky za dobu poslechu a série dní","longDescription":"Od 10 do 1 000 hodin. Otočte odznak, podívejte se, kdy jste ho získali, a sdílejte svůj úspěch na plakátu."}
+  },
+  "hu": {
+    "search": ["Mennyit hallgattál\nma?", "Melyik fejhallgatót\nhasználod a legtöbbet?"],
+    "header": ["Hallgatási szokásaid\náttekintése", "Mikor hallgatsz\na legtöbbet?"],
+    "event": {"name":"42 hallgatási jelvény","shortDescription":"3D-s jelvények órákért és egymást követő napokért","longDescription":"10 órától 1000 óráig. Fordítsd meg a jelvényt, nézd meg, mikor szerezted, és oszd meg az eredményt poszteren."}
+  },
+  "tr": {
+    "search": ["Bugün ne kadar\ndinledin?", "En çok hangi\nkulaklığı kullandın?"],
+    "header": ["Bir bakışta dinleme\nalışkanlıkların", "En çok ne zaman\ndinliyorsun?"],
+    "event": {"name":"42 dinleme rozeti","shortDescription":"Dinleme süren ve serilerin için 3B rozetler","longDescription":"10 saatten 1.000 saate kadar ilerlemeni gör. Rozeti çevirip kazandığın tarihe bak ve hatıra posterini paylaş."}
+  },
+  "hi": {
+    "search": ["आज कितनी देर\nसुना?", "कौन से हेडफ़ोन\nसबसे ज़्यादा पहने?"],
+    "header": ["सुनने की आदतें\nएक नज़र में", "सबसे ज़्यादा\nकब सुनते हैं?"],
+    "event": {"name":"सुनने के 42 बैज","shortDescription":"सुनने के समय और लगातार दिनों पर 3D बैज पाएँ","longDescription":"10 से 1,000 घंटे तक की उपलब्धियाँ देखें। बैज घुमाकर उसे पाने की तारीख देखें और यादगार पोस्टर शेयर करें।"}
+  },
+  "th": {
+    "search": ["วันนี้คุณฟัง\nนานแค่ไหน", "คุณใช้หูฟัง\nคู่ไหนมากที่สุด"],
+    "header": ["สรุปนิสัย\nการฟังของคุณ", "คุณฟังมากที่สุด\nช่วงไหน"],
+    "event": {"name":"42 เหรียญการฟัง","shortDescription":"สะสมเหรียญ 3D ตามชั่วโมงและวันที่ฟังต่อเนื่อง","longDescription":"ย้อนดูความสำเร็จตั้งแต่ 10 ถึง 1,000 ชั่วโมง หมุนเหรียญเพื่อดูวันที่ได้รับ และแชร์โปสเตอร์ที่ระลึก"}
+  },
+  "vi": {
+    "search": ["Hôm nay bạn\nnghe bao lâu?", "Bạn dùng tai nghe\nnào nhiều nhất?"],
+    "header": ["Tổng quan thói quen\nnghe của bạn", "Bạn nghe nhiều nhất\nvào lúc nào?"],
+    "event": {"name":"42 huy hiệu nghe","shortDescription":"Huy hiệu 3D cho số giờ và chuỗi ngày nghe","longDescription":"Nhìn lại các cột mốc từ 10 đến 1.000 giờ. Xoay huy hiệu để xem ngày nhận và chia sẻ áp phích kỷ niệm."}
+  }
+}

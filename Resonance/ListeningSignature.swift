@@ -59,12 +59,14 @@ struct OverviewStage: View {
     let devices: [DeviceListeningTotal]
     var selectedHeadphone: Headphones? = nil
     var annualWrapped: AnnualWrappedReport? = nil
+    var milestones: ListeningMilestonesSnapshot? = nil
     var deviceZoomNamespace: Namespace.ID? = nil
     let chartZoomNamespace: Namespace.ID
     let duration: (Double) -> String
     var onInspectDevice: ((DeviceListeningTotal, DeviceZoomOrigin) -> Void)? = nil
     var onOpenAnnualWrapped: (() -> Void)? = nil
     var onDismissAnnualWrapped: (() -> Void)? = nil
+    var onOpenMilestones: (() -> Void)? = nil
     let onRefresh: () async -> Void
 
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -110,6 +112,15 @@ struct OverviewStage: View {
 
                 tactileMetricBento(isHorizontalStrip: ctx.isWideUnfolded, isCompactHeight: ctx.isCompactHeight)
                     .dashboardColumn(.fullWidth)
+
+                if let milestones, !milestones.items.isEmpty, let onOpenMilestones {
+                    MilestonesOverviewCard(
+                        snapshot: milestones,
+                        zoomNamespace: chartZoomNamespace,
+                        onOpen: onOpenMilestones
+                    )
+                    .dashboardColumn(.fullWidth)
+                }
 
                 AcousticPersonaCard(persona: persona, duration: duration)
                     .dashboardColumn(.fullWidth)

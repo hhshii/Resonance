@@ -23,7 +23,7 @@ Resonance turns the headphone audio level history already in Apple Health into a
 
 - **Today.** See listening time, average volume, and each session on a timeline. Compare today's listening time with your usual pace.
 - **Listening history.** Explore trends across days, weeks, months, and years. Use the 24-hour clock to find peak listening hours, or tap a date in the heatmap calendar to revisit a day.
-- **Headphone profiles.** Compare two pairs of headphones by listening time, share of total use, and hourly patterns.
+- **Headphone profiles.** View each pair's listening time, share of total use, hourly patterns, and device milestones.
 - **Widgets and posters.** Check your listening stats on the Home Screen or turn them into a poster to share.
 
 ## Screenshots
